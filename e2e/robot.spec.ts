@@ -682,18 +682,21 @@ test.describe('a rover on tracks', { tag: '@mouse' }, () => {
     await steer(page, 0, 0);
 
     // What is drawn is what the drive tells, at whatever moment it is looked at: each wheel turned by the belt's run over its rim, the lugs moved.
-    // Time is held for the look, so that the drive and the picture are of one moment.
+    // Time is held for the look. Frames the worker made before it took the pause still land, at no set pace, and
+    // the picture is redrawn a moment after the drive takes each one: the look is taken again until the drive and
+    // the picture are of one moment, which they stay once the last frame is in.
     await page.getByRole('button', { name: 'Pause' }).click();
+    // The sprocket and the idler are 30 mm to the belt's inside, the road wheels 20.
+    const RADII = [30, 20, 20, 20, 30];
+    let held = await at();
     await expect
       .poll(async () => {
-        const [a, b] = [await at(), await at()];
-        return a.every((t, i) => t.travel === b[i].travel);
+        held = await at();
+        return Math.max(...held.flatMap((t) => t.wheels.map((w, k) => Math.abs(w * RADII[k] + t.travel))));
       })
-      .toBe(true);
-    const held = await at();
+      .toBeLessThan(1e-6);
     held.forEach((t, i) => {
-      // The sprocket and the idler are 30 mm to the belt's inside, the road wheels 20.
-      t.wheels.forEach((w, k) => expect(w * [30, 20, 20, 20, 30][k]).toBeCloseTo(-t.travel, 6));
+      t.wheels.forEach((w, k) => expect(w * RADII[k]).toBeCloseTo(-t.travel, 6));
       expect(t.first.some((v, k) => Math.abs(v - rest[i].first[k]) > 0.01)).toBe(true);
       expect(t).toMatchObject({ still: true, shown: true, lugs: 112 });
     });
