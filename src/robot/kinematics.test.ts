@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../model/math';
 import type { SceneNode } from '../model/types';
-import { fitFollowers, forward, posedScene, solvePose, turnAbout } from './kinematics';
+import { exactFollowers, fitFollowers, forward, posedScene, solvePose, turnAbout } from './kinematics';
 import { jointInChild } from './model';
 import { defaultJoint } from './types';
 import type { Robot, RobotJoint } from './types';
@@ -106,5 +106,30 @@ describe('fitFollowers', () => {
     expect(fits.get('j3')!.error).toBeGreaterThan(0.5);
     expect(fits.get('j3')!.multiplier).toBeGreaterThan(0.3);
     expect(fits.get('j3')!.multiplier).toBeLessThan(1.5);
+  });
+});
+
+describe('exactFollowers', () => {
+  /** The four-bar with its crank's motor, the rest passive: the joint from the rocker to the ground closes the loop. */
+  const driven = (robot: Robot): Robot => ({ ...robot, joints: robot.joints.map((j) => (j.id === 'j1' ? j : { ...j, passive: true as const })) });
+
+  it("gives a parallelogram's passive joints its motor to follow, exactly", () => {
+    const followers = exactFollowers(driven(fourBar()), scene);
+    expect([...followers.keys()].sort()).toEqual(['j2', 'j3']);
+    expect(followers.get('j2')).toMatchObject({ joint: 'j1' });
+    expect(followers.get('j2')!.multiplier).toBeCloseTo(-1, 5);
+    expect(followers.get('j3')!.multiplier).toBeCloseTo(1, 5);
+    expect(Math.abs(followers.get('j2')!.offset)).toBeLessThan(1e-3);
+  });
+
+  it('leaves alone a four-bar a line cannot tell, a loop with two motors, and a joint that follows already', () => {
+    const robot = driven(fourBar());
+    const tall = node('rocker', 'Rocker', [100, 0, 20], [8, 8, 60]);
+    const crooked = { ...robot, joints: [robot.joints[0], robot.joints[1], { ...hinge('j3', coupler, tall, [100, 0, 50]), passive: true as const }, { ...hinge('j4', tall, ground, [100, 0, -10]), passive: true as const }] };
+    expect(exactFollowers(crooked, [ground, crank, coupler, tall]).size).toBe(0);
+    const two = { ...robot, joints: robot.joints.map((j) => (j.id === 'j2' ? { ...j, passive: undefined } : j)) };
+    expect(exactFollowers(two, scene).size).toBe(0);
+    const set = { ...robot, joints: robot.joints.map((j) => (j.id === 'j2' ? { ...j, mimic: { joint: 'j1', multiplier: -1, offset: 0 } } : j)) };
+    expect([...exactFollowers(set, scene).keys()]).toEqual(['j3']);
   });
 });

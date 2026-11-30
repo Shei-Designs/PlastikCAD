@@ -5,7 +5,7 @@
 import { apply, eulerOf, frameMatrix, multiply } from '../model/math';
 import type { Mat } from '../model/math';
 import type { Scene, SceneNode, Vec3 } from '../model/types';
-import { jointInDesign, linkNodes, spanningTree } from './model';
+import { hasMotor, jointInDesign, linkNodes, loopJoints, spanningTree } from './model';
 import type { Tree } from './model';
 import type { Robot, RobotJoint } from './types';
 
@@ -278,6 +278,32 @@ export function fitFollowers(robot: Robot, scene: Scene, drivenId: string, steps
     // A joint that never moves is not a follower.
     if (Math.max(...points.map((p) => Math.abs(p.y))) < 1e-6) continue;
     out.set(id, { multiplier: Math.round(multiplier * 1e6) / 1e6, offset: Math.round(offset * 1e4) / 1e4, error, closed: closedAll });
+  }
+  return out;
+}
+
+/** How far off over the range (degrees, or mm) a fitted follower may be and still count as following exactly. */
+export const EXACT_FIT = 0.05;
+
+/**
+ * The followers a URDF needs where it is read without a simulator, which cannot close a loop: round each loop
+ * with one motor, the passive joints that follow it in a straight line (a parallelogram's do) are given it as
+ * their mimic, by joint id. A joint that follows already, and a loop only a curve could tell (most other
+ * four-bars), are left as they are: the simulators close the loop themselves.
+ */
+export function exactFollowers(robot: Robot, scene: Scene): Map<string, NonNullable<RobotJoint['mimic']>> {
+  const out = new Map<string, NonNullable<RobotJoint['mimic']>>();
+  const tree = spanningTree(robot, linkNodes(scene).map((n) => n.id));
+  for (const loop of tree.loops) {
+    const round = loopJoints(tree, loop).filter((j) => j.type !== 'fixed');
+    const motors = round.filter(hasMotor);
+    const free = round.filter((j) => j.passive && !j.mimic && !out.has(j.id));
+    if (motors.length !== 1 || free.length === 0) continue;
+    const fits = fitFollowers(robot, scene, motors[0].id);
+    for (const j of free) {
+      const fit = fits.get(j.id);
+      if (fit?.closed && fit.error < EXACT_FIT) out.set(j.id, { joint: motors[0].id, multiplier: fit.multiplier, offset: fit.offset });
+    }
   }
   return out;
 }

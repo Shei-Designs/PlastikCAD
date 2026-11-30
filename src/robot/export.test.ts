@@ -1343,6 +1343,73 @@ describe('the motors of a loop', () => {
     expect(closing).toMatch(/point3f physics:localPos1 = \(0, 0\.1, 0\)/);
   });
 
+  it("writes a parallelogram's passive joints following its motor in the URDF, and leaves Gazebo and the simulators to close the loop", () => {
+    const d = linkage();
+    const ros = buildRobotPackage(d, geo(d));
+    const mimics = (name: string) =>
+      Object.fromEntries([...text(ros.files.find((f) => f.name === name)!.bytes).matchAll(/<joint name="([^"]+)"[^>]*>(?:(?!<\/joint>)[\s\S])*?<mimic joint="([^"]+)" multiplier="([^"]+)" offset="([^"]+)"/g)].map((m) => [m[1], { leader: m[2], multiplier: Number(m[3]), offset: Number(m[4]) }]));
+    for (const file of ['urdf/reference_linkage.urdf', 'urdf/reference_linkage.urdf.xacro']) {
+      const found = mimics(file);
+      expect(Object.keys(found).sort(), file).toEqual(['Coupler_joint', 'Rocker_joint']);
+      expect(found.Rocker_joint.leader).toBe('Crank_joint');
+      expect(found.Rocker_joint.multiplier).toBeCloseTo(1, 4);
+      expect(found.Coupler_joint.multiplier).toBeCloseTo(-1, 4);
+      expect(Math.abs(found.Coupler_joint.offset)).toBeLessThan(1e-3);
+    }
+    // Read as RViz reads it, with the crank turned and the others following: the loop stays closed, the pin the
+    // rocker carries staying on the coupler where it was. Every frame is parallel to the design's, so each
+    // joint is a shift and a turn about its axis.
+    const urdf = xmlTree(ros.files.find((f) => f.name === 'urdf/reference_linkage.urdf')!.bytes)!;
+    const vec = (t?: string) => (t ?? '0 0 0').split(/\s+/).map(Number) as [number, number, number];
+    const joints = new Map(
+      urdf.children
+        .filter((c) => c.name === 'joint')
+        .map((j) => {
+          const child = (tag: string) => j.children.find((c) => c.name === tag);
+          return [child('child')!.attrs.link, { name: j.attrs.name, parent: child('parent')!.attrs.link, origin: vec(child('origin')?.attrs.xyz), axis: vec(child('axis')?.attrs.xyz), mimic: child('mimic')?.attrs }] as const;
+        }),
+    );
+    type Pose = { r: number[][]; t: number[] };
+    const turn = (axis: number[], a: number): number[][] => {
+      const [x, y, z] = axis;
+      const [c, s, k] = [Math.cos(a), Math.sin(a), 1 - Math.cos(a)];
+      return [
+        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+      ];
+    };
+    const mul = (m: number[][], v: number[]) => m.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+    const mm = (a: number[][], b: number[][]) => a.map((row) => [0, 1, 2].map((k) => row[0] * b[0][k] + row[1] * b[1][k] + row[2] * b[2][k]));
+    const at = (link: string, crank: number): Pose => {
+      const j = joints.get(link);
+      if (!j) return { r: turn([0, 0, 1], 0), t: [0, 0, 0] };
+      const up = at(j.parent, crank);
+      const angle = j.name === 'Crank_joint' ? crank : j.mimic ? Number(j.mimic.multiplier) * crank + Number(j.mimic.offset) : 0;
+      const t = mul(up.r, j.origin).map((v, i) => v + up.t[i]);
+      return { r: mm(up.r, turn(j.axis, angle)), t };
+    };
+    const pinLink = joints.get('Closing_joint_pin') ? 'Closing_joint_pin' : [...joints.entries()].find(([, j]) => j.name === 'Closing_joint')![0];
+    const coupler = [...joints.entries()].find(([, j]) => j.name === 'Coupler_joint')![0];
+    const pinAt = (crank: number) => at(pinLink, crank).t;
+    const zero = at(coupler, 0);
+    // The pin in the coupler's frame, as it stands at the start.
+    const onCoupler = [0, 1, 2].map((k) => [0, 1, 2].reduce((sum, i) => sum + zero.r[i][k] * (pinAt(0)[i] - zero.t[i]), 0));
+    for (const crank of [-0.6, -0.3, 0.3, 0.6]) {
+      const c = at(coupler, crank);
+      const there = mul(c.r, onCoupler).map((v, i) => v + c.t[i]);
+      expect(Math.hypot(...there.map((v, i) => v - pinAt(crank)[i])), `crank at ${crank} rad`).toBeLessThan(1e-5);
+    }
+    // Gazebo is handed the description without them, and the joint that closes the loop follows nothing.
+    const launch = text(ros.files.find((f) => f.name === 'launch/gazebo.launch.py')!.bytes);
+    expect(launch).toMatch(/for joint in \['Rocker_joint', 'Coupler_joint'\]|for joint in \['Coupler_joint', 'Rocker_joint'\]/);
+    // The design is not touched, and the other exports are as before: their simulators close the loop.
+    expect(d.robot!.joints.filter((j) => j.mimic)).toEqual([]);
+    expect(text(buildSdfModel(d, geo(d)).files.find((f) => f.name === 'model.sdf')!.bytes)).not.toContain('<mimic');
+    const mjcf = text(buildMjcfModel(d, geo(d)).files.find((f) => f.name.endsWith('.xml'))!.bytes);
+    expect(mjcf.slice(mjcf.indexOf('<equality>'), mjcf.indexOf('</equality>'))).not.toContain('<joint ');
+  });
+
   it('does not warn that nothing can move a passive joint with no effort', () => {
     const d = linkage();
     d.robot!.joints = d.robot!.joints.map((j) => (j.passive ? { ...j, effort: 0 } : j));
