@@ -1240,8 +1240,8 @@ src/
   worker/             runs the kernel off the UI thread
   state/              the editor: selection, undo, projects, preferences, the test drive (store.ts is the one door to it, over the modules in store/)
   viewer/             three.js view: Viewer.ts and its parts (drawing, picking, handles, pointer input, measuring, the robot overlay)
-  parts/              the part generators (gears, pulleys, threads, rails, ducts, boards, fans, cutouts, motors) and the mating-gear maths
-  io/                 STL, 3MF, OBJ, GLB, STEP, SVG, DXF, URDF, SDF, MJCF, USD writers; STL, OBJ, PLY, 3MF, GLB, Collada, STEP, SVG, DXF, URDF readers
+  parts/              the part generators (gears, pulleys, screws and threads, bearings, rails, ducts, boards, fans, cutouts, motors, wheels) and the mating maths
+  io/                 STL, 3MF, OBJ, PLY, GLB, STEP, SVG, DXF, URDF, SDF, MJCF, USD writers; STL, OBJ, PLY, 3MF, GLB, Collada, STEP, SVG, DXF, URDF and xacro readers, and zip
   robot/              Robot mode: links and joints, materials and mass properties, checks, the export packages
   sim/                the test drive: MuJoCo (WebAssembly) in a worker
   sync/               Google sign-in (PKCE, loopback), Drive remote, three-way merge, sync engine, large imports kept apart on the Drive
@@ -1294,7 +1294,7 @@ The palette, inspector, file format and export pick it up from there.
 1. Write a `GeneratorDef` in `src/parts/generators/` — its parameter groups
    (each group becomes a tab) and a `build(params, quality)` function returning
    a `Solid` description, an optional 2D `outline` (which also draws its
-   picture in the kind picker), and `info` rows for the dimensions tab.
+   picture in the kind picker), and `info` rows for the Dimensions box.
 2. Add it to the list in `src/parts/generators/index.ts`. Parts with no
    outline get a glyph in `src/ui/partThumbnails.tsx`.
 
@@ -1356,7 +1356,8 @@ waits until someone needs it:
 
 The whole of what is planned, deferred and dropped is in
 [docs/ROADMAP.md](docs/ROADMAP.md). Next are the phases it lists: robot mode
-made dependable, the release on the Play Store, the viewer for phones.
+made dependable, the viewer for phones, AI features, and the release on the
+Play Store.
 
 ## License
 
