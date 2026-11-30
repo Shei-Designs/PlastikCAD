@@ -1245,8 +1245,8 @@ src/
   worker/             runs the kernel off the UI thread
   state/              the editor: selection, undo, projects, preferences, the test drive (store.ts is the one door to it, over the modules in store/)
   viewer/             three.js view: Viewer.ts and its parts (drawing, picking, handles, pointer input, measuring, the robot overlay)
-  parts/              the part generators (gears, pulleys, threads, rails, ducts, boards, fans, cutouts, motors) and the mating-gear maths
-  io/                 STL, 3MF, OBJ, GLB, STEP, SVG, DXF, URDF, SDF, MJCF, USD writers; STL, OBJ, PLY, 3MF, GLB, Collada, STEP, SVG, DXF, URDF and xacro readers
+  parts/              the part generators (gears, pulleys, screws and threads, bearings, rails, ducts, boards, fans, cutouts, motors, wheels) and the mating maths
+  io/                 STL, 3MF, OBJ, PLY, GLB, STEP, SVG, DXF, URDF, SDF, MJCF, USD writers; STL, OBJ, PLY, 3MF, GLB, Collada, STEP, SVG, DXF, URDF and xacro readers, and zip
   robot/              Robot mode: links and joints, materials and mass properties, checks, the export packages
   sim/                the test drive: MuJoCo (WebAssembly) in a worker
   sync/               Google sign-in (PKCE, loopback), Drive remote, three-way merge, sync engine, large imports kept apart on the Drive
