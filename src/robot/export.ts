@@ -25,7 +25,7 @@ import { NameSet, uniqueNames, URDF_NAMES, urdfName, writeUrdf } from '../io/urd
 import type { Naming, UrdfJoint, UrdfLink, UrdfShape } from '../io/urdf';
 import type { LinkGeometry } from '../worker/protocol';
 import { inertialOf, toSI } from './inertia';
-import { startPose } from './kinematics';
+import { exactFollowers, startPose } from './kinematics';
 import type { Tensor } from './inertia';
 import { followFault, hasMotor, jointInDesign, linkNodes, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from './model';
 import { motorOf } from './motors';
@@ -656,7 +656,11 @@ function jointsOnLoops(p: Pick<Prepared, 'treeJoints' | 'loopJoints'>): Set<stri
  * joint that carries it, with the link's meshes written in that frame.
  * `geometry` is what the kernel made of each link, by node id.
  */
-export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot = robotOf(doc)): RobotPackage {
+export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>, design: Robot = robotOf(doc)): RobotPackage {
+  // RViz and the like cannot close a loop: a parallelogram's passive joints are written following its motor, which
+  // is exact. Gazebo closes the loop itself and is not told (see `unfollowed`).
+  const followers = exactFollowers(design, doc.scene);
+  const robot = followers.size ? { ...design, joints: design.joints.map((j) => (followers.has(j.id) ? { ...j, mimic: followers.get(j.id) } : j)) } : design;
   const p = prepare(doc, geometry, robot, (path) => `package://${packageName(doc.name)}/${path}`, URDF_NAMES);
   const { pkg, files, warnings } = p;
   // Where the base link's frame is in the design (m): a base fixed to the world stays there.
@@ -667,7 +671,12 @@ export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>,
   const lift = p.controlled.length ? p.lift : 0;
   const footprint = footprintOf(p, robot, lift);
   const links: UrdfLink[] = p.links.map(({ frame: _f, node: _n, ...l }) => l);
-  const joints: UrdfJoint[] = p.treeJoints.map((j) => ({ ...j, limit: gazeboLimit(p, j) }));
+  // Gazebo closes each loop, so the loop moves the joints on it: Gazebo is not told what they follow, which its
+  // physics would refuse. The URDF keeps it, for where the file is read alone.
+  const onLoop = jointsOnLoops(p);
+  const unfollowed = p.treeJoints.filter((j) => j.mimic && onLoop.has(j.name)).map((j) => j.name);
+  // A follower Gazebo is not told of is not held to a speed by it either.
+  const joints: UrdfJoint[] = p.treeJoints.map((j) => ({ ...j, limit: gazeboLimit(p, onLoop.has(j.name) ? { ...j, mimic: undefined } : j) }));
   // A URDF is a tree, and so is a model to Gazebo's physics: the joint that closes a loop carries a pin, a leaf of
   // the tree, where its child would be, and Gazebo welds the pin to that child. Elsewhere the loop stays open.
   const welds: string[] = [];
@@ -677,10 +686,6 @@ export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>,
     joints.push({ name: j.name, type: j.type, parent: j.parent, child: pin, origin: j.origin, axis: j.axis, limit: gazeboLimit(p, j), dynamics: j.dynamics });
     welds.push(weldXml(j.child, pkg, pin));
   }
-  // Gazebo closes the loop, so the loop moves the joints on it: Gazebo is not told what they follow, which its
-  // physics would refuse. The URDF keeps it, for where the file is read alone.
-  const onLoop = jointsOnLoops(p);
-  const unfollowed = p.treeJoints.filter((j) => j.mimic && onLoop.has(j.name)).map((j) => j.name);
   // Each sensor is a frame of its own on a fixed joint; a camera also gets the optical frame ROS expects (Z forward, X right).
   // A touch sensor feels a collision, so it sits on the link that has one; Gazebo must then keep that link
   // as one of its own, since a link folded into its parent across a fixed joint has its collision renamed.

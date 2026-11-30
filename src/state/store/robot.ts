@@ -13,7 +13,7 @@ import { geometry } from '../geometry';
 import { checkRobot } from '../../robot/check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, EXPORT_FORMATS, packageName } from '../../robot/export';
 import type { ExportFormat } from '../../robot/export';
-import { fitFollowers, solvePose } from '../../robot/kinematics';
+import { EXACT_FIT, fitFollowers, solvePose } from '../../robot/kinematics';
 import { jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, withMotors } from '../../robot/model';
 import { withMecanumWheel } from '../../robot/replaceWheel';
 import { trackAxle, trackOf } from '../../robot/tracks';
@@ -282,7 +282,7 @@ export function fitJointFollowers(id: string): void {
   const worst = Math.max(...fitted.map(([, fit]) => fit.error));
   const names = fitted.map(([jid]) => robot.joints.find((j) => j.id === jid)?.name ?? jid).join(', ');
   notify(
-    worst < 0.05
+    worst < EXACT_FIT
       ? plural(fitted.length, '{names} now follows this joint exactly.', '{names} now follow this joint exactly.', { names })
       : plural(fitted.length, '{names} now follows this joint, off by up to {error} over the range (a line cannot do better).', '{names} now follow this joint, off by up to {error} over the range (a line cannot do better).', { names, error: worst.toFixed(1) }),
     'ok',

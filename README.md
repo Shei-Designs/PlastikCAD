@@ -285,7 +285,8 @@ in the design file and synced with it.
   prismatic, fixed), its origin and axis in the design's coordinates, its
   limits, effort, velocity, damping and friction, or pick its *Motor* (hobby
   servos, Dynamixel and Feetech smart servos, N20 to 37 mm gearmotors, 28BYJ-48
-  and NEMA steppers) and those figures come from its datasheet, or pick
+  and NEMA steppers) and those figures come from its datasheet (the rotor
+  inertia MuJoCo is given is an estimate: makers do not publish it), or pick
   another joint there to take the effort, velocity and damping typed for it; and whether it
   follows another joint (URDF `mimic`). *Moved by* says whether a motor moves
   the joint at all: one moved by *Nothing* is passive, a caster's swivel or a
@@ -330,7 +331,9 @@ in the design file and synced with it.
   motor* answers for a loop nothing drives, like a suspension. *Set
   the others to follow this joint* sweeps the driven joint over its range
   and writes each passive joint's motion as a URDF `mimic` line: exact for a
-  parallelogram, a fit with a reported error for other four-bars. A URDF is
+  parallelogram, a fit with a reported error for other four-bars. A
+  parallelogram needs no click: the ROS package's URDF has its passive joints
+  follow its one motor all the same, so the linkage moves in RViz. A URDF is
   a tree, and Gazebo's physics takes a model's joints as one too, so in the
   ROS package and the Gazebo model the joint that closes a loop carries a
   light pin link where its child would be, and Gazebo welds the pin to that
