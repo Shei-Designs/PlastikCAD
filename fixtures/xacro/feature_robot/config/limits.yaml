@@ -1,0 +1,16 @@
+# Joint limits, as a description loads them with xacro.load_yaml.
+joint1:
+  lower: -0.02
+  upper: !millimeters 40
+  effort: 12
+  velocity: 2.0
+  tilt: 15
+friction: {mu1: 0.8, mu2: 0.6}
+names: [left, right]
+flags:
+  - yes
+  - off
+gripper:
+  stroke: !millimeters 40
+  opening: !degrees 90 / 2
+  note: "quoted: text"

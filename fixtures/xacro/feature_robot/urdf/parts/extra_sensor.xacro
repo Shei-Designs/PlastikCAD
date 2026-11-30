@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- Found by the pattern parts/extra_*.xacro. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <link name="${prefix}imu_link"/>
+  <joint name="${prefix}imu_joint" type="fixed">
+    <parent link="${prefix}base_link"/>
+    <child link="${prefix}imu_link"/>
+    <origin xyz="0 0 ${body_height / 2}"/>
+  </joint>
+</robot>

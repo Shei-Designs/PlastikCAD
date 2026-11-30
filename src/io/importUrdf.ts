@@ -23,9 +23,12 @@ import type { DriveKind, DriveRole, JointType, Robot, RobotJoint, RobotLink, Rob
 import { encodeFloat32, encodeUint32 } from './base64';
 import { centerMesh, checkedMesh, guarded, importFile } from './import';
 import type { Companion } from './import';
+import { findCompanion, meshPath } from './packagePath';
+export { meshPath } from './packagePath';
 import { urdfName } from './urdf';
 import { crowned } from './usd';
 import { MeshBuilder } from './weld';
+import { expandXacro, isXacro } from './xacro';
 import { childOf, childrenOf, localName, xmlTree } from './xml';
 import type { XmlElement } from './xml';
 
@@ -161,8 +164,8 @@ function geometryOf(element: XmlElement | undefined): Geometry | null {
  * those that may be fetched: meshes of a kind that can be read, at a path
  * `meshPath` allows.
  */
-export function urdfMeshFiles(bytes: Uint8Array): string[] {
-  const root = xmlTree(bytes);
+export function urdfMeshFiles(source: Uint8Array | XmlElement): string[] {
+  const root = source instanceof Uint8Array ? xmlTree(source) : source;
   const out = new Set<string>();
   const walk = (el: XmlElement) => {
     if (localName(el.name) === 'mesh' && el.attrs.filename && MESH_EXTENSIONS.includes(extensionOf(meshPath(el.attrs.filename)))) out.add(el.attrs.filename);
@@ -172,45 +175,7 @@ export function urdfMeshFiles(bytes: Uint8Array): string[] {
   return [...out];
 }
 
-/**
- * The path inside the package: `package://pkg/meshes/a.stl` → `meshes/a.stl`;
- * a plain or `file://` path as it is, without a root or a drive to start
- * from. The caller looks for the path in the folders around the URDF, so it
- * must not lead out of them: every `..` is worked out here, and a plain path
- * loses the ones that would climb above where it starts. Empty for a
- * reference that is refused: a package path that climbs out of its package,
- * or an address that is not a file (`http://…`).
- */
-export function meshPath(filename: string): string {
-  const slashes = filename.trim().replace(/\\/g, '/');
-  const scheme = /^(package|model):\/\/[^/]+\/(.*)$/i.exec(slashes);
-  if (!scheme && /^(?!file:)[a-z][a-z0-9+.-]*:\/\//i.test(slashes)) return '';
-  const path = (scheme ? scheme[2] : slashes.replace(/^file:\/\//i, '')).replace(/^\/+/, '').replace(/^[a-z]:\//i, '');
-  const parts: string[] = [];
-  for (const part of path.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part !== '..') parts.push(part);
-    else if (parts.length) parts.pop();
-    else if (scheme) return '';
-  }
-  return parts.join('/');
-}
-
 const extensionOf = (name: string): string => /\.([^./\\]+)$/.exec(name)?.[1].toLowerCase() ?? '';
-
-/** The companion a mesh reference names: by the longest tail of its path that a companion's name ends with, down to the bare file name, ignoring case. */
-function findMesh(companions: Companion[], filename: string): Companion | undefined {
-  const parts = meshPath(filename).toLowerCase().split('/').filter(Boolean);
-  for (let from = 0; from < parts.length; from++) {
-    const tail = parts.slice(from).join('/');
-    const found = companions.find((c) => {
-      const name = c.name.replace(/\\/g, '/').toLowerCase();
-      return name === tail || name.endsWith(`/${tail}`);
-    });
-    if (found) return found;
-  }
-  return undefined;
-}
 
 // --- shapes ------------------------------------------------------------------
 
@@ -261,7 +226,7 @@ function shapeOf(link: Link, companions: Companion[], warnings: string[], missin
         warnings.push(tr('"{link}" is drawn with "{file}", which is not a file in the robot\'s package; it was left out.', { link: link.name, file: g.mesh }));
         continue;
       }
-      const file = findMesh(companions, g.mesh);
+      const file = findCompanion(companions, g.mesh);
       const name = inside.split('/').pop() ?? g.mesh;
       if (!file) {
         if (MESH_EXTENSIONS.includes(extensionOf(name))) missing.add(g.mesh);
@@ -442,20 +407,31 @@ function readDrive(plugin: XmlElement): { kind: DriveKind; roles: [DriveRole, st
 }
 
 /**
- * Reads a URDF file and the mesh files that came with it (`companions`, named
- * by their path in the package or just their file name). Throws an Error fit
- * to show the user when the file is not a URDF.
+ * Reads a URDF file, or the tree of one already read (a xacro expanded by
+ * `expandXacro`), and the mesh files that came with it (`companions`, named
+ * by their path in the package or just their file name). A xacro given as
+ * bytes is expanded here, with the files it includes looked for among the
+ * companions. Throws an Error fit to show the user when the file is not a
+ * URDF.
  */
-export function parseUrdf(bytes: Uint8Array, companions: Companion[] = []): ImportedRobot {
-  return guarded('URDF', () => readUrdf(bytes, companions));
+export function parseUrdf(source: Uint8Array | XmlElement, companions: Companion[] = [], name = 'robot.urdf'): ImportedRobot {
+  return guarded('URDF', () => {
+    let root = source instanceof Uint8Array ? xmlTree(source) : source;
+    const warnings: string[] = [];
+    if (root && source instanceof Uint8Array && (isXacro(root) || /\.xacro$/i.test(name))) {
+      const expanded = expandXacro(root, name, companions);
+      if (!expanded.root) throw new Error(tr('The xacro file needs {files}, which did not come along.', { files: expanded.missing.map((m) => `"${m.split('/').pop()}"`).join(', ') }));
+      root = expanded.root;
+      warnings.push(...expanded.warnings);
+    }
+    const robot = readUrdf(root, companions);
+    robot.warnings.unshift(...warnings);
+    return robot;
+  });
 }
 
-function readUrdf(bytes: Uint8Array, companions: Companion[]): ImportedRobot {
-  const root = xmlTree(bytes);
+function readUrdf(root: XmlElement | null, companions: Companion[]): ImportedRobot {
   if (!root || localName(root.name) !== 'robot') throw new Error(tr('This is not a URDF file: it does not hold a <robot>.'));
-  if (Object.keys(root.attrs).some((a) => a.startsWith('xmlns:xacro')) || root.children.some((c) => c.name.startsWith('xacro:'))) {
-    throw new Error(tr('This is a xacro file. Run it through xacro first (xacro robot.urdf.xacro > robot.urdf) and import the URDF it writes.'));
-  }
   const warnings: string[] = [];
   const missing = new Set<string>();
 
