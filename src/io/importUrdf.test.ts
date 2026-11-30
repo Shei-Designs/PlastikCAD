@@ -398,7 +398,8 @@ describe('parseUrdf', () => {
 
   it('refuses what is not a URDF', () => {
     expect(() => parseUrdf(encodeText('<model name="x"/>'))).toThrow('not a URDF');
-    expect(() => parseUrdf(encodeText('<robot name="x" xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:property name="a" value="1"/></robot>'))).toThrow('xacro');
+    // A xacro is expanded first: this one comes to a robot with nothing in it.
+    expect(() => parseUrdf(encodeText('<robot name="x" xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:property name="a" value="1"/></robot>'))).toThrow('This URDF has no links.');
     expect(() => parseUrdf(encodeText('<robot name="x"><link name="a"/></robot>'))).toThrow('No link');
   });
 

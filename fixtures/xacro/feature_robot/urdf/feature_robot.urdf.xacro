@@ -1,0 +1,178 @@
+<?xml version="1.0"?>
+<!-- Every xacro feature the importer reads, for the comparison with the xacro tool (feature_robot.urdf beside it). -->
+<robot name="feature_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="prefix" default="fx_"/>
+  <xacro:arg name="use_gripper" default="true"/>
+  <xacro:arg name="wheel_count" default="4"/>
+  <xacro:arg name="prefix" default="ignored_"/>
+
+  <xacro:property name="robot_name" value="feature_bot"/>
+  <xacro:property name="prefix" value="$(arg prefix)"/>
+  <xacro:property name="body_length" value="0.42"/>
+  <!-- Lazy: worked out when used, after wheel_radius is defined. -->
+  <xacro:property name="body_width" value="${body_length * 0.75}"/>
+  <xacro:property name="body_height" value="${wheel_radius * 1.5}"/>
+  <xacro:property name="wheel_radius" value="0.06"/>
+  <xacro:property name="wheel_count" value="$(arg wheel_count)"/>
+  <xacro:property name="half" value="${body_length / 2}" lazy_eval="false"/>
+  <xacro:property name="mass_body" default="3.5"/>
+  <xacro:property name="mass_body" default="9.9"/>
+  <xacro:property name="quoted" value="'0.5'"/>
+  <xacro:property name="temporary" value="1"/>
+  <xacro:property name="temporary" remove="true"/>
+  <xacro:property name="limits" value="${xacro.load_yaml('$(find feature_robot)/config/limits.yaml')}"/>
+  <xacro:property name="steps" value="${[1, 2, 3]}"/>
+  <xacro:property name="doubled" value="$(eval 2 * wheel_count)"/>
+  <xacro:property name="material_block">
+    <material name="${prefix}grey">
+      <color rgba="0.5 0.5 0.5 1"/>
+    </material>
+  </xacro:property>
+
+  <xacro:include filename="$(find feature_robot)/urdf/common.xacro" ns="common"/>
+  <xacro:include filename="parts/leg.xacro"/>
+  <xacro:include filename="parts/extra_*.xacro"/>
+  <xacro:include filename="parts/not_there.xacro" optional="true"/>
+
+  <material name="blue">
+    <color rgba="${0.1} 0.2 ${0.3 + 0.0} 1.0"/>
+  </material>
+
+  <link name="${prefix}base_link">
+    <visual>
+      <geometry>
+        <box size="${body_length} ${body_width} ${body_height}"/>
+      </geometry>
+      <xacro:insert_block name="material_block"/>
+    </visual>
+    <collision>
+      <geometry>
+        <box size="${body_length} ${body_width} ${body_height}"/>
+      </geometry>
+    </collision>
+    <xacro:common.box_inertia m="${mass_body}" x="${body_length}" y="${body_width}" z="${body_height}"/>
+  </link>
+
+  <xacro:macro name="wheel" params="side index x:=0 y reflect:=1 *origin **extra">
+    <link name="${prefix}${side}_wheel_${index}">
+      <visual>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="0.03"/>
+        </geometry>
+      </visual>
+      <collision>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="0.03"/>
+        </geometry>
+      </collision>
+      <xacro:common.cylinder_inertia m="0.2" r="${wheel_radius}" h="0.03"/>
+    </link>
+    <joint name="${prefix}${side}_wheel_${index}_joint" type="continuous">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}${side}_wheel_${index}"/>
+      <xacro:insert_block name="origin"/>
+      <axis xyz="${x} ${reflect} 0"/>
+      <xacro:insert_block name="extra"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel side="left" index="${1}" y="${body_width / 2}">
+    <origin xyz="${half - 0.05} ${body_width / 2} 0" rpy="${-pi / 2} 0 0"/>
+    <extra>
+      <dynamics damping="0.01" friction="${0.001 * 2}"/>
+      <limit effort="5" velocity="${radians(720)}"/>
+    </extra>
+  </xacro:wheel>
+  <xacro:wheel side="right" index="1" y="${-body_width / 2}" reflect="-1">
+    <origin xyz="${half - 0.05} ${-body_width / 2} 0" rpy="${math.pi / 2} 0 0"/>
+    <extra/>
+  </xacro:wheel>
+
+  <xacro:leg name="front" x="${half}" y="0"/>
+  <xacro:leg name="rear" x="${-half}" y="0"/>
+
+  <!-- A row made by a macro calling itself. -->
+  <xacro:macro name="spokes" params="n">
+    <xacro:if value="${n > 0}">
+      <link name="${prefix}spoke_${n}"/>
+      <joint name="${prefix}spoke_${n}_joint" type="fixed">
+        <parent link="${prefix}base_link"/>
+        <child link="${prefix}spoke_${n}"/>
+        <origin xyz="0 0 ${n * 0.01}" rpy="0 0 ${n * pi / 3}"/>
+      </joint>
+      <xacro:spokes n="${n - 1}"/>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:spokes n="3"/>
+
+  <!-- Defaults taken from the caller (^) or given (^|). -->
+  <xacro:property name="color" value="red"/>
+  <xacro:macro name="tag" params="color:=^ size:=^|0.02 label:='plain text'">
+    <link name="${prefix}tag_${color}_${size}">
+      <visual>
+        <geometry>
+          <sphere radius="${size}"/>
+        </geometry>
+      </visual>
+    </link>
+    <joint name="${prefix}tag_${color}_${size}_joint" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}tag_${color}_${size}"/>
+      <origin xyz="0 0 ${size * 3}"/>
+    </joint>
+    <gazebo reference="${prefix}tag_${color}_${size}">
+      <label>${label}</label>
+    </gazebo>
+  </xacro:macro>
+  <xacro:tag/>
+  <xacro:property name="which" value="tag"/>
+  <xacro:call macro="${which}" size="0.03" color="green"/>
+
+  <!-- Properties set for the caller's scope and the document's. -->
+  <xacro:macro name="setter" params="v">
+    <xacro:property name="from_macro" value="${v * 2}" scope="parent"/>
+    <xacro:property name="global_one" value="${v + 1}" scope="global"/>
+  </xacro:macro>
+  <xacro:setter v="5"/>
+
+  <xacro:element xacro:name="${'gaz' + 'ebo'}" reference="${prefix}base_link">
+    <mu1>${limits.friction.mu1}</mu1>
+    <mu2>${limits['friction']['mu2']}</mu2>
+    <xacro:attribute name="extra" value="${'%s_%d' % ('x', 3)}"/>
+  </xacro:element>
+
+  <xacro:if value="$(arg use_gripper)">
+    <link name="${prefix}gripper">
+      <visual>
+        <geometry>
+          <box size="${limits.gripper.stroke} 0.01 0.01"/>
+        </geometry>
+      </visual>
+    </link>
+    <joint name="${prefix}gripper_joint" type="prismatic">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}gripper"/>
+      <origin xyz="${half} 0 ${body_height}" rpy="0 ${radians(limits.joint1.tilt)} 0"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="${limits.joint1.lower}" upper="${limits.joint1.upper}" effort="${limits.joint1.effort}" velocity="${limits.joint1.velocity}"/>
+    </joint>
+  </xacro:if>
+  <xacro:unless value="${wheel_count == 4}">
+    <link name="never"/>
+  </xacro:unless>
+  <xacro:if value="0">
+    <link name="never_either"/>
+  </xacro:if>
+
+  <gazebo>
+    <plugin name="values" filename="none">
+      <ints>${2} ${7 // 2} ${-7 // 2} ${-7 % 3} ${10 ** 20} ${round(2.5)} ${round(3.5)} ${len(steps)} ${max(steps)} ${int('42')}</ints>
+      <floats>${2.0} ${1 / 4} ${1e-5} ${2 ** 0.5} ${0.1 + 0.2} ${1e16} ${123456789.0 * 1000} ${round(2.675, 2)} ${math.atan2(1, 1)} ${float('0.5') + 1}</floats>
+      <mixed>${True} ${not False and (1 &lt; 2 &lt; 3)} ${'a' in 'cat'} ${None} ${steps} ${steps[1:]} ${-steps[-1]}</mixed>
+      <strings>${'abc'.upper()} ${'%.3f' % pi} ${'%5.1e|%-4d|%g' % (12345.678, 7, 0.0001)} ${'%.2f' % 1.005} ${str(0.1 + 0.2)} ${'x' * 3} ${'a_b_c'.split('_')[1]} ${python.abs(-3)} ${sorted([3, 1, 2])}</strings>
+      <scopes>${from_macro} ${global_one} ${common.density} ${quoted} ${doubled} ${xacro.arg('prefix')} ${limits.names[0]} ${limits.flags}</scopes>
+      <conditional>${'four' if wheel_count == 4 else 'other'} ${1 if steps[1] == 2 else 0} ${'temporary' in dir if False else 'gone'}</conditional>
+      <text>pre ${prefix} post $${escaped} cost $5 ${body_width}</text>
+    </plugin>
+  </gazebo>
+</robot>

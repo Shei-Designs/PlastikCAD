@@ -168,7 +168,7 @@ export function RobotPanel() {
           </ul>
         )}
         <div className="structure-actions">
-          <button type="button" className="chip" title={tr('Brings a robot in from a URDF file, with its meshes, as links and joints')} onClick={() => void importRobotFile()}>
+          <button type="button" className="chip" title={tr('Brings a robot in from a URDF or xacro file, with its meshes, as links and joints')} onClick={() => void importRobotFile()}>
             {tr('Import URDF…')}
           </button>
         </div>

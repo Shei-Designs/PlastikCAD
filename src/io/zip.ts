@@ -8,7 +8,7 @@ import { IMAGE_EXTENSIONS, IMPORT_EXTENSIONS } from './import';
 import type { Companion } from './import';
 
 /** What is worth unpacking: what the app imports, and what those files name beside them. */
-const WANTED = new Set([...IMPORT_EXTENSIONS, ...IMAGE_EXTENSIONS, 'mtl', 'bin', 'urdf', 'xacro', FILE_EXTENSION, LEGACY_EXTENSION]);
+const WANTED = new Set([...IMPORT_EXTENSIONS, ...IMAGE_EXTENSIONS, 'mtl', 'bin', 'urdf', 'xacro', 'yaml', 'yml', FILE_EXTENSION, LEGACY_EXTENSION]);
 /** Unpacked size, in bytes, past which the archive is not read. */
 const MAX_UNPACKED = 512 * 1024 * 1024;
 const MAX_FILES = 10_000;

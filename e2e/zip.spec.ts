@@ -176,4 +176,48 @@ test.describe('zip archives', { tag: '@mouse' }, () => {
     expect((await notices(page)).filter((n) => n.kind === 'error')).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+  test('a robot described in xacro comes in expanded, from the file the others are included by, with what it includes and loads', async ({ page, errors }) => {
+    await openApp(page);
+    const cube = Uint8Array.from(await cubeFile(page, 'stl'));
+    const xacro = (body: string) => `<?xml version="1.0"?>\n<robot name="crane" xmlns:xacro="http://www.ros.org/wiki/xacro">\n${body}\n</robot>\n`;
+    await dropFiles(page, [
+      {
+        name: 'crane.zip',
+        bytes: zipped({
+          'crane/package.xml': strToU8('<package format="3"><name>crane</name></package>'),
+          // The arm's macro, included by the robot's file, comes first in the archive: the robot is still the one read.
+          'crane/urdf/arm.xacro': strToU8(
+            xacro(
+              '<xacro:macro name="arm" params="name lift:=0.02 *axis">' +
+                '<link name="${name}"><visual><geometry><mesh filename="package://crane/meshes/${name}.stl" scale="0.001 0.001 0.001"/></geometry></visual></link>' +
+                '<joint name="${name}_lift" type="revolute"><parent link="base"/><child link="${name}"/><origin xyz="0 0 ${lift}"/><xacro:insert_block name="axis"/>' +
+                '<limit lower="${-sizes.reach}" upper="${sizes.reach}" effort="1" velocity="1"/></joint>' +
+                '</xacro:macro>',
+            ),
+          ),
+          'crane/urdf/crane.urdf.xacro': strToU8(
+            xacro(
+              '<xacro:include filename="$(find crane)/urdf/arm.xacro"/>' +
+                '<xacro:property name="sizes" value="${xacro.load_yaml(\'$(find crane)/config/sizes.yaml\')}"/>' +
+                '<link name="base"><visual><geometry><mesh filename="package://crane/meshes/base.stl" scale="0.001 0.001 0.001"/></geometry></visual></link>' +
+                '<xacro:arm name="arm"><axis xyz="0 1 0"/></xacro:arm>',
+            ),
+          ),
+          'crane/config/sizes.yaml': strToU8('reach: !degrees 45\n'),
+          'crane/meshes/base.stl': cube,
+          'crane/meshes/arm.stl': cube,
+        }),
+      },
+    ]);
+    await expect.poll(() => store(page, (m) => m.getState().doc.robot?.links.length ?? 0), { timeout: 30_000 }).toBe(2);
+    await settled(page);
+    const robot = await store(page, (m) => ({
+      joints: m.getState().doc.robot?.joints.map((j) => ({ name: j.name, lower: j.lower, upper: j.upper, axis: j.axis })),
+      links: m.getState().doc.scene.map((n) => ({ name: n.name, type: n.type })),
+    }));
+    expect(robot).toEqual({ joints: [{ name: 'arm lift', lower: -45, upper: 45, axis: [0, 1, 0] }], links: [{ name: 'base', type: 'import' }, { name: 'arm', type: 'import' }] });
+    expect((await notices(page)).filter((n) => n.kind === 'error')).toEqual([]);
+    expect(errors).toEqual([]);
+  });
 });

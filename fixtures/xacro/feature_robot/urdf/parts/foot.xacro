@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="foot" params="name above">
+    <link name="${prefix}${name}_foot">
+      <visual>
+        <geometry>
+          <mesh filename="file://${xacro.abs_filename('../meshes/foot.stl')}" scale="0.001 0.001 0.001"/>
+        </geometry>
+      </visual>
+      <collision>
+        <geometry>
+          <sphere radius="0.015"/>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="${prefix}${name}_ankle" type="fixed">
+      <parent link="${above}"/>
+      <child link="${prefix}${name}_foot"/>
+      <origin xyz="0 0 ${-leg_length}"/>
+    </joint>
+  </xacro:macro>
+</robot>

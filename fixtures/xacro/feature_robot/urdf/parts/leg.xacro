@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Included by a relative path; it includes foot.xacro beside it. Its macro reads the caller's properties. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="foot.xacro"/>
+  <xacro:property name="leg_length" value="${wheel_radius * 2}"/>
+  <xacro:macro name="leg" params="name x y">
+    <link name="${prefix}${name}_upper">
+      <visual>
+        <origin xyz="0 0 ${-leg_length / 2}"/>
+        <geometry>
+          <cylinder radius="0.01" length="${leg_length}"/>
+        </geometry>
+      </visual>
+      <xacro:common.box_inertia m="0.1" x="0.02" y="0.02" z="${leg_length}"/>
+    </link>
+    <joint name="${prefix}${name}_hip" type="revolute">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}${name}_upper"/>
+      <origin xyz="${x} ${y} ${-body_height / 2}"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi / 4}" upper="${pi / 4}" effort="${limits.joint1.effort * 2}" velocity="1.5"/>
+    </joint>
+    <xacro:foot name="${name}" above="${prefix}${name}_upper"/>
+  </xacro:macro>
+</robot>

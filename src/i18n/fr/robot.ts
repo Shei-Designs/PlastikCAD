@@ -23,7 +23,7 @@ export const robot: Catalog = {
   'Hangs every unattached link from the base by a fixed joint, where the two meet': 'Attache chaque segment non attaché à la base par une articulation fixe, là où ils se rejoignent',
   'Fix all to the base': 'Tout fixer à la base',
   Links: 'Segments',
-  'Brings a robot in from a URDF file, with its meshes, as links and joints': 'Importe un robot depuis un fichier URDF, avec ses maillages, sous forme de segments et d’articulations',
+  'Brings a robot in from a URDF or xacro file, with its meshes, as links and joints': 'Importe un robot depuis un fichier URDF ou xacro, avec ses maillages, sous forme de segments et d’articulations',
   'Import URDF…': 'Importer un URDF…',
   '{n} problems to fix': { one: '{n} problème à corriger', other: '{n} problèmes à corriger' },
   '{n} warnings': { one: '{n} avertissement', other: '{n} avertissements' },

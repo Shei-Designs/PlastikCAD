@@ -642,7 +642,13 @@ in the design file and synced with it.
   the stage carries what the importer cannot read from URDF: drive gains, a
   free base, sensors and clip planes.
 - **Import URDF**, under the robot tree, brings a robot in from a `.urdf`
-  file. Every link with a shape becomes an object standing where the file
+  or a `.xacro` file. A xacro is expanded as the `xacro` tool expands it,
+  its arguments at their defaults: properties, macros with their defaults
+  and blocks, conditions, `${…}` expressions (Python's arithmetic, the
+  `math` functions and the builtins xacro offers), `$(arg)`, `$(find)`,
+  `$(eval)` and `xacro.load_yaml`; the files it includes or loads are read
+  from where they are in the package, or asked for (an environment
+  variable is left empty, with a note). Every link with a shape becomes an object standing where the file
   puts it, its meshes (STL, OBJ or Collada) read from `meshes/` beside the
   file as a package keeps them, or asked for when they are not there (an OBJ
   brings its `.mtl`);
@@ -656,8 +662,7 @@ in the design file and synced with it.
   controllers on, sets **Command** to Torque for a joint with an effort
   command interface, and gives each joint its **Start**. Links without a shape (`base_footprint`, `world`, frames)
   fold into the link they are fixed to; floating and planar joints are made
-  fixed; a link two joints reach keeps the first; a xacro file must be run
-  through `xacro` first. Whatever was dropped or stood in for is said in the
+  fixed; a link two joints reach keeps the first. Whatever was dropped or stood in for is said in the
   message. The newcomer joins the robot the design already has, which keeps
   its base, and is left loose until it is attached.
 
@@ -1018,8 +1023,8 @@ left alone, since that is its shape.
   sheet's rules apply where their selectors are plain (a tag, classes, an
   id). Convert text to paths first; images, and style rules that reach
   across elements, are not read.
-- **URDF** is imported from Robot mode (*Import URDF…* under the robot
-  tree), with its meshes; see there.
+- **URDF** and **xacro** are imported from Robot mode (*Import URDF…* under
+  the robot tree), with their meshes; see there.
 - **DXF**: lines, polylines, circles, arcs, ellipses and splines are chained
   end to end into closed outlines and grouped by color (the entity's, else its
   layer's); a contour inside another is a hole. Blocks placed with INSERT are

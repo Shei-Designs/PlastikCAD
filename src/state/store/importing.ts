@@ -1,9 +1,12 @@
 // Files brought into the design: models, drawings and pictures as objects on
-// the plate, and a URDF as a robot.
+// the plate, and a URDF or a xacro as a robot.
 import { isDesignName } from '../../appInfo';
 import { plural, tr } from '../../i18n';
 import { fileKind, IMAGE_EXTENSIONS, IMPORT_EXTENSIONS, namedLibrary, ZIP_EXTENSION } from '../../io/import';
 import { meshPath, parseUrdf, urdfMeshFiles } from '../../io/importUrdf';
+import { expandXacro, isXacro, xacroIncludes } from '../../io/xacro';
+import { xmlTree } from '../../io/xml';
+import type { XmlElement } from '../../io/xml';
 import { bytesToBase64 } from '../../io/base64';
 import { isUntitled } from '../../model/file';
 import { hashString } from '../../model/geomKey';
@@ -403,7 +406,7 @@ async function unpacked(files: PickedFile[]): Promise<Received[]> {
       continue;
     }
     const inside: PickedFile[] = (await geometry.worker().unzip(file.bytes)).map((f) => ({ name: f.name, path: null, bytes: f.bytes }));
-    const bundle = inside.some((f) => isModel(f) || isDesignName(f.name) || extension(f.name) === 'urdf');
+    const bundle = inside.some((f) => isModel(f) || isDesignName(f.name) || ROBOT_EXTENSIONS.includes(extension(f.name)));
     for (const f of inside) {
       // A design is named after its file, wherever in the archive that is.
       if (isDesignName(f.name)) out.push({ ...f, name: f.name.slice(f.name.lastIndexOf('/') + 1) });
@@ -434,7 +437,26 @@ async function offerPictures(spare: Received[]): Promise<Received[]> {
   return wanted;
 }
 
-/** Files picked or dropped: designs are opened, a URDF brings its robot in, models, drawings and pictures are imported into the current design. */
+/** The kinds of file a robot is read from. */
+const ROBOT_EXTENSIONS = ['urdf', 'xacro'];
+
+/**
+ * The robot among files picked or dropped together: of the URDF and xacro
+ * files, one that none of the others includes, a `.urdf` before a
+ * `.urdf.xacro` before any other.
+ */
+function robotFile(files: PickedFile[]): PickedFile | undefined {
+  const sources = files.filter((f) => ROBOT_EXTENSIONS.includes(extension(f.name)));
+  const included = new Set(sources.flatMap((f) => xacroIncludes(f.bytes)).map((name) => name.toLowerCase()));
+  const roots = sources.filter((f) => !included.has(plainFileName(f.name).toLowerCase()));
+  const pool = roots.length ? roots : sources;
+  return pool.find((f) => extension(f.name) === 'urdf') ?? pool.find((f) => /\.urdf\.xacro$/i.test(f.name)) ?? pool[0];
+}
+
+/** A file's name without the folders it is in. */
+const plainFileName = (fileName: string): string => fileName.slice(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1);
+
+/** Files picked or dropped: designs are opened, a URDF or a xacro brings its robot in, models, drawings and pictures are imported into the current design. */
 export async function receiveFiles(given: PickedFile[]): Promise<void> {
   try {
     let files: Received[] = given;
@@ -444,8 +466,8 @@ export async function receiveFiles(given: PickedFile[]): Promise<void> {
     }
     const design = files.find((f) => isDesignName(f.name));
     if (design) return await importProjectFile(design);
-    const urdf = files.find((f) => extension(f.name) === 'urdf');
-    if (urdf) return await importRobot(urdf, files.filter((f) => f !== urdf));
+    const robotSource = robotFile(files);
+    if (robotSource) return await importRobot(robotSource, files.filter((f) => f !== robotSource));
     const models = files.filter(isModel);
     const pictures = files.filter((f) => isPicture(f) && !f.from);
     if (models.length === 0 && pictures.length === 0) {
@@ -473,9 +495,9 @@ export async function receiveFiles(given: PickedFile[]): Promise<void> {
   }
 }
 
-const URDF_FILTER = [{ name: tr('URDF robot'), extensions: ['urdf'] }];
+const URDF_FILTER = [{ name: tr('URDF robot'), extensions: ROBOT_EXTENSIONS }];
 
-/** "Import URDF…" in Robot mode: brings a robot's links, joints, sensors and meshes into the design. */
+/** "Import URDF…" in Robot mode: brings a robot's links, joints, sensors and meshes into the design, from a URDF or a xacro. */
 export async function importRobotFile(): Promise<void> {
   try {
     const [file] = await platform.pickFiles({ filters: URDF_FILTER });
@@ -491,12 +513,12 @@ export async function importRobotFile(): Promise<void> {
  * in urdf/ and its meshes in meshes/). An OBJ brings the material library it
  * names along for its colors.
  */
-async function urdfCompanions(file: PickedFile, companions: PickedFile[]): Promise<PickedFile[]> {
+async function urdfCompanions(file: PickedFile, tree: XmlElement, companions: PickedFile[]): Promise<PickedFile[]> {
   const found = [...companions];
   const real = file.path ? await platform.realPath(file.path) : null;
   if (!real) return found;
   const dir = folderOf(real);
-  for (const ref of urdfMeshFiles(file.bytes)) {
+  for (const ref of urdfMeshFiles(tree)) {
     const inside = meshPath(ref);
     if (found.some((c) => c.name === inside)) continue;
     const base = inside.split('/').pop()!;
@@ -523,12 +545,74 @@ async function urdfCompanions(file: PickedFile, companions: PickedFile[]): Promi
  * keeps its base; the newcomer's hangs loose until it is attached. The design
  * takes the robot's name when it was empty and unnamed.
  */
+/** The places on disk a file a xacro includes or loads may be, from the folder of the file being imported: never further than three folders up. */
+function xacroCandidates(dir: string, ref: string): string[] {
+  const inside = meshPath(ref);
+  if (!inside) return [];
+  const pkg = /^package:\/\/([^/]+)\//i.exec(ref)?.[1];
+  const out = [`${dir}/${inside}`, `${dir}/../${inside}`, `${dir}/../../${inside}`];
+  if (pkg) out.push(`${dir}/../../${pkg}/${inside}`, `${dir}/../../../${pkg}/${inside}`, `${dir}/../${pkg}/${inside}`);
+  // A path relative to the first file, climbing up from it, as it is written.
+  const climbs = /^((?:\.\.\/){1,3})(?!\.\.\/)/.exec(ref.replace(/^\.\//, ''));
+  if (climbs && !pkg) out.unshift(`${dir}/${climbs[1]}${inside}`);
+  out.push(`${dir}/${inside.split('/').pop()}`);
+  return [...new Set(out)];
+}
+
+/**
+ * A xacro expanded, with the files it includes or loads: those that came with it, then those found on disk
+ * around it, then, while some are still missing, those the user picks. Rejects when the user will not pick them.
+ */
+async function expandedXacro(file: PickedFile, tree: XmlElement, companions: PickedFile[]): Promise<{ tree: XmlElement; found: PickedFile[]; warnings: string[] }> {
+  const found = [...companions];
+  const real = file.path ? await platform.realPath(file.path) : null;
+  const looked = new Set<string>();
+  for (let round = 0; round < 32; round++) {
+    const expanded = expandXacro(tree, file.name, found);
+    if (expanded.root) return { tree: expanded.root, found, warnings: expanded.warnings };
+    let more = false;
+    if (real) {
+      for (const ref of expanded.missing) {
+        if (looked.has(ref)) continue;
+        looked.add(ref);
+        for (const candidate of xacroCandidates(folderOf(real), ref)) {
+          const read = await platform.readPath(candidate).catch(() => null);
+          if (!read) continue;
+          found.push({ ...read, name: meshPath(ref) });
+          more = true;
+          break;
+        }
+      }
+    }
+    if (more) continue;
+    const names = expanded.missing.map((m) => tr('"{name}"', { name: String(m.split('/').pop()) }));
+    const list = names.length === 1 ? names[0] : tr('{names} and {last}', { names: names.slice(0, -1).join(', '), last: names[names.length - 1] });
+    const ok = await platform.confirm(
+      plural(names.length, '"{file}" includes {list}, which did not come along. Pick it now?', '"{file}" includes {list}, which did not come along. Pick them now?', { file: file.name, list }),
+      { title: tr('Import'), okLabel: tr('Pick'), cancelLabel: tr('Cancel') },
+    );
+    const picked = ok ? await platform.pickFiles({ filters: [{ name: tr('Xacro and YAML files'), extensions: ['xacro', 'urdf', 'yaml', 'yml'] }], multiple: true }) : [];
+    if (picked.length === 0) throw new Error(tr('"{file}" cannot be read without {list}.', { file: file.name, list }));
+    found.push(...picked);
+  }
+  throw new Error(tr('"{file}" cannot be read: the files it includes did not all come along.', { file: file.name }));
+}
+
 async function importRobot(file: PickedFile, companions: PickedFile[]): Promise<void> {
   set({ busy: tr('Importing…') });
   await new Promise((r) => setTimeout(r, 30));
   try {
-    let found = await urdfCompanions(file, companions);
-    let imported = parseUrdf(file.bytes, found);
+    let tree = xmlTree(file.bytes);
+    let expansion: string[] = [];
+    let given = companions;
+    if (tree && (isXacro(tree) || extension(file.name) === 'xacro')) {
+      const expanded = await expandedXacro(file, tree, companions);
+      tree = expanded.tree;
+      given = expanded.found;
+      expansion = expanded.warnings;
+    }
+    let found = tree ? await urdfCompanions(file, tree, given) : given;
+    let imported = parseUrdf(tree ?? file.bytes, found);
     if (imported.missing.length) {
       const names = imported.missing.map((m) => tr('"{name}"', { name: String(meshPath(m).split('/').pop()) }));
       const list = names.length === 1 ? names[0] : tr('{names} and {last}', { names: names.slice(0, -1).join(', '), last: names[names.length - 1] });
@@ -545,7 +629,7 @@ async function importRobot(file: PickedFile, companions: PickedFile[]): Promise<
         const picked = await platform.pickFiles({ filters: [{ name: tr('Meshes'), extensions: [...IMPORT_EXTENSIONS, 'mtl'] }], multiple: true });
         if (picked.length) {
           found = [...found, ...picked];
-          imported = parseUrdf(file.bytes, found);
+          imported = parseUrdf(tree ?? file.bytes, found);
         }
       }
     }
@@ -566,6 +650,7 @@ async function importRobot(file: PickedFile, companions: PickedFile[]): Promise<
     record();
     set({ doc: { ...getState().doc, name, scene: [...getState().doc.scene, ...imported.scene], assets: { ...getState().doc.assets, ...imported.assets }, robot: merged }, selection: [], joint: null, sensor: null, jointPick: null, pose: null, placing: null });
     if (!getState().robot) enterRobotMode();
+    imported.warnings.unshift(...expansion);
     const links = imported.scene.length;
     // Two counts in one sentence: each is worded with its noun, and the sentence takes the two.
     const summary = tr('Imported {links} and {joints} from {file}.', {
