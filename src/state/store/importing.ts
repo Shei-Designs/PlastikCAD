@@ -17,7 +17,7 @@ import * as platform from '../../platform';
 import type { PickedFile } from '../../platform';
 import { robotOf } from '../../robot/model';
 import type { Robot } from '../../robot/types';
-import { askPick, tell } from '../../ui/ask';
+import { askFields, askPick, tell } from '../../ui/ask';
 import { Cancelled } from '../../worker/client';
 import type { ImportResult } from '../../worker/importing';
 import { geometry } from '../geometry';
@@ -560,15 +560,55 @@ function xacroCandidates(dir: string, ref: string): string[] {
 }
 
 /**
- * A xacro expanded, with the files it includes or loads: those that came with it, then those found on disk
- * around it, then, while some are still missing, those the user picks. Rejects when the user will not pick them.
+ * The values a xacro's arguments are to take, asked of the user: those it declares, each as its default to
+ * begin with (as given before, when asked again), and those it gives no default first. Gives the values that
+ * differ from the defaults, the arguments with none always; null when the user backs out.
  */
-async function expandedXacro(file: PickedFile, tree: XmlElement, companions: PickedFile[]): Promise<{ tree: XmlElement; found: PickedFile[]; warnings: string[] }> {
+async function xacroArguments(file: string, declared: Map<string, string | null>, unset: string[], before: Record<string, string>): Promise<Record<string, string> | null> {
+  const names = [...new Set([...declared.keys(), ...unset])];
+  const fallback = (name: string): string | null => declared.get(name) ?? null;
+  const ordered = [...names.filter((n) => fallback(n) === null), ...names.filter((n) => fallback(n) !== null)];
+  const busy = getState().busy;
+  set({ busy: null });
+  const values = await askFields({
+    title: tr('Xacro arguments'),
+    text: tr('Sets the values "{file}" is expanded with.', { file }),
+    fields: ordered.map((name) => ({ label: name, value: before[name] ?? fallback(name) ?? '', needed: fallback(name) === null })),
+    okLabel: tr('Import'),
+  });
+  set({ busy });
+  if (!values) return null;
+  const out: Record<string, string> = {};
+  ordered.forEach((name, i) => {
+    if (fallback(name) === null || values[i] !== fallback(name)) out[name] = values[i];
+  });
+  return out;
+}
+
+/**
+ * A xacro expanded, with the files it includes or loads: those that came with it, then those found on disk
+ * around it, then, while some are still missing, those the user picks; and with its arguments as the user
+ * sets them, asked once all of them have been met and again while one is left without a value. Rejects when
+ * the user will not pick the files; null when the user backs out of the arguments.
+ */
+async function expandedXacro(file: PickedFile, tree: XmlElement, companions: PickedFile[]): Promise<{ tree: XmlElement; found: PickedFile[]; warnings: string[] } | null> {
   const found = [...companions];
   const real = file.path ? await platform.realPath(file.path) : null;
   const looked = new Set<string>();
+  // The values the user set, and the arguments put to the user so far.
+  let args: Record<string, string> = {};
+  const shown = new Set<string>();
   for (let round = 0; round < 32; round++) {
-    const expanded = expandXacro(tree, file.name, found);
+    const expanded = expandXacro(tree, file.name, found, args);
+    // An argument without a value comes before the files: those it names are not known until it has one. An
+    // expansion stopped by one may not have met them all, so those met later are put to the user too.
+    if (expanded.unset.length || (expanded.root && [...expanded.declared.keys()].some((name) => !shown.has(name)))) {
+      const typed = await xacroArguments(file.name, expanded.declared, expanded.unset, args);
+      if (!typed) return null;
+      args = typed;
+      for (const name of [...expanded.declared.keys(), ...expanded.unset]) shown.add(name);
+      continue;
+    }
     if (expanded.root) return { tree: expanded.root, found, warnings: expanded.warnings };
     let more = false;
     if (real) {
@@ -607,6 +647,7 @@ async function importRobot(file: PickedFile, companions: PickedFile[]): Promise<
     let given = companions;
     if (tree && (isXacro(tree) || extension(file.name) === 'xacro')) {
       const expanded = await expandedXacro(file, tree, companions);
+      if (!expanded) return;
       tree = expanded.tree;
       given = expanded.found;
       expansion = expanded.warnings;

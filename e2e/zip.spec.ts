@@ -220,4 +220,49 @@ test.describe('zip archives', { tag: '@mouse' }, () => {
     expect((await notices(page)).filter((n) => n.kind === 'error')).toEqual([]);
     expect(errors).toEqual([]);
   });
+
+  test('a xacro with arguments asks for them, and will not import until each without a default has a value', async ({ page, errors }) => {
+    await openApp(page);
+    await dropFiles(page, [
+      {
+        name: 'hoist.urdf.xacro',
+        bytes: [
+          ...strToU8(
+            '<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro">' +
+              '<xacro:arg name="tool" default="hook"/><xacro:arg name="side"/>' +
+              '<link name="$(arg side)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
+              '<link name="$(arg tool)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
+              '<joint name="grip" type="fixed"><parent link="$(arg side)"/><child link="$(arg tool)"/></joint></robot>\n',
+          ),
+        ],
+      },
+    ]);
+    const box = page.getByRole('dialog', { name: 'Xacro arguments' });
+    await expect(box).toBeVisible();
+    // The argument without a default comes first, empty; the other holds its default.
+    await expect(box.getByRole('textbox')).toHaveCount(2);
+    await expect(box.getByRole('textbox').nth(0)).toHaveAccessibleName('side');
+    await expect(box.getByLabel('side')).toHaveValue('');
+    await expect(box.getByLabel('tool')).toHaveValue('hook');
+    await expect(box.getByRole('button', { name: 'Import' })).toBeDisabled();
+    await box.getByLabel('side').fill('port');
+    await box.getByLabel('tool').fill('claw');
+    await box.getByRole('button', { name: 'Import' }).click();
+    await expect(box).toBeHidden();
+    await expect.poll(() => store(page, (m) => m.getState().doc.scene.map((n) => n.name)), { timeout: 30_000 }).toEqual(['port', 'claw']);
+    expect((await notices(page)).filter((n) => n.kind === 'error')).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('backing out of a xacro\'s arguments imports nothing', async ({ page, errors }) => {
+    await openApp(page);
+    await dropFiles(page, [{ name: 'hoist.urdf.xacro', bytes: [...strToU8('<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:arg name="side"/><link name="$(arg side)"/></robot>\n')] }]);
+    const box = page.getByRole('dialog', { name: 'Xacro arguments' });
+    await box.getByRole('button', { name: 'Cancel' }).click();
+    await expect(box).toBeHidden();
+    await settled(page);
+    expect(await store(page, (m) => ({ scene: m.getState().doc.scene.length, busy: m.getState().busy }))).toEqual({ scene: 0, busy: null });
+    expect(await notices(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
 });

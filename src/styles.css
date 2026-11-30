@@ -663,6 +663,33 @@ ul {
   color: var(--text);
 }
 
+.ask-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: -4px;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.ask-fields .ask-field {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.ask-fields .ask-field > span {
+  overflow-wrap: anywhere;
+}
+
+.ask-fields .text-input {
+  height: 32px;
+  font-size: 14px;
+  color: var(--text);
+}
+
 .ask-suffix {
   flex: none;
   color: var(--muted);
@@ -687,6 +714,11 @@ ul {
   .ask-name .text-input {
     height: 44px;
     font-size: 17px;
+  }
+
+  .ask-fields .text-input {
+    height: 42px;
+    font-size: 16px;
   }
 
   .ask-buttons .chip,

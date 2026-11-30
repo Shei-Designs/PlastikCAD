@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { marked, tr } from '../i18n';
-import { answer, answerPick, useQuestion } from './ask';
+import { answer, answerFields, answerPick, useQuestion } from './ask';
 import { Modal } from './Modal';
 
 /** The box the questions in `ask.ts` are put in. */
@@ -19,6 +19,9 @@ export function AskDialog() {
   // Which of a list are ticked, by their place in it; none whenever a new list is put up.
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => setPicked(new Set()), [question]);
+  // What is typed in a list of boxes, set to what each holds whenever a new list is put up.
+  const [values, setValues] = useState<string[]>([]);
+  useEffect(() => setValues(question?.kind === 'fields' ? question.fields.map((f) => f.value) : []), [question]);
   const back = () => answer(null);
   return (
     <Modal open={Boolean(question)} onClose={back} className="ask" label={question?.title}>
@@ -82,6 +85,43 @@ export function AskDialog() {
               {tr('Skip')}
             </button>
             <button type="submit" className="primary" disabled={picked.size === 0}>
+              {question.okLabel}
+            </button>
+          </div>
+        </form>
+      )}
+      {question?.kind === 'fields' && (
+        <form
+          className="ask-body"
+          onSubmit={(e) => {
+            e.preventDefault();
+            answerFields(values);
+          }}
+        >
+          <h2>{question.title}</h2>
+          <p>{question.text}</p>
+          <div className="ask-fields">
+            {question.fields.map((field, i) => (
+              <label key={i} className="ask-field">
+                <span>{field.label}</span>
+                <input
+                  className="text-input"
+                  type="text"
+                  value={values[i] ?? ''}
+                  placeholder={field.needed ? tr('No default') : undefined}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  onChange={(e) => setValues(values.map((v, k) => (k === i ? e.target.value : v)))}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="ask-buttons">
+            <button type="button" className="chip" onClick={back}>
+              {tr('Cancel')}
+            </button>
+            <button type="submit" className="primary" disabled={question.fields.some((f, i) => f.needed && !(values[i] ?? '').trim())}>
               {question.okLabel}
             </button>
           </div>
