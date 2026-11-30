@@ -141,6 +141,8 @@ export const state: Catalog = {
     other: '«\u00a0{file}\u00a0» inclut {list}, qui n’ont pas été fournis. Les choisir maintenant\u00a0?',
   },
   'Xacro and YAML files': 'Fichiers xacro et YAML',
+  'Xacro arguments': 'Arguments xacro',
+  'Sets the values "{file}" is expanded with.': 'Fixe les valeurs avec lesquelles «\u00a0{file}\u00a0» est développé.',
   '"{file}" cannot be read without {list}.': '«\u00a0{file}\u00a0» ne peut pas être lu sans {list}.',
   '"{file}" cannot be read: the files it includes did not all come along.': '«\u00a0{file}\u00a0» ne peut pas être lu\u00a0: les fichiers qu’il inclut n’ont pas tous été fournis.',
   'Imported {links} and {joints} from {file}.': '{links} et {joints} importés depuis {file}.',

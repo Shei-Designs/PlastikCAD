@@ -1,6 +1,6 @@
 // Small questions put to the user in a box of the app's own: a name for an
 // export, word of where one went with a choice of what to do next, or a list
-// to tick from. The
+// to tick from, values to fill in. The
 // box is rendered once, in App (`AskDialog`); these functions open it and
 // resolve with the answer.
 import { useSyncExternalStore } from 'react';
@@ -42,7 +42,18 @@ export interface PickQuestion {
   resolve: (picked: number[]) => void;
 }
 
-export type Question = NameQuestion | ChoiceQuestion | PickQuestion;
+export interface FieldsQuestion {
+  kind: 'fields';
+  title: string;
+  text: string;
+  /** A box each, named by `label` and holding `value` to begin with; one `needed` must be filled before OK. */
+  fields: { label: string; value: string; needed?: boolean }[];
+  okLabel: string;
+  /** With the text of each box, in order; null when the user backed out. */
+  resolve: (values: string[] | null) => void;
+}
+
+export type Question = NameQuestion | ChoiceQuestion | PickQuestion | FieldsQuestion;
 
 let current: Question | null = null;
 const listeners = new Set<() => void>();
@@ -64,6 +75,7 @@ export function answer(result: string | null): void {
   publish(null);
   if (q.kind === 'name') q.resolve(result);
   else if (q.kind === 'pick') q.resolve([]);
+  else if (q.kind === 'fields') q.resolve(null);
   else q.resolve(result ?? q.actions[q.actions.length - 1]);
 }
 
@@ -73,6 +85,22 @@ export function answerPick(picked: number[]): void {
   if (q?.kind !== 'pick') return;
   publish(null);
   q.resolve(picked);
+}
+
+/** Settles an open question of values to fill in with them; the box closes. */
+export function answerFields(values: string[]): void {
+  const q = current;
+  if (q?.kind !== 'fields') return;
+  publish(null);
+  q.resolve(values);
+}
+
+/** Asks for values, one box each. Resolves with them as typed, or null if the user backed out. */
+export function askFields(options: Omit<FieldsQuestion, 'kind' | 'resolve'>): Promise<string[] | null> {
+  return new Promise((resolve) => {
+    answer(null);
+    publish({ kind: 'fields', ...options, resolve });
+  });
 }
 
 /** Asks for a name. Resolves with it trimmed, or null if the user backed out. */

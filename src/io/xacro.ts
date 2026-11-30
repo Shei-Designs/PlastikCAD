@@ -29,6 +29,10 @@ export interface Expanded {
   root: XmlElement | null;
   /** The files it includes or loads that were not given, as the description names them. */
   missing: string[];
+  /** The arguments it asks for that have no value: no default and none given. The description is null while there are any. */
+  unset: string[];
+  /** The arguments it declares, in the order met, with their default as written (null for none). */
+  declared: Map<string, string | null>;
   warnings: string[];
 }
 
@@ -183,6 +187,8 @@ class Expansion {
   readonly args = new Map<string, string>();
   readonly files: string[];
   readonly missing = new Set<string>();
+  readonly unset = new Set<string>();
+  readonly declared = new Map<string, string | null>();
   readonly warnings: string[] = [];
   private nesting = 0;
   private elements = 0;
@@ -196,9 +202,12 @@ class Expansion {
     const say = (): Py => '';
     const xacro: Record<string, Py> = {
       arg: new PyFunction('arg', (a) => {
-        const v = this.args.get(String(a[0]));
-        if (v === undefined) throw new PyError('key', String(a[0]));
-        return v;
+        const name = String(a[0]);
+        const v = this.args.get(name);
+        if (v !== undefined) return v;
+        // An argument with no value is asked of the user; the rest is only gone through to find the others.
+        this.unset.add(name);
+        return '';
       }),
       load_yaml: new PyFunction('load_yaml', (a) => this.loadYaml(pyStr(a[0]))),
       abs_filename: new PyFunction('abs_filename', (a) => this.absolute(pyStr(a[0]))),
@@ -224,9 +233,9 @@ class Expansion {
     this.globals = { ...globalNames(), xacro: new FixedScope(xacro), load_yaml: xacro.load_yaml, abs_filename: xacro.abs_filename, dotify: xacro.dotify };
   }
 
-  /** Whether faults are let pass: once a file is missing, the rest is only gone through to find the others. */
-  private get lenient(): boolean {
-    return this.missing.size > 0;
+  /** Whether faults are let pass: once a file or an argument is missing, the rest is only gone through to find the others. */
+  get lenient(): boolean {
+    return this.missing.size > 0 || this.unset.size > 0;
   }
 
   /** Runs `f`; once a file is missing, a fault of the description gives `fallback` instead. */
@@ -369,8 +378,9 @@ class Expansion {
 
   private arg(name: string): string {
     const v = this.args.get(name);
-    if (v === undefined) fail(tr('The xacro file asks for argument "{name}", which it gives no default.', { name }));
-    return v;
+    if (v !== undefined) return v;
+    this.unset.add(name);
+    return '';
   }
 
   private env(name: string): string {
@@ -437,8 +447,10 @@ class Expansion {
           this.macro(node, macros);
           return [];
         case 'xacro:arg': {
-          const [name, fallback] = required('name', 'default');
-          if (!this.args.has(name)) this.args.set(name, pyStr(this.evalText(fallback, symbols)));
+          const [name] = required('name');
+          const fallback = node.attrs.default;
+          if (!this.declared.has(name)) this.declared.set(name, fallback ?? null);
+          if (fallback !== undefined && !this.args.has(name)) this.args.set(name, pyStr(this.evalText(fallback, symbols)));
           return [];
         }
         case 'xacro:element': {
@@ -699,7 +711,8 @@ function explain(e: PyError, expression: string): never {
 /**
  * Expands a xacro description as `xacro` does, with its arguments at their defaults unless `args` gives them
  * (`name:=value` on xacro's command line). `name` is its file's name; `companions` the other files that came
- * with it, among which its includes and YAML files are looked for.
+ * with it, among which its includes and YAML files are looked for. While files or argument values are missing
+ * it gives no description but says which (`missing`, `unset`), with the arguments it met (`declared`).
  * Throws an Error fit to show the user when the description cannot be expanded.
  */
 export function expandXacro(root: XmlElement, name: string, companions: Companion[], args: Record<string, string> = {}): Expanded {
@@ -708,9 +721,16 @@ export function expandXacro(root: XmlElement, name: string, companions: Companio
   const doc = clone(root);
   const symbols = new Table(x, null, x.globals);
   const macros = new Table(x, null, null);
-  x.evalAll(doc, macros, symbols);
-  if (x.missing.size) return { root: null, missing: [...x.missing], warnings: x.warnings };
-  return { root: doc, missing: [], warnings: x.warnings };
+  const stopped = { root: null, missing: [...x.missing], unset: [...x.unset], declared: x.declared, warnings: x.warnings };
+  try {
+    x.evalAll(doc, macros, symbols);
+  } catch (e) {
+    // What an argument left empty or a file not there led to is not the description's fault.
+    if (x.lenient && e instanceof Error && ours.has(e)) return { ...stopped, missing: [...x.missing], unset: [...x.unset] };
+    throw e;
+  }
+  if (x.missing.size || x.unset.size) return { ...stopped, missing: [...x.missing], unset: [...x.unset] };
+  return { root: doc, missing: [], unset: [], declared: x.declared, warnings: x.warnings };
 }
 
 /** The bare names of the files a xacro includes, as far as they can be told before it is expanded: to tell which of several files includes the others. */

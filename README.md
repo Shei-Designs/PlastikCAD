@@ -643,7 +643,8 @@ in the design file and synced with it.
   free base, sensors and clip planes.
 - **Import URDF**, under the robot tree, brings a robot in from a `.urdf`
   or a `.xacro` file. A xacro is expanded as the `xacro` tool expands it,
-  its arguments at their defaults: properties, macros with their defaults
+  with its arguments as set in a box that lists them first (each at its
+  default, those with none to be filled in): properties, macros with their defaults
   and blocks, conditions, `${…}` expressions (Python's arithmetic, the
   `math` functions and the builtins xacro offers), `$(arg)`, `$(find)`,
   `$(eval)` and `xacro.load_yaml`; the files it includes or loads are read

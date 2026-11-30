@@ -100,6 +100,33 @@ describe('expandXacro', () => {
     expect(expanded.root!.children[0].children[0].children[0].children[0].attrs.size).toBe('0.5 0.1 0.1');
   });
 
+  it('lists the arguments it declares, and those left without a value, and expands once they are given', () => {
+    const text = robot(
+      '<xacro:arg name="name" default="ur"/><xacro:arg name="ur_type"/><xacro:arg name="prefix" default="$(arg name)_"/>' +
+        '<xacro:property name="reach" value="${xacro.load_yaml(\'config/\' + xacro.arg(\'ur_type\') + \'.yaml\')[\'reach\'] * 2}"/>' +
+        '<link name="$(arg prefix)base"><visual><geometry><box size="${reach} 1 1"/></geometry></visual></link>',
+    );
+    const asked = expand(text);
+    // The file named after the argument is not asked for until the argument has a value.
+    expect(asked).toMatchObject({ root: null, unset: ['ur_type'] });
+    expect([...asked.declared]).toEqual([
+      ['name', 'ur'],
+      ['ur_type', null],
+      ['prefix', '$(arg name)_'],
+    ]);
+    const companions = [{ name: 'config/ur5e.yaml', bytes: encodeText('reach: 0.85\n') }];
+    const given = expandXacro(tree(text), 'robot.urdf.xacro', companions, { ur_type: 'ur5e' });
+    expect(given).toMatchObject({ missing: [], unset: [] });
+    expect(given.root!.children[0].attrs.name).toBe('ur_base');
+    expect(given.root!.children[0].children[0].children[0].children[0].attrs.size).toBe('1.7 1 1');
+    // A default worked out from another argument follows the value given for it.
+    expect(expandXacro(tree(text), 'robot.urdf.xacro', companions, { ur_type: 'ur5e', name: 'left' }).root!.children[0].attrs.name).toBe('left_base');
+  });
+
+  it('asks for an argument it uses but does not declare', () => {
+    expect(expand(robot('<link name="$(arg nope)"/>'))).toMatchObject({ root: null, missing: [], unset: ['nope'] });
+  });
+
   it('leaves out an optional include that is not there, and warns of a pattern that matches nothing', () => {
     const expanded = expand(robot('<xacro:include filename="gone.xacro" optional="true"/><xacro:include filename="sensors/*.xacro"/><link name="a"/>'));
     expect(expanded.missing).toEqual([]);
@@ -126,7 +153,6 @@ describe('expandXacro', () => {
     expect(() => expand(robot('<xacro:nothing/>'))).toThrow('The xacro file uses macro "nothing", which it does not define.');
     expect(() => expand(robot('<link name="${missing * 2}"/>'))).toThrow('The xacro expression "missing * 2" uses "missing", which is not defined.');
     expect(() => expand(robot('<link name="${1 / 0}"/>'))).toThrow('The xacro expression "1 / 0" divides by zero.');
-    expect(() => expand(robot('<link name="$(arg nope)"/>'))).toThrow('The xacro file asks for argument "nope", which it gives no default.');
     expect(() => expand(robot('<xacro:property name="a" value="${a}"/><link name="${a}"/>'))).toThrow('Property "a" is defined by way of itself.');
     expect(() => expand(robot('<xacro:if value="maybe"><link name="a"/></xacro:if>'))).toThrow('The xacro condition "maybe" comes to "maybe", which is neither true nor false.');
     expect(() => expand(robot('<link name="${[x for x in [1]]}"/>'))).toThrow('The xacro expression "[x for x in [1]]" uses list comprehensions, which cannot be read.');
@@ -161,5 +187,6 @@ describe('expandXacro', () => {
     expect(imported.scene).toHaveLength(1);
     expect(imported.scene[0].size).toEqual([200, 200, 100]);
     expect(() => parseUrdf(encodeText(robot('<xacro:include filename="parts.xacro"/>')), [], 'r.urdf.xacro')).toThrow('The xacro file needs "parts.xacro", which did not come along.');
+    expect(() => parseUrdf(encodeText(robot('<link name="$(arg nope)"/>')), [], 'r.urdf.xacro')).toThrow('The xacro file asks for argument "nope", which it gives no default.');
   });
 });

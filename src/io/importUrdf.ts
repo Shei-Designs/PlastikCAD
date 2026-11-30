@@ -420,6 +420,7 @@ export function parseUrdf(source: Uint8Array | XmlElement, companions: Companion
     const warnings: string[] = [];
     if (root && source instanceof Uint8Array && (isXacro(root) || /\.xacro$/i.test(name))) {
       const expanded = expandXacro(root, name, companions);
+      if (!expanded.root && expanded.unset.length) throw new Error(tr('The xacro file asks for argument "{name}", which it gives no default.', { name: expanded.unset[0] }));
       if (!expanded.root) throw new Error(tr('The xacro file needs {files}, which did not come along.', { files: expanded.missing.map((m) => `"${m.split('/').pop()}"`).join(', ') }));
       root = expanded.root;
       warnings.push(...expanded.warnings);
