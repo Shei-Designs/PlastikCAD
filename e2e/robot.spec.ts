@@ -1,7 +1,8 @@
 // Robot mode with fingers. Robot mode is experimental and its panels are not being polished yet;
 // what is known to be wrong is written down here so that it is not forgotten.
 import { readFileSync } from 'node:fs';
-import { drawnBelts, drawnKeys, expect, fitView, openApp, screenPoint, settled, started, steer, store, test, testDrive } from './helpers';
+import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, store, test, testDrive, withoutKeyboard } from './helpers';
+import type { Page } from '@playwright/test';
 
 test.describe('robot mode on a tablet', { tag: '@touch' }, () => {
   // Known to fail: with a joint picked, the "Fixed" button of the base's Free / Fixed row ends
@@ -710,5 +711,89 @@ test.describe('a rover on tracks', { tag: '@mouse' }, () => {
     await expect.poll(() => drawnBelts(page)).toEqual({});
     expect(await drawnKeys(page)).toEqual(whole);
     expect(errors).toEqual([]);
+  });
+});
+
+/** Opens a reference robot, in robot mode with nothing picked, and starts its test drive. */
+async function driveReference(page: Page, name: string, joints: number): Promise<void> {
+  await openApp(page);
+  const bytes = [...readFileSync(new URL(`../fixtures/robots/${name}.plastikcad`, import.meta.url))];
+  await store(
+    page,
+    (m, { b, name }) => {
+      void m.receiveFiles([{ name: `${name}.plastikcad`, path: null, bytes: new Uint8Array(b) }]);
+    },
+    { b: bytes, name },
+  );
+  await page.getByRole('button', { name: 'OK' }).click();
+  await expect.poll(() => store(page, (m) => m.getState().doc.robot?.joints.length ?? 0)).toBe(joints);
+  await settled(page);
+  await store(page, (m) => {
+    m.enterRobotMode();
+    m.select([]);
+  });
+  await page.getByRole('button', { name: 'Test drive' }).click();
+  await expect.poll(async () => (await testDrive(page)).status, { timeout: 30_000 }).toBe('ready');
+}
+
+test.describe('the pads of the test drive', () => {
+  test('with no keyboard, two fingers drive and turn a rover at once, and each lets go of its own part', { tag: '@touch' }, async ({ page }) => {
+    await driveReference(page, 'rover', 4);
+    // The inspector's Drive section is a group of that name too: the pads are taken by their own look.
+    const drive = page.locator('.drive-pad[aria-label="Drive"]');
+    const turn = page.locator('.drive-pad[aria-label="Turn"]');
+    // With a keyboard the keys drive, and the plate stays clear.
+    await expect(drive).toHaveCount(0);
+    await expect(page.locator('.inspector')).toContainText('Drive with W A S D or the arrow keys.');
+    await withoutKeyboard(page);
+    await expect(drive).toBeVisible();
+    await expect(turn).toBeVisible();
+    await expect(page.locator('.inspector')).toContainText('Drive with the left pad; turn with the right one.');
+
+    const [dx, dy] = await centre(drive);
+    const [tx, ty] = await centre(turn);
+    const f = await fingers(page);
+    // A thumb resting on the middle asks for nothing.
+    await f.start([[dx, dy, 0]]);
+    expect(await driveCommand(page)).toEqual({ forward: 0, turn: 0, side: 0 });
+    // Pushed all the way up, the rover goes ahead at full speed; a push to the left on the other pad turns it left.
+    await f.move([[dx, dy - 80, 0]]);
+    await f.start([[dx, dy - 80, 0], [tx, ty, 1]]);
+    await f.move([[dx, dy - 80, 0], [tx - 80, ty, 1]]);
+    await expect.poll(() => driveCommand(page)).toEqual({ forward: 1, turn: 1, side: 0 });
+    // Halfway down and a little to the right: half back, and the drive pad takes no turn.
+    const reach = await drive.evaluate((el) => (el.getBoundingClientRect().height / 2) * 0.62);
+    await f.move([[dx + 30, dy + reach / 2, 0], [tx - 80, ty, 1]]);
+    const half = await driveCommand(page);
+    expect(half.forward).toBeCloseTo(-0.5, 1);
+    expect(half.turn).toBe(1);
+    // The drive thumb lifted (a touch's end names the fingers that leave), the rover still turns; both lifted, it is told to stop.
+    await f.end([[dx + 30, dy + reach / 2, 0]]);
+    await expect.poll(() => driveCommand(page)).toEqual({ forward: 0, turn: 1, side: 0 });
+    await f.end([]);
+    await expect.poll(() => driveCommand(page)).toEqual({ forward: 0, turn: 0, side: 0 });
+    expect(await testDrive(page).then((d) => d.status)).toBe('ready');
+  });
+
+  test('a mecanum drive slides by the left pad, which takes both ways', { tag: '@mouse' }, async ({ page }) => {
+    await driveReference(page, 'mecanum', 4);
+    await withoutKeyboard(page);
+    const drive = page.locator('.drive-pad[aria-label="Drive and slide"]');
+    await expect(drive).toBeVisible();
+    await expect(page.locator('.inspector')).toContainText('Drive and slide with the left pad; turn with the right one.');
+    const [x, y] = await centre(drive);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 120, y, { steps: 4 });
+    await expect.poll(() => driveCommand(page)).toEqual({ forward: 0, turn: 0, side: 1 });
+    // Up and to the right at once: ahead and a slide to the right, together no more than a full push.
+    await page.mouse.move(x + 60, y - 60, { steps: 4 });
+    const both = await driveCommand(page);
+    expect(both.forward).toBeCloseTo(Math.SQRT1_2, 5);
+    expect(both.side).toBeCloseTo(-Math.SQRT1_2, 5);
+    // The first push set time running, as a key does.
+    await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(() => driveCommand(page)).toEqual({ forward: 0, turn: 0, side: 0 });
   });
 });

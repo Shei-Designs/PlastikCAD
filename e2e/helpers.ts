@@ -501,6 +501,11 @@ export function testDrive(page: Page): Promise<{ status: string; belts: Record<s
   });
 }
 
+/** What the test drive is asked to do at this moment, each part -1..1: ahead, a turn to the left, a slide to the left. */
+export function driveCommand(page: Page): Promise<{ forward: number; turn: number; side: number }> {
+  return withModules(page, [SIM], (s: Internals) => ({ ...s.sim.get().command }));
+}
+
 /** A rover's command in the test drive, each part -1..1, as the keys and the pads give it. */
 export function steer(page: Page, forward: number, turn: number): Promise<void> {
   return withModules(page, [SIM], (s: Internals, c: { forward: number; turn: number }) => s.sim.drive(c.forward, c.turn), { forward, turn });

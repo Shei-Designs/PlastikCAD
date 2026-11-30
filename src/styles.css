@@ -2219,6 +2219,78 @@ kbd {
   pointer-events: none;
 }
 
+/* The test drive's pads, where there is no keyboard: one at each side of the plate, low, where the thumbs fall on a
+   tablet held sideways, and clear of the panels' tabs at the middle of the sides and of the axis triad below. The
+   left one drives, the right one turns; each knob follows its thumb. */
+.drive-pads {
+  position: absolute;
+  bottom: 150px;
+  pointer-events: none;
+}
+
+.drive-pads.left {
+  left: 16px;
+}
+
+.drive-pads.right {
+  right: 16px;
+}
+
+.drive-pad {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  box-shadow: var(--shadow);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.drive-pad.vertical {
+  width: 88px;
+  border-radius: 44px;
+}
+
+.drive-pad.horizontal {
+  height: 88px;
+  border-radius: 44px;
+}
+
+.drive-pad.held {
+  border-color: var(--accent);
+}
+
+.drive-pad-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drive-pad-knob {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--control-hover);
+  border: 2px solid var(--muted);
+  transform: translate(-50%, -50%);
+}
+
+.drive-pad.held .drive-pad-knob {
+  background: var(--accent);
+  border-color: var(--accent-strong);
+}
+
 /* The Measure tool's bar takes clicks: chips for what to take hold of, then the figures. */
 .hint-bar.measure {
   pointer-events: auto;

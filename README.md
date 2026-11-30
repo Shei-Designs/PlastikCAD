@@ -529,7 +529,10 @@ in the design file and synced with it.
   robot as it stands and runs it on the plate (MuJoCo compiled to
   WebAssembly, in a worker), every link drawn where the simulation has it
   and the view following the base. Drive a rover with W A S D or the arrow
-  keys (Q and E slide a mecanum robot sideways), move an arm's servos with a
+  keys (Q and E slide a mecanum robot sideways), or, where no keyboard is
+  attached, with the two pads that appear on the plate: the left one drives
+  (and slides a mecanum robot), the right one turns, each as far as it is
+  pushed. Move an arm's servos with a
   slider each, and read the time, the distance moved and the heading; *Pause*,
   *Reset* and *Stop* do what they say. *Hold in the air*, for a robot whose
   base is free, pins the base clear of the floor so that a walker's legs can

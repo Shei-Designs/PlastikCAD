@@ -29,6 +29,7 @@ import { Hint } from './Hint';
 import { ChevronIcon, JointIcon, PinIcon, SensorIcon, TrashIcon, WarningIcon } from './icons';
 import { NameField } from './Inspector';
 import { useRobot } from './RobotPanel';
+import { useKeyboardAttached } from './inputMode';
 
 /** A text box that takes its value when typing is done (Enter or leaving), and gives it up on Escape. */
 function TextField({ value, label, className = 'text-input', onCommit }: { value: string; label: string; className?: string; onCommit: (value: string) => void }) {
@@ -259,11 +260,12 @@ function Controllers() {
   );
 }
 
-/** The robot driven on the plate by MuJoCo, built from the design as it stands: run, pause and reset it, steer a rover by the keys, move an arm's servos by sliders. */
+/** The robot driven on the plate by MuJoCo, built from the design as it stands: run, pause and reset it, steer a rover by the keys or the pads on the plate, move an arm's servos by sliders. */
 function Test() {
   const { doc, robot, nodes, problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
   const contacts = useEditor((s) => s.prefs.robotContacts);
+  const keyboard = useKeyboardAttached();
   useSyncExternalStore(sim.subscribe, sim.getRevision);
   const s = sim.get();
   const stopped = problems.some((p) => p.level === 'error');
@@ -331,7 +333,10 @@ function Test() {
             </button>
           </div>
           {contacts && on.length > 0 && <p className="export-note">{tr('On the floor: {names}', { names: on.map((n) => n.name).join(', ') })}</p>}
-          {s.drive && (
+          {s.drive && !keyboard && (
+            <p className="export-note">{s.drive.kind === 'mecanum' ? tr('Drive and slide with the left pad; turn with the right one.') : tr('Drive with the left pad; turn with the right one.')}</p>
+          )}
+          {s.drive && keyboard && (
             <p className="export-note">
               {s.drive.kind === 'mecanum'
                 ? rich('Drive with {w} {a} {s} {d} or the arrow keys; {q} and {e} slide sideways.', { w: <kbd>W</kbd>, a: <kbd>A</kbd>, s: <kbd>S</kbd>, d: <kbd>D</kbd>, q: <kbd>Q</kbd>, e: <kbd>E</kbd> })

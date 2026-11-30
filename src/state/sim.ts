@@ -127,6 +127,8 @@ class SimStore {
   /** Counts starts, so that a start overtaken by a stop or another start lets go. */
   private starts = 0;
   private held = new Set<string>();
+  /** What the pads on the screen ask for, each part -1..1, added to the keys held. */
+  private pads = { forward: 0, turn: 0, side: 0 };
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -266,6 +268,7 @@ class SimStore {
     window.removeEventListener('keyup', this.onKey, true);
     window.removeEventListener('blur', this.onBlur);
     this.held.clear();
+    this.pads = { forward: 0, turn: 0, side: 0 };
     if (!on) return;
     window.addEventListener('keydown', this.onKey, true);
     window.addEventListener('keyup', this.onKey, true);
@@ -290,12 +293,19 @@ class SimStore {
     this.steer();
   };
 
+  /** Steers by the pads on the screen: the parts given replace what the pads asked before, and add to the keys held. */
+  pad(parts: Partial<SimState['command']>): void {
+    Object.assign(this.pads, parts);
+    this.steer();
+  }
+
   private steer(): void {
     const h = this.held;
-    const part = (plus: string, minus: string) => (h.has(plus) ? 1 : 0) - (h.has(minus) ? 1 : 0);
-    const forward = part('forward', 'back');
-    const turn = part('left', 'right');
-    const side = this.state.drive?.kind === 'mecanum' ? part('slide-left', 'slide-right') : 0;
+    const p = this.pads;
+    const part = (plus: string, minus: string, pad: number) => Math.min(1, Math.max(-1, (h.has(plus) ? 1 : 0) - (h.has(minus) ? 1 : 0) + pad));
+    const forward = part('forward', 'back', p.forward);
+    const turn = part('left', 'right', p.turn);
+    const side = this.state.drive?.kind === 'mecanum' ? part('slide-left', 'slide-right', p.side) : 0;
     if ((forward || turn || side) && !this.state.running) this.setRunning(true);
     this.drive(forward, turn, side);
   }
