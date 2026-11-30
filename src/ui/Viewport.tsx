@@ -92,6 +92,7 @@ import {
   WarningIcon,
 } from './icons';
 import { ArrayPanel } from './ArrayPanel';
+import { DrivePads } from './DrivePads';
 import { pressedByTouch, recentTouch, selectOnFocus } from './Fields';
 import { enterByTouch, keyboardAttached, openTouchEntry } from './TouchEntry';
 import { groupKeys, tip } from './keymap';
@@ -863,6 +864,7 @@ export function Viewport() {
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}
       {loopMotors && <LoopMotorsPanel />}
+      <DrivePads />
 
       <div className="corner">
         <div className="overlay">
