@@ -55,7 +55,7 @@ export interface Size {
   /** The V on a V-slot's lip tips: a 45° chamfer this deep from the surface to a short flat tip. */
   chamfer: number;
   /**
-   * The hollow between two cells, as V-Slot has it: a neck `neck` wide that runs `neckDepth` in
+   * The hollow between two cells, as V-Slot has it: a neck `neck.width` wide that runs `neck.depth` in
    * from the surface before opening at 45° onto the cores' sides. Without it the hollow is the
    * T-slot octagon, whose sides are the slot tapers moved over by a web.
    */

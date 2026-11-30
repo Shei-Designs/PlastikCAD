@@ -879,7 +879,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
         hand_over(app, designs_among(args.into_iter().skip(1).map(OsString::from), Path::new(&cwd)));
     }));
-    // Looks for a newer version among the releases and installs it (see src/update.ts); the key it checks one against is in tauri.conf.json.
+    // Looks for a newer version among the releases and installs it (see src/platform.ts); the key it checks one against is in tauri.conf.json.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
