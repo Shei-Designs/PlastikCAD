@@ -226,13 +226,15 @@ test.describe('zip archives', { tag: '@mouse' }, () => {
     await dropFiles(page, [
       {
         name: 'hoist.urdf.xacro',
-        bytes: strToU8(
-          '<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro">' +
-            '<xacro:arg name="tool" default="hook"/><xacro:arg name="side"/>' +
-            '<link name="$(arg side)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
-            '<link name="$(arg tool)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
-            '<joint name="grip" type="fixed"><parent link="$(arg side)"/><child link="$(arg tool)"/></joint></robot>\n',
-        ),
+        bytes: [
+          ...strToU8(
+            '<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro">' +
+              '<xacro:arg name="tool" default="hook"/><xacro:arg name="side"/>' +
+              '<link name="$(arg side)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
+              '<link name="$(arg tool)"><visual><geometry><box size="0.01 0.01 0.01"/></geometry></visual></link>' +
+              '<joint name="grip" type="fixed"><parent link="$(arg side)"/><child link="$(arg tool)"/></joint></robot>\n',
+          ),
+        ],
       },
     ]);
     const box = page.getByRole('dialog', { name: 'Xacro arguments' });
@@ -254,7 +256,7 @@ test.describe('zip archives', { tag: '@mouse' }, () => {
 
   test('backing out of a xacro\'s arguments imports nothing', async ({ page, errors }) => {
     await openApp(page);
-    await dropFiles(page, [{ name: 'hoist.urdf.xacro', bytes: strToU8('<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:arg name="side"/><link name="$(arg side)"/></robot>\n') }]);
+    await dropFiles(page, [{ name: 'hoist.urdf.xacro', bytes: [...strToU8('<?xml version="1.0"?>\n<robot name="hoist" xmlns:xacro="http://www.ros.org/wiki/xacro"><xacro:arg name="side"/><link name="$(arg side)"/></robot>\n')] }]);
     const box = page.getByRole('dialog', { name: 'Xacro arguments' });
     await box.getByRole('button', { name: 'Cancel' }).click();
     await expect(box).toBeHidden();
