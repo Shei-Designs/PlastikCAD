@@ -1,7 +1,7 @@
 // Robot mode with fingers. Robot mode is experimental and its panels are not being polished yet;
 // what is known to be wrong is written down here so that it is not forgotten.
 import { readFileSync } from 'node:fs';
-import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, store, test, testDrive, withoutKeyboard } from './helpers';
+import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, stopClock, store, test, testDrive, withoutKeyboard } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.describe('robot mode on a tablet', { tag: '@touch' }, () => {
@@ -777,6 +777,9 @@ test.describe('the pads of the test drive', () => {
 
   test('a mecanum drive slides by the left pad, which takes both ways', { tag: '@mouse' }, async ({ page }) => {
     await driveReference(page, 'mecanum', 4);
+    // The browser holds each move of the mouse until a frame is drawn, and the wheels' rollers, drawn in software as
+    // the drive runs, take seconds a frame on a slow machine. What the pad asks for needs no picture, so none is drawn.
+    await stopClock(page);
     await withoutKeyboard(page);
     const drive = page.locator('.drive-pad[aria-label="Drive and slide"]');
     await expect(drive).toBeVisible();
