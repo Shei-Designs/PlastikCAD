@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneNode } from '../model/types';
-import { jointDefaults } from './defaults';
+import { jointDefaults, jointFit, refitDamping } from './defaults';
+import { liftRover } from './fixtures';
+import { linkNodes, withMotors } from './model';
+import { motorFigures, motorOf } from './motors';
 
 const node = (id: string, size: [number, number, number]): SceneNode => ({ id, name: id, type: 'shape', shape: 'box', params: {}, pos: [0, 0, 0], rot: [0, 0, 0], size, hole: false, color: '#ff8800' });
 const body = node('body', [120, 80, 30]);
@@ -27,5 +30,32 @@ describe('jointDefaults', () => {
   it("gives a continuous joint a ball bearing's drag, a thousandth of its effort at full speed, until a motor is chosen", () => {
     const fit = jointDefaults([wheel], [body], grams, true);
     expect(fit.damping).toBe(Number(((0.001 * fit.effort) / (2 * Math.PI)).toPrecision(3)));
+  });
+});
+
+describe('a joint no motor moves', () => {
+  const d = liftRover();
+  const nodes = linkNodes(d.scene);
+  const named = (name: string) => d.robot!.joints.find((j) => j.name === name)!;
+
+  it("turns on a bearing, fitted to its own bar and not to the robot the loop's other side holds", () => {
+    const rocker = named('Rocker joint');
+    const driven = jointFit(d.robot!, nodes, { ...rocker, passive: undefined });
+    // The bar weighs grams; the rover it stands on, which a motor there might have to lift, near two kilograms.
+    expect(driven.damping).toBeGreaterThan(0.1);
+    expect(jointFit(d.robot!, nodes, rocker).damping).toBeLessThan(1e-5);
+  });
+
+  it('has its damping fitted anew as it loses its motor, and as it gets one again; the others keep theirs', () => {
+    const loop = ['Crank joint', 'Rocker joint', 'Coupler joint', 'Closing joint'].map((n) => named(n).id);
+    const typed = { ...d.robot!, joints: d.robot!.joints.map((j) => (loop.includes(j.id) ? { ...j, damping: 0.3 } : j)) };
+    const moved = refitDamping(typed, withMotors(typed, loop, [named('Rocker joint').id]), nodes);
+    const damping = (name: string) => moved.joints.find((j) => j.name === name)!.damping;
+    expect(damping('Crank joint')).toBeLessThan(1e-5);
+    expect(damping('Rocker joint')).toBeGreaterThan(0.1);
+    // Passive before and after: what was typed stands.
+    expect(damping('Coupler joint')).toBe(0.3);
+    const back = refitDamping(moved, withMotors(moved, loop, [named('Crank joint').id]), nodes);
+    expect(back.joints.find((j) => j.name === 'Crank joint')!.damping).toBe(motorFigures(motorOf('sts3215')!).damping);
   });
 });

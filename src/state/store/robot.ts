@@ -19,7 +19,7 @@ import { withMecanumWheel } from '../../robot/replaceWheel';
 import { trackAxle, trackOf } from '../../robot/tracks';
 import { snapPointsOf } from '../../robot/snaps';
 import type { SnapPoint } from '../../viewer/Viewer';
-import { jointFit } from '../../robot/defaults';
+import { jointFit, refitDamping } from '../../robot/defaults';
 import { AS_JOINT, motorFigures, motorForPart, motorOf } from '../../robot/motors';
 import { massOf } from '../../robot/inertia';
 import { DRIVE_KINDS, defaultJoint, defaultSensor, SENSOR_KINDS } from '../../robot/types';
@@ -117,7 +117,7 @@ export function confirmLoopMotors(none = false): void {
   const settle = settleLoopMotors;
   settleLoopMotors = null;
   set({ loopMotors: null });
-  editRobot((r) => withMotors(r, asked.joints, none ? [] : asked.motors));
+  editRobot((r) => refitted(r, withMotors(r, asked.joints, none ? [] : asked.motors)));
   settle?.(true);
 }
 
@@ -241,7 +241,7 @@ export function setDriveRole(joint: string, role: DriveRole | null): void {
     if (!r.drive) return r;
     const { [joint]: _old, ...roles } = r.drive.roles;
     const joints = role && r.joints.some((j) => j.id === joint && j.passive) ? r.joints.map((j) => (j.id === joint ? (({ passive: _passive, ...rest }) => rest)(j) : j)) : r.joints;
-    return { ...r, joints, drive: { ...r.drive, roles: role ? { ...roles, [joint]: role } : roles } };
+    return refitted(r, { ...r, joints, drive: { ...r.drive, roles: role ? { ...roles, [joint]: role } : roles } });
   });
 }
 
@@ -354,12 +354,18 @@ function weighed(robot: Robot, node: SceneNode): number | null {
   return p ? massOf(linkOf(robot, node.id).mass, p) : null;
 }
 
+/** `after` with the damping of the joints that lost or gained their motor fitted to what they are now. */
+const refitted = (before: Robot, after: Robot): Robot => refitDamping(before, after, linkNodes(getState().doc.scene), (n) => weighed(after, n));
+
 export const setBase = (base: Robot['base']): void => editRobot((r) => ({ ...r, base }));
 
 export function updateJoint(id: string, patch: Partial<Omit<RobotJoint, 'id'>>, merge?: string): void {
   // An effort, speed or damping typed by hand makes the motor custom again.
   const typed = ('effort' in patch || 'velocity' in patch || 'damping' in patch) && !('motor' in patch) ? { ...patch, motor: undefined } : patch;
-  editRobot((r) => ({ ...r, joints: r.joints.map((j) => (j.id === id ? { ...j, ...typed } : j)) }), merge);
+  editRobot((r) => {
+    const next = { ...r, joints: r.joints.map((j) => (j.id === id ? { ...j, ...typed } : j)) };
+    return 'passive' in patch && !('damping' in patch) ? refitted(r, next) : next;
+  }, merge);
 }
 
 /** Gives the joint a motor from the table, and its figures; or the figures of another joint (`joint:<id>`). */

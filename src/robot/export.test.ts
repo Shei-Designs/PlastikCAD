@@ -14,7 +14,7 @@ import { meshProperties } from './inertia';
 import { driveForward, jointInChild, jointInDesign, linkNodes, motorsOnLoopJoints, openLoops, spanningTree, withMotors } from './model';
 import { motorFigures, motorOf } from './motors';
 import { defaultJoint, defaultLink, defaultSensor, DRIVE_KINDS, SENSOR_KINDS } from './types';
-import { ROBOTS, sixWheeledRover } from './fixtures';
+import { palletizer, ROBOTS, sixWheeledRover } from './fixtures';
 import type { Robot } from './types';
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
@@ -931,7 +931,7 @@ describe('xacro and MuJoCo', () => {
     expect(xml).toMatch(/<velocity name="shoulder_motor" joint="shoulder" kv="[0-9.e-]+" ctrlrange="-1.571 1.571" forcerange="-([0-9.e-]+) \1"\/>/);
     expect(xml).not.toContain('<position');
     // The loop: arm and wheel pinned at the closing joint, given in the arm's frame (the wheel's center, 40 mm out and 10 down from the shoulder).
-    expect(xml).toContain('<connect body1="Arm_upper" body2="Left_wheel" anchor="0 0.04 -0.01"/>');
+    expect(xml).toContain('<connect solref="0.004 1" body1="Arm_upper" body2="Left_wheel" anchor="0 0.04 -0.01"/>');
     // The camera 50 mm forward of the body's center, the IMU a site with a gyro and an accelerometer.
     expect(xml).toMatch(/<camera name="cam" pos="0.05 0 0.01" quat="0.5 0.5 -0.5 -0.5" fovy="/);
     expect(xml).toContain('<site name="imu" pos="0 0 0"');
@@ -1256,6 +1256,14 @@ describe('the motors of a loop', () => {
     // A design from before, with its followers set, is not asked again.
     const followed = { ...d.robot!, joints: d.robot!.joints.map((j) => (j.name === 'Rocker joint' ? { ...j, mimic: { joint: named(d, 'Crank joint').id, multiplier: 1, offset: 0 } } : j)) };
     expect(openLoops(followed, ids(d))).toEqual([]);
+  });
+
+  it('finds a loop added to a linkage whose motors were already picked, whatever joint the two share', () => {
+    const d = palletizer();
+    expect(openLoops(d.robot!, ids(d))).toEqual([]);
+    const added = ['Elbow', 'Upper rod joint', 'Wrist joint', 'Upper rod end'];
+    d.robot = { ...d.robot!, joints: d.robot!.joints.map(({ passive, ...j }) => (passive && !added.includes(j.name) ? { ...j, passive } : j)) };
+    expect(openLoops(d.robot, ids(d)).map((loop) => loop.map((j) => j.name).sort())).toEqual([['Elbow', 'Elbow plate joint', 'Upper rod end', 'Upper rod joint', 'Wrist joint']]);
   });
 
   it('makes every joint round the loop passive but the motors picked, and a passive joint starts where the loop puts it', () => {

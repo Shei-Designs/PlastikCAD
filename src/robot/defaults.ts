@@ -2,6 +2,7 @@
 // so that a toy's wheel and an arm's segment both get numbers a simulator can
 // follow, instead of one size for every robot.
 import type { SceneNode } from '../model/types';
+import { motorFigures, motorOf } from './motors';
 import type { Robot, RobotJoint } from './types';
 
 /** A printed part's rough density, g/mm³: PLA at the usual infill and shell. */
@@ -63,8 +64,30 @@ export function jointSides(robot: Robot, nodes: SceneNode[], joint: Pick<RobotJo
   return [reach(joint.child), reach(joint.parent)];
 }
 
-/** The defaults that fit `joint` in `robot` (which may already hold it, or not yet). */
+/**
+ * The defaults that fit `joint` in `robot` (which may already hold it, or not yet). A joint no motor moves turns on a
+ * bearing, as a free wheel does: a motor's damping, fitted to the robot it would lift, held a linkage's light bars so
+ * hard that they lagged behind the one with the motor and pulled the loop open. The bearing is fitted to what hangs
+ * from the joint; round a loop both sides hold the same links, and the joint is fitted to its child alone.
+ */
 export function jointFit(robot: Robot, nodes: SceneNode[], joint: RobotJoint, grams: (node: SceneNode) => number | null = () => null): Pick<RobotJoint, 'effort' | 'velocity' | 'damping'> {
   const [childSide, parentSide] = jointSides(robot.joints.some((j) => j.id === joint.id) ? robot : { ...robot, joints: [...robot.joints, joint] }, nodes, joint);
-  return jointDefaults(childSide, parentSide, grams, joint.type === 'continuous');
+  const fit = jointDefaults(childSide, parentSide, grams, joint.type === 'continuous');
+  if (!joint.passive || joint.type === 'prismatic') return fit;
+  const looped = parentSide.some((n) => n.id === joint.child);
+  return { ...fit, damping: jointDefaults(looped ? nodes.filter((n) => n.id === joint.child) : childSide, [], grams, true).damping };
+}
+
+/**
+ * `after` with the damping of each joint that lost or gained its motor since `before` fitted anew: a bearing's, or the
+ * motor's. What the joint had was for what it was before. A prismatic joint slides on no bearing and is left alone.
+ */
+export function refitDamping(before: Robot, after: Robot, nodes: SceneNode[], grams: (node: SceneNode) => number | null = () => null): Robot {
+  const was = new Map(before.joints.map((j) => [j.id, Boolean(j.passive)]));
+  const joints = after.joints.map((j) => {
+    if (was.get(j.id) === undefined || was.get(j.id) === Boolean(j.passive) || j.type === 'fixed' || j.type === 'prismatic') return j;
+    const motor = !j.passive && j.motor ? motorOf(j.motor) : undefined;
+    return { ...j, damping: motor ? motorFigures(motor).damping : jointFit(after, nodes, j, grams).damping };
+  });
+  return { ...after, joints };
 }

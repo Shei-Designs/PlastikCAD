@@ -1164,21 +1164,25 @@ def check_ros_package(pkg_dir, env):
                         ok(f'{len(efforts)} joints offer an effort command, unclaimed')
                 ctrl = next((k for k in wanted if k != 'joint_state_broadcaster'), None)
                 cjoints = cfg[ctrl]['ros__parameters']['joints']
-                target = [0.3] + [0.0] * (len(cjoints) - 1)
 
                 def reached():
                     return ROS.joint_positions(cjoints[:1], 60).get(cjoints[0])
 
+                # A joint whose start is already about there is told to go back to where it was designed instead.
+                asked = 0.3 if abs((reached() or 0.0) - 0.3) > 0.15 else 0.0
+                target = [asked] + [0.0] * (len(cjoints) - 1)
+
+                begun = ROS.joint_positions(joints, 60)
                 # The trajectory takes one second; the joint has ten of the simulation's to be there.
                 if not ROS.trajectory(ctrl, cjoints, target):
                     fail(name, f'nothing listens to /{ctrl}/joint_trajectory')
                     got = None
                 else:
-                    got = sim.until(lambda: (lambda v: v if v is not None and abs(v - 0.3) < 0.05 else None)(reached()), 10)
+                    got = sim.until(lambda: (lambda v: v if v is not None and abs(v - asked) < 0.05 else None)(reached()), 10)
                     if got is None:
-                        fail(name, f'{cjoints[0]} reached {reached()} rad of 0.3 asked through /{ctrl}')
+                        fail(name, f'{cjoints[0]} reached {reached()} rad of {asked} asked through /{ctrl}')
                 if got is not None:
-                    ok(f'/{ctrl} moved {cjoints[0]} to {got:.3f} rad of 0.3')
+                    ok(f'/{ctrl} moved {cjoints[0]} to {got:.3f} rad of {asked}')
                     # A loop, which Gazebo closes by a weld, takes its passive joints along: with the controlled
                     # joint moved, the joints no controller has are no longer where they began.
                     looped = 'gz::sim::systems::DetachableJoint' in open(urdf).read()
@@ -1186,7 +1190,7 @@ def check_ros_package(pkg_dir, env):
                     if looped and free:
                         def carried():
                             at = ROS.joint_positions(free, 60)
-                            moved = {j: at[j] for j in free if j in at and abs(at[j]) > 0.1}
+                            moved = {j: at[j] for j in free if j in at and abs(at[j] - begun.get(j, 0.0)) > 0.1}
                             return moved or None
 
                         moved = sim.until(carried, 10)

@@ -1,6 +1,7 @@
 // The reference robots driven in the WebAssembly build of MuJoCo, as the test
 // drive in the app does it: the rover rolls and turns, the car steers, the
 // arm holds a target, the quadruped stands.
+import { Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { MainModule } from '@mujoco/mujoco';
 import { initKernel, measure, robotGeometry, setAssets } from '../geometry/kernel';
@@ -856,6 +857,39 @@ describe('the quadruped', () => {
 });
 
 describe('the linkage', () => {
+  it.each(['linkage', 'palletizer', 'five-bar', 'lift'])('keeps the loops of the %s shut while its motor is told to go at once', (which) => {
+    const xmls: string[] = [];
+    const { sim } = simulate(make(which), (xml) => (xmls.push(xml), xml));
+    // Where each pin is in its two bodies: the file gives it in the first, and the loop is shut as it begins.
+    const frame = (body: string): [Vector3, Quaternion] => {
+      const i = 7 * sim.bodies.indexOf(body);
+      const p = sim.poses();
+      return [new Vector3(p[i], p[i + 1], p[i + 2]), new Quaternion(p[i + 4], p[i + 5], p[i + 6], p[i + 3])];
+    };
+    const at = (body: string, local: Vector3): Vector3 => {
+      const [pos, turn] = frame(body);
+      return local.clone().applyQuaternion(turn).add(pos);
+    };
+    const pins = [...xmls[0].matchAll(/<connect .*body1="([^"]+)" body2="([^"]+)" anchor="([^"]+)"/g)].map(([, body1, body2, anchor]) => {
+      const in1 = new Vector3(...(anchor.split(' ').map(Number) as [number, number, number]));
+      const [pos, turn] = frame(body2);
+      return { body1, body2, in1, in2: at(body1, in1).sub(pos).applyQuaternion(turn.invert()) };
+    });
+    expect(pins.length).toBe(which === 'palletizer' ? 2 : 1);
+    const servo = sim.actuators.find((a) => /Crank|Shoulder/.test(a.joint))!;
+    const from = sim.jointValue(servo.joint);
+    sim.setTarget(servo.name, from + 0.35);
+    let gap = 0;
+    for (let i = 0; i < 100; i++) {
+      sim.step(0.004);
+      gap = Math.max(gap, ...pins.map((p) => at(p.body1, p.in1).distanceTo(at(p.body2, p.in2))));
+    }
+    expect(sim.jointValue(servo.joint) - from).toBeGreaterThan(0.3);
+    // A step's give (under 0.5 mm in MuJoCo's own Python); a motor's damping on the bars and MuJoCo's own soft pin let the lift's open 29 mm.
+    expect(gap).toBeLessThan(0.0008);
+    sim.dispose();
+  });
+
   it('swings on its crank alone: the passive joints go where the loop takes them, and the coupler stays level', () => {
     const { sim } = simulate(make('linkage'));
     // One servo, on the crank: a passive joint has none.

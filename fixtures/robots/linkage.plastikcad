@@ -137,7 +137,7 @@
         "upper": 60,
         "effort": 0.358,
         "velocity": 90,
-        "damping": 0.0114,
+        "damping": 0.00000145,
         "friction": 0,
         "passive": true
       },
@@ -153,7 +153,7 @@
         "upper": 120,
         "effort": 0.358,
         "velocity": 90,
-        "damping": 0.0114,
+        "damping": 0.00000175,
         "friction": 0,
         "passive": true
       },
@@ -169,7 +169,7 @@
         "upper": 120,
         "effort": 0.358,
         "velocity": 90,
-        "damping": 0.0114,
+        "damping": 0.00000175,
         "friction": 0,
         "passive": true
       }

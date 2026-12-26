@@ -247,16 +247,19 @@ export function loopJoints(tree: Tree, loop: RobotJoint): RobotJoint[] {
 /**
  * The loops nobody has said the motors of: every moving joint round one still has a motor, and the motors
  * would pull the loop apart. Each as its moving joints, the one that closes it last. None for a robot whose
- * joints get no controllers. A loop with a passive joint or a follower on it has been seen to.
+ * joints get no controllers. A loop with a passive joint or a follower on it has been seen to, unless that joint
+ * is on another loop too and was made so for that one: a loop added to a linkage whose motors were already picked
+ * has all its own joints with motors, whatever the joints it shares.
  */
 export function openLoops(robot: Robot, links: string[]): RobotJoint[][] {
   if (!robot.control) return [];
   const tree = spanningTree(robot, links);
+  const rounds = tree.loops.map((loop) => ({ loop, round: loopJoints(tree, loop).filter((j) => j.type !== 'fixed') }));
   const out: RobotJoint[][] = [];
-  for (const loop of tree.loops) {
-    if (loop.passive) continue;
-    const round = loopJoints(tree, loop).filter((j) => j.type !== 'fixed');
-    if (round.length && round.every(hasMotor)) out.push([...round, loop]);
+  for (const { loop, round } of rounds) {
+    if (loop.passive || round.length === 0) continue;
+    const own = round.filter((j) => !rounds.some((other) => other.loop !== loop && other.round.includes(j)));
+    if ((own.length ? own : round).every(hasMotor)) out.push([...round, loop]);
   }
   return out;
 }

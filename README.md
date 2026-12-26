@@ -292,8 +292,9 @@ in the design file and synced with it.
   follows another joint (URDF `mimic`). *Moved by* says whether a motor moves
   the joint at all: one moved by *Nothing* is passive, a caster's swivel or a
   bar of a linkage, and gets no actuator, servo or controller in any export
-  or in the test drive; a joint given a part in the drive has its motor
-  again. A joint stays with its child: move the
+  or in the test drive; it turns on a bearing, so its damping becomes a
+  ball bearing's, and a motor's again when it gets one. A joint given a part
+  in the drive has its motor again. A joint stays with its child: move the
   child and the joint comes along.
 - **Copies.** Duplicate and Paste copy a link with its mass, collision and
   friction settings, its sensors, and the joint it hangs by: from the copy
@@ -329,12 +330,15 @@ in the design file and synced with it.
   export or a test drive the app asks once which of its joints a motor
   moves: click them on the plate or in the list, and the others become
   passive, moved by the loop itself in MuJoCo, Gazebo and Isaac Sim; *No
-  motor* answers for a loop nothing drives, like a suspension. *Set
+  motor* answers for a loop nothing drives, like a suspension. A loop added
+  to a linkage later is asked about in its turn. *Set
   the others to follow this joint* sweeps the driven joint over its range
   and writes each passive joint's motion as a URDF `mimic` line: exact for a
   parallelogram, a fit with a reported error for other four-bars. A
   parallelogram needs no click: the ROS package's URDF has its passive joints
-  follow its one motor all the same, so the linkage moves in RViz. A URDF is
+  follow its one motor all the same, so the linkage moves in RViz; a joint
+  that two motors move (a palletizer's wrist) has no one joint to follow, and
+  stays still there. A URDF is
   a tree, and Gazebo's physics takes a model's joints as one too, so in the
   ROS package and the Gazebo model the joint that closes a loop carries a
   light pin link where its child would be, and Gazebo welds the pin to that
