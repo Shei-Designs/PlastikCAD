@@ -77,7 +77,8 @@ is what it asks about.
 
 ## How it works
 
-It is the Tinkercad way of modeling, without the cloud and without the clutter:
+A model is built from simple shapes and parametric parts, and any object can be
+turned into a hole that cuts into the others:
 
 - **Shapes** – box and cylinder (both with optional rounded edges), sphere,
   cone, pyramid, wedge, roof, round roof, polygon prism, torus and dome. Click
