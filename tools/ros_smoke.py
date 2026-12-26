@@ -1178,7 +1178,17 @@ def check_ros_package(pkg_dir, env):
                     fail(name, f'nothing listens to /{ctrl}/joint_trajectory')
                     got = None
                 else:
-                    got = sim.until(lambda: (lambda v: v if v is not None and abs(v - asked) < 0.05 else None)(reached()), 10)
+                    def there():
+                        at = reached()
+                        return at if at is not None and abs(at - asked) < 0.05 else None
+
+                    got = sim.until(there, 3)
+                    if got is None and abs((reached() or 0.0) - begun.get(cjoints[0], 0.0)) < 1e-3:
+                        # A message sent as the controller is still finding this publisher is lost to it: once more, and say so.
+                        print(f'       {cjoints[0]} had not stirred after 3 s: told again')
+                        ROS.trajectory(ctrl, cjoints, target)
+                    if got is None:
+                        got = sim.until(there, 10)
                     if got is None:
                         fail(name, f'{cjoints[0]} reached {reached()} rad of {asked} asked through /{ctrl}')
                 if got is not None:
