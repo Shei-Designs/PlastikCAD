@@ -501,6 +501,22 @@ export function testDrive(page: Page): Promise<{ status: string; belts: Record<s
   });
 }
 
+/**
+ * Leaves the page as it is while the test drive runs: its clock is stopped, and where the simulation says the robot is
+ * goes unheard. The simulation runs on a thread of its own, which `stopClock` does not reach, and each of its sixty
+ * frames a second has the page drawn again, in software. The browser holds a move of the mouse until the page is
+ * drawn, so on a slow machine a gesture took most of a minute. For a test of what the drive is asked, not of what it shows.
+ */
+export async function stopPicture(page: Page): Promise<void> {
+  await stopClock(page);
+  await withModules(page, [SIM], (s: Internals) => {
+    const receive = s.sim.receive;
+    s.sim.receive = function (this: unknown, message: { type: string }) {
+      if (message.type !== 'frame') receive.call(this, message);
+    };
+  });
+}
+
 /** What the test drive is asked to do at this moment, each part -1..1: ahead, a turn to the left, a slide to the left. */
 export function driveCommand(page: Page): Promise<{ forward: number; turn: number; side: number }> {
   return withModules(page, [SIM], (s: Internals) => ({ ...s.sim.get().command }));

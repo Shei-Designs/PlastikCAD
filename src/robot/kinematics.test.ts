@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../model/math';
 import type { SceneNode } from '../model/types';
+import { palletizer } from './fixtures';
 import { exactFollowers, fitFollowers, forward, posedScene, solvePose, turnAbout } from './kinematics';
 import { jointInChild } from './model';
 import { defaultJoint } from './types';
@@ -131,5 +132,12 @@ describe('exactFollowers', () => {
     expect(exactFollowers(two, scene).size).toBe(0);
     const set = { ...robot, joints: robot.joints.map((j) => (j.id === 'j2' ? { ...j, mimic: { joint: 'j1', multiplier: -1, offset: 0 } } : j)) };
     expect([...exactFollowers(set, scene).keys()]).toEqual(['j3']);
+  });
+
+  it('gives no one leader to a joint that the motors of two loops move', () => {
+    const { robot, scene: arm } = palletizer();
+    const name = (id: string) => robot!.joints.find((j) => j.id === id)!.name;
+    // The rod and the elbow plate go with the shoulder alone; the wrist turns with the shoulder and the elbow both.
+    expect([...exactFollowers(robot!, arm)].map(([id, m]) => [name(id), name(m.joint), Math.round(m.multiplier)])).toEqual([['Rod foot', 'Shoulder', 1], ['Elbow plate joint', 'Shoulder', -1]]);
   });
 });

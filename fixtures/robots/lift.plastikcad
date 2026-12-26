@@ -1,0 +1,394 @@
+{
+  "format": "plastikcad",
+  "version": 3,
+  "units": "mm",
+  "id": "fxliftrover",
+  "name": "Lift rover",
+  "scene": [
+    {
+      "id": "fx000125",
+      "type": "shape",
+      "name": "Body",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,0,80],
+      "rot": [0,0,0],
+      "size": [240,320,80],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000126",
+      "type": "shape",
+      "name": "Wheel left back",
+      "shape": "cylinder",
+      "params": {
+        "radius": 0,
+        "sides": 64
+      },
+      "pos": [-140,-110,50],
+      "rot": [0,90,0],
+      "size": [100,100,40],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000127",
+      "type": "shape",
+      "name": "Wheel left front",
+      "shape": "cylinder",
+      "params": {
+        "radius": 0,
+        "sides": 64
+      },
+      "pos": [-140,110,50],
+      "rot": [0,90,0],
+      "size": [100,100,40],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000128",
+      "type": "shape",
+      "name": "Wheel right back",
+      "shape": "cylinder",
+      "params": {
+        "radius": 0,
+        "sides": 64
+      },
+      "pos": [140,-110,50],
+      "rot": [0,90,0],
+      "size": [100,100,40],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000129",
+      "type": "shape",
+      "name": "Wheel right front",
+      "shape": "cylinder",
+      "params": {
+        "radius": 0,
+        "sides": 64
+      },
+      "pos": [140,110,50],
+      "rot": [0,90,0],
+      "size": [100,100,40],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000137",
+      "type": "shape",
+      "name": "Crank",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [60,-50,170],
+      "rot": [0,0,0],
+      "size": [10,10,100],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000138",
+      "type": "shape",
+      "name": "Rocker",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [60,50,170],
+      "rot": [0,0,0],
+      "size": [10,10,100],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000139",
+      "type": "shape",
+      "name": "Coupler",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [74,0,220],
+      "rot": [0,0,0],
+      "size": [10,110,10],
+      "color": "#8fa3bf"
+    }
+  ],
+  "assets": {},
+  "robot": {
+    "root": "fx000125",
+    "base": "free",
+    "links": [
+      {
+        "node": "fx000125",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000126",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "cylinder",
+        "friction": 1
+      },
+      {
+        "node": "fx000127",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "cylinder",
+        "friction": 1
+      },
+      {
+        "node": "fx000128",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "cylinder",
+        "friction": 1
+      },
+      {
+        "node": "fx000129",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "cylinder",
+        "friction": 1
+      },
+      {
+        "node": "fx000137",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000138",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000139",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      }
+    ],
+    "joints": [
+      {
+        "id": "fx000130",
+        "name": "Wheel left back joint",
+        "type": "continuous",
+        "parent": "fx000125",
+        "child": "fx000126",
+        "origin": [0,0,0],
+        "axis": [0,0,1],
+        "lower": -90,
+        "upper": 90,
+        "effort": 2.6,
+        "velocity": 900,
+        "damping": 0.00828,
+        "friction": 0,
+        "motor": "37d-70"
+      },
+      {
+        "id": "fx000131",
+        "name": "Wheel left front joint",
+        "type": "continuous",
+        "parent": "fx000125",
+        "child": "fx000127",
+        "origin": [0,0,0],
+        "axis": [0,0,1],
+        "lower": -90,
+        "upper": 90,
+        "effort": 2.6,
+        "velocity": 900,
+        "damping": 0.00828,
+        "friction": 0,
+        "motor": "37d-70"
+      },
+      {
+        "id": "fx000132",
+        "name": "Wheel right back joint",
+        "type": "continuous",
+        "parent": "fx000125",
+        "child": "fx000128",
+        "origin": [0,0,0],
+        "axis": [0,0,1],
+        "lower": -90,
+        "upper": 90,
+        "effort": 2.6,
+        "velocity": 900,
+        "damping": 0.00828,
+        "friction": 0,
+        "motor": "37d-70"
+      },
+      {
+        "id": "fx000133",
+        "name": "Wheel right front joint",
+        "type": "continuous",
+        "parent": "fx000125",
+        "child": "fx000129",
+        "origin": [0,0,0],
+        "axis": [0,0,1],
+        "lower": -90,
+        "upper": 90,
+        "effort": 2.6,
+        "velocity": 900,
+        "damping": 0.00828,
+        "friction": 0,
+        "motor": "37d-70"
+      },
+      {
+        "id": "fx000140",
+        "name": "Crank joint",
+        "type": "revolute",
+        "parent": "fx000125",
+        "child": "fx000137",
+        "origin": [0,0,-50],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 1.9,
+        "velocity": 270,
+        "damping": 0.0202,
+        "friction": 0,
+        "start": 20,
+        "motor": "sts3215"
+      },
+      {
+        "id": "fx000141",
+        "name": "Rocker joint",
+        "type": "revolute",
+        "parent": "fx000125",
+        "child": "fx000138",
+        "origin": [0,0,-50],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 19.4,
+        "velocity": 90,
+        "damping": 0.00000145,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000142",
+        "name": "Coupler joint",
+        "type": "revolute",
+        "parent": "fx000137",
+        "child": "fx000139",
+        "origin": [-14,-50,0],
+        "axis": [1,0,0],
+        "lower": -120,
+        "upper": 120,
+        "effort": 19.4,
+        "velocity": 90,
+        "damping": 0.00000175,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000143",
+        "name": "Closing joint",
+        "type": "revolute",
+        "parent": "fx000138",
+        "child": "fx000139",
+        "origin": [-14,50,0],
+        "axis": [1,0,0],
+        "lower": -120,
+        "upper": 120,
+        "effort": 19.4,
+        "velocity": 90,
+        "damping": 0.00000175,
+        "friction": 0,
+        "passive": true
+      }
+    ],
+    "sensors": [
+      {
+        "id": "fx000134",
+        "name": "Lidar",
+        "kind": "lidar",
+        "link": "fx000125",
+        "origin": [0,0,50],
+        "rot": [0,0,0],
+        "rate": 10,
+        "lidar": {
+          "samples": 36,
+          "hfov": 360,
+          "min": 100,
+          "max": 4000
+        }
+      },
+      {
+        "id": "fx000135",
+        "name": "IMU",
+        "kind": "imu",
+        "link": "fx000125",
+        "origin": [0,0,0],
+        "rot": [0,0,0],
+        "rate": 100
+      },
+      {
+        "id": "fx000136",
+        "name": "Camera",
+        "kind": "camera",
+        "link": "fx000125",
+        "origin": [0,165,40],
+        "rot": [0,20,90],
+        "rate": 30,
+        "camera": {
+          "hfov": 80,
+          "width": 320,
+          "height": 240,
+          "near": 50,
+          "far": 10000
+        }
+      }
+    ],
+    "drive": {
+      "kind": "differential",
+      "roles": {
+        "fx000130": "left",
+        "fx000131": "left",
+        "fx000132": "right",
+        "fx000133": "right"
+      }
+    }
+  }
+}

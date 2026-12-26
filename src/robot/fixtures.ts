@@ -1,4 +1,5 @@
-// The reference robots: a rover, a long rover, a rover on two wheels, a car, an arm, a quadruped and a linkage built from
+// The reference robots: a rover, a long rover, a rover on two wheels, a car, an arm, a quadruped, a linkage, a
+// palletizer's arm, a five-bar and a rover carrying a lift built from
 // shapes, and a rover on mecanum wheels and one on tracks from the Wheels parts, which the
 // tests export and simulate and which fixtures/robots holds for opening in
 // the app. Each is as large as the motors in the
@@ -252,6 +253,72 @@ function linkage(): Doc {
   return design('Reference linkage', scene, { root: plate.id, base: 'fixed', links: scene.map((n) => ({ ...defaultLink(n.id), collision: 'box' as CollisionKind })), joints, sensors: [], control: true });
 }
 
+/** A hinge about X between two bars of a linkage. */
+const barHinge = (name: string, parent: SceneNode, child: SceneNode, origin: Vec3, over: Partial<RobotJoint> = {}): RobotJoint => joint(name, parent, child, origin, { axis: [1, 0, 0], lower: -60, upper: 60, ...over });
+
+/** The design of a linkage bolted down, each of its links colliding as its box. */
+const bolted = (name: string, scene: SceneNode[], joints: RobotJoint[]): Doc =>
+  design(name, scene, { root: scene[0].id, base: 'fixed', links: scene.map((n) => ({ ...defaultLink(n.id), collision: 'box' as CollisionKind })), joints, sensors: [], control: true });
+
+/**
+ * A palletizer's arm: the shoulder and the elbow have motors, and two parallelograms keep the plate at the wrist level
+ * whatever they do. The second hangs from the elbow plate the first holds level, so that the two loops share its joint.
+ */
+export function palletizer(): Doc {
+  const plate = shape('box', 'Plate', [0, 0, 7.5], [80, 160, 15]);
+  const upper = shape('box', 'Upper arm', [0, 0, 75], [10, 10, 120], [0, 0, 0], '#e8853a');
+  const rod = shape('box', 'Lower rod', [0, -40, 75], [10, 10, 120]);
+  const elbow = shape('box', 'Elbow plate', [14, -20, 155], [10, 50, 50]);
+  const fore = shape('box', 'Forearm', [0, 60, 135], [10, 120, 10], [0, 0, 0], '#e8853a');
+  const upperRod = shape('box', 'Upper rod', [28, 60, 175], [10, 120, 10]);
+  const wrist = shape('box', 'Wrist plate', [14, 120, 155], [10, 10, 50]);
+  return bolted('Palletizer', [plate, upper, rod, elbow, fore, upperRod, wrist], [
+    barHinge('Shoulder', plate, upper, [0, 0, -60], { motor: 'sts3215' }),
+    barHinge('Rod foot', plate, rod, [0, 0, -60], { passive: true }),
+    barHinge('Elbow', upper, fore, [0, -60, 0], { motor: 'sts3215' }),
+    barHinge('Elbow plate joint', upper, elbow, [-14, 20, -20], { passive: true }),
+    barHinge('Rod top', rod, elbow, [-14, -20, -20], { passive: true }),
+    barHinge('Upper rod joint', elbow, upperRod, [-14, -60, 0], { passive: true }),
+    barHinge('Wrist joint', fore, wrist, [-14, 0, -20], { passive: true }),
+    barHinge('Upper rod end', upperRod, wrist, [14, 0, 20], { passive: true }),
+  ]);
+}
+
+/** A five-bar: two cranks with a motor each carry two bars that meet at the tip, which goes where the two put it. */
+export function fiveBar(): Doc {
+  const plate = shape('box', 'Plate', [0, 0, 7.5], [60, 200, 15]);
+  const cranks = [-1, 1].map((s) => shape('box', `Crank ${s < 0 ? 'left' : 'right'}`, [0, s * 50, 55], [10, 10, 80], [0, 0, 0], '#e8853a'));
+  const long = Math.hypot(50, 70);
+  const lean = (Math.atan2(50, 70) * 180) / Math.PI;
+  const bars = [-1, 1].map((s) => shape('box', `Bar ${s < 0 ? 'left' : 'right'}`, [s < 0 ? 14 : 28, s * 25, 130], [10, 10, long], [s * lean, 0, 0]));
+  return bolted('Five-bar', [plate, ...cranks, ...bars], [
+    ...cranks.map((c) => barHinge(`${c.name} joint`, plate, c, [0, 0, -40], { motor: 'sts3215', lower: -45, upper: 45 })),
+    ...bars.map((b, i) => barHinge(`${b.name} joint`, cranks[i], b, [i ? -28 : -14, 0, -long / 2], { passive: true, lower: -120, upper: 120 })),
+    barHinge('Tip joint', bars[0], bars[1], [-14, 0, long / 2], { passive: true, lower: -120, upper: 120 }),
+  ]);
+}
+
+/** The rover carrying a four-bar lift on its back whose crank begins 20 degrees over: a drive and a loop with a start in one robot. */
+export function liftRover(): Doc {
+  const doc = rover('Lift rover');
+  const body = doc.scene[0];
+  const [crank, rocker] = [-1, 1].map((s) => shape('box', s < 0 ? 'Crank' : 'Rocker', [60, s * 50, 170], [10, 10, 100], [0, 0, 0], '#e8853a'));
+  const coupler = shape('box', 'Coupler', [74, 0, 220], [10, 110, 10]);
+  const added = [crank, rocker, coupler];
+  const robot = doc.robot!;
+  return design(doc.name, [...doc.scene, ...added], {
+    ...robot,
+    links: [...robot.links, ...added.map((n) => ({ ...defaultLink(n.id), collision: 'box' as CollisionKind }))],
+    joints: [
+      ...robot.joints,
+      barHinge('Crank joint', body, crank, [0, 0, -50], { motor: 'sts3215', start: 20 }),
+      barHinge('Rocker joint', body, rocker, [0, 0, -50], { passive: true }),
+      barHinge('Coupler joint', crank, coupler, [-14, -50, 0], { passive: true, lower: -120, upper: 120 }),
+      barHinge('Closing joint', rocker, coupler, [-14, 50, 0], { passive: true, lower: -120, upper: 120 }),
+    ],
+  });
+}
+
 export const ROBOTS: { file: string; make: () => Doc }[] = [
   { file: 'rover', make: () => rover() },
   { file: 'car', make: car },
@@ -263,4 +330,7 @@ export const ROBOTS: { file: string; make: () => Doc }[] = [
   // Last, so that the others' objects keep the ids they had.
   { file: 'long', make: () => rover('Reference long rover', 200, 400) },
   { file: 'two', make: twoWheeled },
+  { file: 'palletizer', make: palletizer },
+  { file: 'five-bar', make: fiveBar },
+  { file: 'lift', make: liftRover },
 ];

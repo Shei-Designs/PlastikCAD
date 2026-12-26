@@ -174,6 +174,11 @@ const sig = (x: number): string => String(Number(x.toPrecision(4)));
 /** The simulation's step, s. */
 const TIMESTEP = 0.002;
 /**
+ * How stiffly a loop's pin holds (MuJoCo's time constant, s, and damping ratio): two steps, the stiffest MuJoCo holds
+ * steady. At its own default, ten steps, a sudden command to the crank pulled a small linkage's loop millimeters open.
+ */
+const PIN_SOLREF = `${2 * TIMESTEP} 1`;
+/**
  * How much harder the engine holds a contact from sliding than from sinking in. MuJoCo's friction gives way a
  * little under any push, and by its usual cone (a pyramid laid along the world's axes) grips less along some
  * headings than others. Measured on the reference robots with the usual cone and a ratio of 1: a walker
@@ -474,7 +479,7 @@ export function writeMjcf(model: MjcfModel): string {
   const startOf = new Map(joints.map((j) => [j.name, j.start ?? 0]));
   const ctrl = driven.map((j) => (servos.has(j) && !torques.has(j) ? fmt(startOf.get(j) ?? 0, 6) : '0'));
   const equality = [
-    ...model.connects.map((c) => `    <connect body1="${escapeXml(c.body1)}" body2="${escapeXml(c.body2)}" anchor="${vec(c.anchor)}"/>`),
+    ...model.connects.map((c) => `    <connect solref="${PIN_SOLREF}" body1="${escapeXml(c.body1)}" body2="${escapeXml(c.body2)}" anchor="${vec(c.anchor)}"/>`),
     ...model.followers.filter((f) => moves(f.joint) && moves(f.leader)).map((f) => `    <joint joint1="${escapeXml(f.joint)}" joint2="${escapeXml(f.leader)}" polycoef="${fmt(f.offset, 6)} ${fmt(f.multiplier, 6)} 0 0 0"/>`),
   ];
   return [

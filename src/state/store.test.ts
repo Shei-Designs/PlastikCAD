@@ -287,6 +287,14 @@ describe('a joint in the drive', () => {
     const id = store.addJoint(a, b)!;
     const jointOf = () => store.getState().doc.robot!.joints[0];
     store.updateJoint(id, { type: 'continuous', passive: true });
+    // A bearing's drag while nothing moves it, and a motor's again once something does.
+    const free = jointOf().damping;
+    store.updateJoint(id, { type: 'revolute' });
+    store.updateJoint(id, { passive: undefined });
+    expect(jointOf().damping).toBeGreaterThan(100 * free);
+    store.updateJoint(id, { passive: true });
+    expect(jointOf().damping).toBeLessThan(jointOf().effort / 100);
+    store.updateJoint(id, { type: 'continuous' });
     store.setDriveKind('differential');
     expect(jointOf().passive).toBe(true);
     store.setDriveRole(id, 'left');

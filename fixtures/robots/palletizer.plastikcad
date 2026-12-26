@@ -1,0 +1,314 @@
+{
+  "format": "plastikcad",
+  "version": 3,
+  "units": "mm",
+  "id": "fxpalletizer",
+  "name": "Palletizer",
+  "scene": [
+    {
+      "id": "fx000100",
+      "type": "shape",
+      "name": "Plate",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,0,7.5],
+      "rot": [0,0,0],
+      "size": [80,160,15],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000101",
+      "type": "shape",
+      "name": "Upper arm",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,0,75],
+      "rot": [0,0,0],
+      "size": [10,10,120],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000102",
+      "type": "shape",
+      "name": "Lower rod",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,-40,75],
+      "rot": [0,0,0],
+      "size": [10,10,120],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000103",
+      "type": "shape",
+      "name": "Elbow plate",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [14,-20,155],
+      "rot": [0,0,0],
+      "size": [10,50,50],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000104",
+      "type": "shape",
+      "name": "Forearm",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,60,135],
+      "rot": [0,0,0],
+      "size": [10,120,10],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000105",
+      "type": "shape",
+      "name": "Upper rod",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [28,60,175],
+      "rot": [0,0,0],
+      "size": [10,120,10],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000106",
+      "type": "shape",
+      "name": "Wrist plate",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [14,120,155],
+      "rot": [0,0,0],
+      "size": [10,10,50],
+      "color": "#8fa3bf"
+    }
+  ],
+  "assets": {},
+  "robot": {
+    "root": "fx000100",
+    "base": "fixed",
+    "links": [
+      {
+        "node": "fx000100",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000101",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000102",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000103",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000104",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000105",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000106",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      }
+    ],
+    "joints": [
+      {
+        "id": "fx000107",
+        "name": "Shoulder",
+        "type": "revolute",
+        "parent": "fx000100",
+        "child": "fx000101",
+        "origin": [0,0,-60],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 1.9,
+        "velocity": 270,
+        "damping": 0.0202,
+        "friction": 0,
+        "motor": "sts3215"
+      },
+      {
+        "id": "fx000108",
+        "name": "Rod foot",
+        "type": "revolute",
+        "parent": "fx000100",
+        "child": "fx000102",
+        "origin": [0,0,-60],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 0.00000208,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000109",
+        "name": "Elbow",
+        "type": "revolute",
+        "parent": "fx000101",
+        "child": "fx000104",
+        "origin": [0,-60,0],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 1.9,
+        "velocity": 270,
+        "damping": 0.0202,
+        "friction": 0,
+        "motor": "sts3215"
+      },
+      {
+        "id": "fx000110",
+        "name": "Elbow plate joint",
+        "type": "revolute",
+        "parent": "fx000101",
+        "child": "fx000103",
+        "origin": [-14,20,-20],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 0.00000181,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000111",
+        "name": "Rod top",
+        "type": "revolute",
+        "parent": "fx000102",
+        "child": "fx000103",
+        "origin": [-14,-20,-20],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 0.00000181,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000112",
+        "name": "Upper rod joint",
+        "type": "revolute",
+        "parent": "fx000103",
+        "child": "fx000105",
+        "origin": [-14,-60,0],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 0.00000208,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000113",
+        "name": "Wrist joint",
+        "type": "revolute",
+        "parent": "fx000104",
+        "child": "fx000106",
+        "origin": [-14,0,-20],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 3.63e-7,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000114",
+        "name": "Upper rod end",
+        "type": "revolute",
+        "parent": "fx000105",
+        "child": "fx000106",
+        "origin": [14,0,20],
+        "axis": [1,0,0],
+        "lower": -60,
+        "upper": 60,
+        "effort": 0.347,
+        "velocity": 90,
+        "damping": 3.63e-7,
+        "friction": 0,
+        "passive": true
+      }
+    ]
+  }
+}

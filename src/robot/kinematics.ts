@@ -228,16 +228,16 @@ export interface MimicFit {
 /**
  * Sweeps `driven` over its range, closing the loops at each step, and fits
  * each free joint's value as a line in the driven one: what URDF's mimic
- * can hold. A parallelogram comes out exact; another four-bar, close.
+ * can hold. A parallelogram comes out exact; another four-bar, close. The joints in `held` stay as designed.
  */
-export function fitFollowers(robot: Robot, scene: Scene, drivenId: string, steps = 25): Map<string, MimicFit> {
+export function fitFollowers(robot: Robot, scene: Scene, drivenId: string, steps = 25, held: string[] = []): Map<string, MimicFit> {
   const driven = robot.joints.find((j) => j.id === drivenId);
   const out = new Map<string, MimicFit>();
   if (!driven) return out;
   const [lo, hi] = rangeOf(driven);
   const samples = new Map<string, { x: number; y: number }[]>();
   let closedAll = true;
-  const free = robot.joints.filter((j) => j.id !== drivenId && j.type !== 'fixed' && !j.mimic);
+  const free = robot.joints.filter((j) => j.id !== drivenId && j.type !== 'fixed' && !j.mimic && !held.includes(j.id));
   // Out from the zero pose both ways, so that the solver follows the branch the design is in: each step
   // starts from the last pose, and a step after which a passive joint leapt is taken again in halves,
   // since a leap means the solver landed on the linkage's other branch.
@@ -245,7 +245,7 @@ export function fitFollowers(robot: Robot, scene: Scene, drivenId: string, steps
     let start: Pose = new Map();
     let last = new Map(free.map((j) => [j.id, 0]));
     const take = (from: number, to: number, depth: number): void => {
-      const solved = solvePose(robot, scene, new Map([[drivenId, to]]), start);
+      const solved = solvePose(robot, scene, new Map([...held.map((id): [string, number] => [id, 0]), [drivenId, to]]), start);
       const leap = free.some((j) => Math.abs((solved.values.get(j.id) ?? 0) - last.get(j.id)!) > 2 * Math.abs(to - from) + 1);
       if (leap && depth < 5) {
         take(from, (from + to) / 2, depth + 1);
@@ -289,20 +289,25 @@ export const EXACT_FIT = 0.05;
  * The followers a URDF needs where it is read without a simulator, which cannot close a loop: round each loop
  * with one motor, the passive joints that follow it in a straight line (a parallelogram's do) are given it as
  * their mimic, by joint id. A joint that follows already, and a loop only a curve could tell (most other
- * four-bars), are left as they are: the simulators close the loop themselves.
+ * four-bars), are left as they are: the simulators close the loop themselves. So is a joint that a motor on another
+ * loop moves as well (the wrist of a palletizer's arm, which both the shoulder and the elbow turn): a mimic has one leader.
  */
 export function exactFollowers(robot: Robot, scene: Scene): Map<string, NonNullable<RobotJoint['mimic']>> {
   const out = new Map<string, NonNullable<RobotJoint['mimic']>>();
   const tree = spanningTree(robot, linkNodes(scene).map((n) => n.id));
+  const onLoops = new Set(tree.loops.flatMap((loop) => loopJoints(tree, loop)));
   for (const loop of tree.loops) {
     const round = loopJoints(tree, loop).filter((j) => j.type !== 'fixed');
     const motors = round.filter(hasMotor);
     const free = round.filter((j) => j.passive && !j.mimic && !out.has(j.id));
     if (motors.length !== 1 || free.length === 0) continue;
-    const fits = fitFollowers(robot, scene, motors[0].id);
+    const others = [...onLoops].filter((j) => hasMotor(j) && j.id !== motors[0].id).map((j) => j.id);
+    const fits = fitFollowers(robot, scene, motors[0].id, 25, others);
+    // The other loops' motors moved a little, each its own way, and this one's not: what goes with them follows more than one.
+    const stirred = others.length ? solvePose(robot, scene, new Map([[motors[0].id, 0], ...others.map((id, i): [string, number] => [id, 3 + i])])).values : null;
     for (const j of free) {
       const fit = fits.get(j.id);
-      if (fit?.closed && fit.error < EXACT_FIT) out.set(j.id, { joint: motors[0].id, multiplier: fit.multiplier, offset: fit.offset });
+      if (fit?.closed && fit.error < EXACT_FIT && Math.abs(stirred?.get(j.id) ?? 0) < EXACT_FIT) out.set(j.id, { joint: motors[0].id, multiplier: fit.multiplier, offset: fit.offset });
     }
   }
   return out;

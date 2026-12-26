@@ -1,0 +1,218 @@
+{
+  "format": "plastikcad",
+  "version": 3,
+  "units": "mm",
+  "id": "fxfivebar",
+  "name": "Five-bar",
+  "scene": [
+    {
+      "id": "fx000115",
+      "type": "shape",
+      "name": "Plate",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,0,7.5],
+      "rot": [0,0,0],
+      "size": [60,200,15],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000116",
+      "type": "shape",
+      "name": "Crank left",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,-50,55],
+      "rot": [0,0,0],
+      "size": [10,10,80],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000117",
+      "type": "shape",
+      "name": "Crank right",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [0,50,55],
+      "rot": [0,0,0],
+      "size": [10,10,80],
+      "color": "#e8853a"
+    },
+    {
+      "id": "fx000118",
+      "type": "shape",
+      "name": "Bar left",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [14,-25,130],
+      "rot": [-35.53767779197438,0,0],
+      "size": [10,10,86.02325267042627],
+      "color": "#8fa3bf"
+    },
+    {
+      "id": "fx000119",
+      "type": "shape",
+      "name": "Bar right",
+      "shape": "box",
+      "params": {
+        "radius": 0
+      },
+      "pos": [28,25,130],
+      "rot": [35.53767779197438,0,0],
+      "size": [10,10,86.02325267042627],
+      "color": "#8fa3bf"
+    }
+  ],
+  "assets": {},
+  "robot": {
+    "root": "fx000115",
+    "base": "fixed",
+    "links": [
+      {
+        "node": "fx000115",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000116",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000117",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000118",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      },
+      {
+        "node": "fx000119",
+        "mass": {
+          "kind": "material",
+          "material": "pla",
+          "infill": 20,
+          "shell": 1.2
+        },
+        "collision": "box",
+        "friction": 0.8
+      }
+    ],
+    "joints": [
+      {
+        "id": "fx000120",
+        "name": "Crank left joint",
+        "type": "revolute",
+        "parent": "fx000115",
+        "child": "fx000116",
+        "origin": [0,0,-40],
+        "axis": [1,0,0],
+        "lower": -45,
+        "upper": 45,
+        "effort": 1.9,
+        "velocity": 270,
+        "damping": 0.0202,
+        "friction": 0,
+        "motor": "sts3215"
+      },
+      {
+        "id": "fx000121",
+        "name": "Crank right joint",
+        "type": "revolute",
+        "parent": "fx000115",
+        "child": "fx000117",
+        "origin": [0,0,-40],
+        "axis": [1,0,0],
+        "lower": -45,
+        "upper": 45,
+        "effort": 1.9,
+        "velocity": 270,
+        "damping": 0.0202,
+        "friction": 0,
+        "motor": "sts3215"
+      },
+      {
+        "id": "fx000122",
+        "name": "Bar left joint",
+        "type": "revolute",
+        "parent": "fx000116",
+        "child": "fx000118",
+        "origin": [-14,0,-43.01162633521314],
+        "axis": [1,0,0],
+        "lower": -120,
+        "upper": 120,
+        "effort": 0.354,
+        "velocity": 90,
+        "damping": 0.00000107,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000123",
+        "name": "Bar right joint",
+        "type": "revolute",
+        "parent": "fx000117",
+        "child": "fx000119",
+        "origin": [-28,0,-43.01162633521314],
+        "axis": [1,0,0],
+        "lower": -120,
+        "upper": 120,
+        "effort": 0.354,
+        "velocity": 90,
+        "damping": 0.00000107,
+        "friction": 0,
+        "passive": true
+      },
+      {
+        "id": "fx000124",
+        "name": "Tip joint",
+        "type": "revolute",
+        "parent": "fx000118",
+        "child": "fx000119",
+        "origin": [-14,0,43.01162633521314],
+        "axis": [1,0,0],
+        "lower": -120,
+        "upper": 120,
+        "effort": 0.354,
+        "velocity": 90,
+        "damping": 0.00000107,
+        "friction": 0,
+        "passive": true
+      }
+    ]
+  }
+}
