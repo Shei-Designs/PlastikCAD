@@ -2224,7 +2224,7 @@ kbd {
 
 .transform-row {
   display: grid;
-  grid-template-columns: 74px repeat(3, 84px);
+  grid-template-columns: var(--labels, 86px) repeat(3, 84px);
   align-items: center;
   gap: 6px;
 }
@@ -2236,7 +2236,7 @@ kbd {
 
 /* In inches a figure has four decimals and its unit after it: the boxes are wider for them. */
 .transform-box.inches .transform-row {
-  grid-template-columns: 74px repeat(3, 104px);
+  grid-template-columns: var(--labels, 86px) repeat(3, 104px);
 }
 
 .transform-label {
@@ -2361,6 +2361,21 @@ kbd {
 }
 
 /* The Measure tool's bar takes clicks: chips for what to take hold of, then the figures. */
+.hint-bar:has(.align-origins) {
+  flex-wrap: wrap;
+  justify-content: center;
+  border-radius: 14px;
+  white-space: normal;
+}
+
+/* The buttons that line up origins, in the align mode's bar. */
+.align-origins {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+
 .hint-bar.measure {
   pointer-events: auto;
   flex-wrap: wrap;
@@ -3980,6 +3995,11 @@ kbd {
     width: 40px;
     height: 40px;
     margin: -11px -8px -11px 0;
+  }
+
+  /* Room for a finger's button after the longest label. */
+  .transform-row {
+    --labels: 112px;
   }
 
   .transform-label .legend-button {

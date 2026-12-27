@@ -4,7 +4,7 @@
 // padlocks over selected objects that are locked.
 import { Group, Mesh, MeshBasicMaterial, Sprite, Vector3 } from 'three';
 import type { BufferAttribute, BufferGeometry, ConeGeometry, LineBasicMaterial, LineSegments, Object3D, SpriteMaterial, TorusGeometry } from 'three';
-import { boundsCenter, boxBounds, frameMatrix, unionBounds } from '../model/math';
+import { boundsCenter, boxBounds, frameMatrix, originOf, ownOrigin, unionBounds } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
 import { ALIGN_MODES, alignDot } from '../model/ops';
 import type { SceneNode, Vec3 } from '../model/types';
@@ -53,6 +53,9 @@ export interface HandleParts {
   arcParts: { arc: TorusGeometry; head: ConeGeometry; hit: TorusGeometry };
 }
 
+/** Size of the mark on an object's origin, px. */
+const ORIGIN_PIXELS = 18;
+
 export class Handles {
   frame: Frame | null = null;
   list: Handle[] = [];
@@ -60,6 +63,7 @@ export class Handles {
   hovered: Handle | null = null;
   /** A padlock over each selected object that is locked, by id: it shows why a drag leaves that one where it is. */
   readonly lockBadges = new Map<string, Sprite>();
+  readonly originDots: Sprite[] = [];
 
   /** `typing` tells the handle whose value is being typed, if any. */
   constructor(
@@ -97,6 +101,30 @@ export class Handles {
       badge.position.copy(at);
       badge.scale.setScalar(LOCK_BADGE_PIXELS * pixelSize(this.stage, at) * (editing ? 1.4 : 1));
     }
+  }
+
+  /** The origin of each selected object that has one, while turning goes by it. */
+  syncOrigins(): void {
+    const at = this.stage.options.aboutOrigin && !this.stage.options.fixed ? this.stage.items.filter((i) => i.selected && !i.node.hidden && !i.ghost).flatMap((i) => originOf(i.node) ?? []) : [];
+    while (this.originDots.length * 3 > at.length) this.stage.overlay.remove(this.originDots.pop()!);
+    while (this.originDots.length * 3 < at.length) {
+      const dot = new Sprite(this.stage.grips.origin);
+      dot.renderOrder = 11;
+      this.stage.overlay.add(dot);
+      this.originDots.push(dot);
+    }
+    this.originDots.forEach((dot, i) => dot.position.set(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]));
+  }
+
+  layoutOrigins(): void {
+    for (const dot of this.originDots) dot.scale.setScalar(ORIGIN_PIXELS * pixelSize(this.stage, dot.position));
+  }
+
+  /** The point the selection turns about: one object's middle, or its origin when that is asked for; the middle of the box round several. */
+  turnPoint(): Vec3 {
+    const { single, bounds } = this.frame!;
+    if (!single) return boundsCenter(bounds);
+    return this.stage.options.aboutOrigin ? ownOrigin(single) : [...single.pos];
   }
 
   clear(): void {

@@ -865,6 +865,9 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
 | Measure | M: click a feature, then another, for the distance (with its X, Y and Z parts), the angle between edges or faces, or a circle's diameter; the snap symbols on the bar choose what the pointer takes hold of (points, edge middles, edges, circles, quadrants, face centers, faces, object centers), mixed as in a drafting program; Esc clears, then finishes |
 | Align by key | Alt+← / Alt+→ / Alt+↓ / Alt+↑ (left / right / front / back), Alt+PgDn / Alt+PgUp (bottom / top); add Shift to center on that axis; Alt+C centers on X and Y, Alt+Shift+C on Z as well |
 | Object axes | O puts a single object's handles on its own axes; again for the plate's |
+| Origin | The pin beside Position (beside Origin once there is one) puts the origin of any object on a point you click: a corner, an edge middle, a face center, or the center of a round edge or hub |
+| Turn about the origin | The target beside Rotation makes the turn handles, the typed angles and the 90° keys go about the origin instead of the middle of the box |
+| Line up origins | In Align, with an anchor set, the Origins buttons bring the others' origins to the anchor's along X, Y, Z or all three |
 | Fit to view | F |
 | Undo / redo | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z |
 | Projects / open project file / new project / save a copy | Ctrl+O / Ctrl+Shift+O / Ctrl+N / Ctrl+Shift+S (Ctrl+S writes pending changes at once) |
@@ -981,10 +984,10 @@ left alone, since that is its shape.
   align, copy and mirror as one; such a group takes no holes, no
   **Intersect** and no rounded edges, as there is no telling the mesh's
   inside from its outside.
-- An imported mesh keeps the origin its file had. The **Origin** row under
-  Position says where that point is now; a value typed there moves the
-  object so the point lands on it. A joint made to such an object starts at
-  its origin.
+- An imported mesh keeps the origin its file had, which for a robot's link is
+  usually its joint; a joint made to such an object starts there. The
+  **Origin** row under Position says where that point is now; a value typed
+  there moves the object so the point lands on it.
 - A file of several parts (the objects of a 3MF, the materials of an OBJ, the
   meshes of a GLB) comes in as one group, its parts where the file put them,
   each in its own color, so it looks as it did where it came from. When a

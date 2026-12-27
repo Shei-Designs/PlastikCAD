@@ -1,6 +1,6 @@
 // The modes that work on the selection from the viewport: align, with its
 // anchor dots, measure, and array patterns.
-import { boundsCenter, boundsSize, unionBounds } from '../../model/math';
+import { apply, boundsCenter, boundsSize, invert, ownOrigin, tidyVec, unionBounds, withOrigin } from '../../model/math';
 import { alignNodes, arrayNodes, arrayPlaces, uniqueName } from '../../model/ops';
 import { ALIGN_MODES, alignAt, alignDot } from '../../model/ops';
 import type { AlignMode, ArraySpec, GridArray, RingArray } from '../../model/ops';
@@ -12,6 +12,7 @@ import type { Feature, FeatureKind } from '../../geometry/features';
 import { abortAlignPreview, beginGesture, commit, endGesture, gestureBase, getState, holdAlignPreview, notify, set, step } from './core';
 import type { EditorState } from './core';
 import { replaceNodes, selectedNodes, selectionBounds } from './editing';
+import { ownFrame } from '../../robot/inertia';
 import { cancelMate } from './parts';
 import { markerLink, markerOriginIn, placeMarker } from './robot';
 
@@ -91,6 +92,51 @@ export const toggleMeasuring = (): void => (getState().measuring ? stopMeasuring
 
 export const toggleObjectAxes = (): void => set({ objectAxes: !getState().objectAxes });
 
+export const toggleAboutOrigin = (): void => set({ aboutOrigin: !getState().aboutOrigin });
+
+/** What an origin can be put on: whatever comes down to one point. A circle gives its center. */
+const ORIGIN_KINDS: FeatureKind[] = ['point', 'middle', 'circle', 'facecenter', 'center'];
+
+/** Asks for the point the selected object's origin goes to, on that object or any other; asked again, lets it be. */
+export function pickOrigin(): void {
+  const [node, more] = selectedNodes();
+  if (getState().measuring?.origin) return stopMeasuring();
+  if (!node || more || node.locked) return;
+  stopAligning();
+  set({ measuring: { kinds: ORIGIN_KINDS, picks: [], origin: node.id }, placing: null, edging: null });
+}
+
+/** Puts an object's origin at a point of the design; the object stays, and so does a center of mass typed from its origin. */
+export function putOrigin(id: string, at: Vec3): void {
+  const node = getState().doc.scene.find((n) => n.id === id);
+  if (!node || node.locked) return;
+  const next = withOrigin(node, at);
+  replaceNodes([next], undefined, (robot) => ({
+    ...robot,
+    links: robot.links.map((l) => {
+      if (l.node !== id || l.mass.kind !== 'measured' || !l.mass.center) return l;
+      return { ...l, mass: { ...l.mass, center: tidyVec(apply(invert(ownFrame(next)), apply(ownFrame(node), l.mass.center))) } };
+    }),
+  }));
+}
+
+/** Moves the selected objects so that their origins line up with the anchor's along the axes given. */
+export function alignOrigins(axes: (0 | 1 | 2)[]): void {
+  const { aligning, doc } = getState();
+  const anchor = aligning && !aligning.marker && doc.scene.find((n) => n.id === aligning.anchor);
+  if (!anchor) return;
+  abortAlignPreview();
+  const target = ownOrigin(anchor);
+  const nodes = selectedNodes().filter((n) => !n.locked && n.id !== anchor.id);
+  replaceNodes(
+    nodes.map((n) => {
+      const at = ownOrigin(n);
+      // Exact on purpose: the joints are meant to meet.
+      return { ...n, pos: n.pos.map((v, i) => (axes.includes(i as 0 | 1 | 2) ? v + target[i] - at[i] : v)) as Vec3 };
+    }),
+  );
+}
+
 export function setMeasureKinds(kinds: FeatureKind[]): void {
   measureKinds = kinds;
   const measuring = getState().measuring;
@@ -101,6 +147,12 @@ export function setMeasureKinds(kinds: FeatureKind[]): void {
 export function pickMeasure(feature: Feature): void {
   const m = getState().measuring;
   if (!m) return;
+  if (m.origin) {
+    const at = feature.kind === 'circle' ? feature.center : 'at' in feature ? feature.at : null;
+    if (!at) return;
+    set({ measuring: null, aboutOrigin: true });
+    return putOrigin(m.origin, at);
+  }
   set({ measuring: { ...m, picks: m.picks.length >= 2 ? [feature] : [...m.picks, feature] } });
 }
 

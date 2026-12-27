@@ -59,7 +59,7 @@ export interface ViewerOptions {
    * Measure mode: the kinds of feature the pointer takes hold of, the one or two picked (drawn lit), and what
    * they measure, drawn as a line between the nearest points with the figure on it.
    */
-  measure: { kinds: FeatureKind[]; picks: Feature[]; result: Measurement | null } | null;
+  measure: { kinds: FeatureKind[]; picks: Feature[]; result: Measurement | null; /** A pick puts an origin there: a circle shows its center. */ origin: boolean } | null;
   /**
    * Edge mode: the edges of an object to pick from (in its own frame, at its size), the numbers of those in the set
    * being changed and of those in its other sets, and how far (mm) a filled edge may stand out in front of itself.
@@ -67,6 +67,8 @@ export interface ViewerOptions {
   edging: { node: SceneNode; lines: EdgeLine[]; picked: number[]; others: number[]; clearance: number } | null;
   /** The handles of one selected object follow its own axes instead of the design's. */
   objectAxes: boolean;
+  /** One selected object turns about its origin, which is shown, instead of the middle of its box. */
+  aboutOrigin: boolean;
   /** A panel is laying the selection out (the Array panel): the view turns and zooms, but nothing in it is picked or moved. */
   frozen: boolean;
   /** The phone's viewer: a tap picks an object, a long press adds one, every drag is the camera's, and nothing moves. */

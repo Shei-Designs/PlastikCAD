@@ -4,10 +4,10 @@ import { boundsSize, originOf, tidy, tidyAngle, tidyVec, unionBounds } from '../
 import type { SceneNode, Vec3 } from '../model/types';
 import { geometry } from '../state/geometry';
 import { partFigures } from '../parts/figures';
-import { resizeNode, updateNode, useEditor } from '../state/store';
+import { pickOrigin, resizeNode, setTurn, toggleAboutOrigin, updateNode, useEditor } from '../state/store';
 import { sizeText, unitName } from '../units';
 import { NumberBox } from './Fields';
-import { ChevronIcon, LinkIcon } from './icons';
+import { ChevronIcon, LinkIcon, PinIcon, SnapCenterIcon } from './icons';
 
 /** Whether the dimensions are unfolded; kept for the session, across selections. */
 let dimsOpen = false;
@@ -88,7 +88,9 @@ function Single({ node }: { node: SceneNode }) {
     pos[axis] = axis === 2 ? tidy(node.pos[2] + value - low) : value;
     updateNode(node.id, { pos }, `pos:${node.id}:${axis}`);
   };
-  // An imported object also says where its file's own origin is; typing there moves the object, not the origin within it.
+  const aboutOrigin = useEditor((s) => s.aboutOrigin);
+  const picking = useEditor((s) => s.measuring?.origin === node.id);
+  // Typing the origin's place moves the object, not the origin within it.
   const origin = originOf(node);
   const setOrigin = (axis: number, value: number) => {
     if (!origin) return;
@@ -99,8 +101,14 @@ function Single({ node }: { node: SceneNode }) {
   const setRot = (axis: number, value: number) => {
     const rot: Vec3 = [...node.rot];
     rot[axis] = tidyAngle(value);
-    updateNode(node.id, { rot }, `rot:${node.id}:${axis}`);
+    setTurn(node, rot, `rot:${node.id}:${axis}`);
   };
+  // Beside the origin, or the position of an object that has none.
+  const pin = (
+    <button type="button" className={picking ? 'legend-button on' : 'legend-button'} title={tr('Moves the origin to a point you click')} aria-label={tr('Pick the origin')} aria-pressed={picking} disabled={locked} onClick={pickOrigin}>
+      <PinIcon />
+    </button>
+  );
   return (
     <div className={unit === 'in' ? 'transform-box inches' : 'transform-box'} role="group" aria-label={tr('Size, position and rotation')}>
       <Dimensions node={node} />
@@ -116,21 +124,34 @@ function Single({ node }: { node: SceneNode }) {
         ))}
       </div>
       <div className="transform-row">
-        <span className="transform-label">{tr('Position')}</span>
+        <span className="transform-label">
+          {tr('Position')}
+          {!origin && pin}
+        </span>
         {AXES.map((tag, axis) => (
           <NumberBox key={tag} tag={tag} label={axis === 2 ? tr('Height above the plate') : tr('{axis} of the center', { axis: tag })} value={axis === 2 ? low : node.pos[axis]} unit={named} length min={-100000} max={100000} disabled={locked} onChange={(v) => setPos(axis, v)} />
         ))}
       </div>
       {origin && (
         <div className="transform-row">
-          <span className="transform-label">{tr('Origin')}</span>
+          <span className="transform-label">
+            {tr('Origin')}
+            {pin}
+          </span>
           {AXES.map((tag, axis) => (
-            <NumberBox key={tag} tag={tag} label={tr("{axis} of the file's origin", { axis: tag })} value={tidyVec(origin)[axis]} unit={named} length min={-100000} max={100000} disabled={locked} onChange={(v) => setOrigin(axis, v)} />
+            <NumberBox key={tag} tag={tag} label={tr('{axis} of the origin', { axis: tag })} value={tidyVec(origin)[axis]} unit={named} length min={-100000} max={100000} disabled={locked} onChange={(v) => setOrigin(axis, v)} />
           ))}
         </div>
       )}
       <div className="transform-row">
-        <span className="transform-label">{tr('Rotation')}</span>
+        <span className="transform-label">
+          {tr('Rotation')}
+          {origin && (
+            <button type="button" className={aboutOrigin ? 'legend-button on' : 'legend-button'} title={tr('Turns the object about its origin')} aria-label={tr('Turn about the origin')} aria-pressed={aboutOrigin} onClick={toggleAboutOrigin}>
+              <SnapCenterIcon />
+            </button>
+          )}
+        </span>
         {AXES.map((tag, axis) => (
           <NumberBox key={tag} tag={tag} unit="°" label={tr('Rotation about {axis}', { axis: tag })} value={node.rot[axis]} step={15} min={-360} max={360} disabled={locked} onChange={(v) => setRot(axis, v)} />
         ))}

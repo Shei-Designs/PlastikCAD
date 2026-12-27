@@ -222,12 +222,22 @@ const moveSpots = (edges: EdgeSet[], move: (spot: EdgeSpot) => EdgeSpot): EdgeSe
   }));
 };
 
-/** Where the origin of the file an imported object came from now lies, in the parent's coordinates; null for an object that keeps none. */
-export function originOf(node: SceneNode): Vec3 | null {
-  return node.type === 'import' && node.origin ? apply(contentMatrix(node), node.origin) : null;
-}
+/** From the coordinates an object's origin is kept in (see `NodeBase.origin`) to its parent's. */
+const originFrame = (node: SceneNode): Mat => {
+  if (node.type === 'import') return contentMatrix(node);
+  const sign = flipSigns(node.flip);
+  const m = multiply(rotation(node.rot), scaling([node.size[0] * sign[0], node.size[1] * sign[1], node.size[2] * sign[2]]));
+  [m[9], m[10], m[11]] = node.pos;
+  return m;
+};
 
-/** The point an object is measured from: the origin its file had, or the middle of its box when it keeps none. */
+/** Where an object's origin lies, in the parent's coordinates: the one its file had, or the one it was given; null when it has none. */
+export const originOf = (node: SceneNode): Vec3 | null => (node.origin ? apply(originFrame(node), node.origin) : null);
+
+/** The object with its origin at a point of the parent's coordinates. It stays where it is. */
+export const withOrigin = <T extends SceneNode>(node: T, at: Vec3): T => ({ ...node, origin: apply(invert(originFrame(node)), at).map((v) => Math.round(v * 1e6) / 1e6 || 0) as Vec3 });
+
+/** The point an object is measured from: its origin, or the middle of its box when it has none. */
 export const ownOrigin = (node: SceneNode): Vec3 => originOf(node) ?? node.pos;
 
 /** Transform from a node's local box (centered, `size` wide, unmirrored axes) to its parent: translation and rotation only. */

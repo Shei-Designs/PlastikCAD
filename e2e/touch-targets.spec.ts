@@ -111,6 +111,8 @@ for (const { viewport, words } of LANGUAGES.flatMap((words) => VIEWPORTS.map((vi
       await settled(page);
       await expectFingerSized(page, '.inspector', 'a shape in the inspector');
       await expectFingerSized(page, '.transform-box', 'the Dimensions box');
+      await store(page, (m) => m.putOrigin(m.getState().selection[0], [0, 0, 0]));
+      await expectFingerSized(page, '.transform-box', 'the Dimensions box of an object with an origin');
       await store(page, async (m) => {
         await m.addText();
       });

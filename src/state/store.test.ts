@@ -697,6 +697,76 @@ describe('notes and colors', () => {
   });
 });
 
+describe('origins', () => {
+  const at = (id: string) => originOf(scene().find((n) => n.id === id)!)!;
+  const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 3));
+
+  it('puts the origin where a circle has its center, and turns about it', () => {
+    const { a } = twoBoxes();
+    store.select([a]);
+    const before = scene().find((n) => n.id === a)!;
+    const corner: Vec3 = [before.pos[0] + 10, before.pos[1] + 10, before.pos[2]];
+    store.pickOrigin();
+    store.pickMeasure({ kind: 'circle', node: a, center: corner, normal: [0, 0, 1], radius: 5, sweep: 90, ends: null });
+    expect(store.getState()).toMatchObject({ measuring: null, aboutOrigin: true });
+    expect(scene().find((n) => n.id === a)!.pos).toEqual(before.pos);
+    close(at(a), corner);
+    store.rotateSelected(2, 90);
+    close(at(a), corner);
+    expect(scene().find((n) => n.id === a)!.pos).not.toEqual(before.pos);
+    store.setTurn(scene().find((n) => n.id === a)!, [0, 40, 10]);
+    close(at(a), corner);
+    store.toggleAboutOrigin();
+    const middle = scene().find((n) => n.id === a)!.pos;
+    store.rotateSelected(2, 90);
+    close(scene().find((n) => n.id === a)!.pos, middle);
+  });
+
+  it("lines the others' origins up with the anchor's, one axis or all of them, as one step", () => {
+    const { a, b } = twoBoxes();
+    store.putOrigin(a, [1, 2, 3]);
+    store.putOrigin(b, [40, 50, 60]);
+    store.select([a, b]);
+    store.startAligning();
+    store.alignOrigins([0]);
+    close(at(b), [40, 50, 60]);
+    store.setAlignAnchor(a);
+    store.alignOrigins([1]);
+    close(at(b), [40, 2, 60]);
+    store.alignOrigins([0, 1, 2]);
+    close(at(b), [1, 2, 3]);
+    close(at(a), [1, 2, 3]);
+    store.undo();
+    close(at(b), [40, 2, 60]);
+    store.stopAligning();
+  });
+
+  it('leaves a typed center of mass where it is in the design', () => {
+    const { a } = twoBoxes();
+    store.updateLink(a, { mass: { kind: 'measured', grams: 10, center: [1, 2, 3] } });
+    const [x, y, z] = scene().find((n) => n.id === a)!.pos;
+    store.putOrigin(a, [x + 5, y, z]);
+    expect(store.getState().doc.robot!.links.find((l) => l.node === a)!.mass).toMatchObject({ center: [-4, 2, 3] });
+  });
+
+  it('is saved with any object, under a name that a build without it does not pass over', () => {
+    const { a } = twoBoxes();
+    store.putOrigin(a, [1, 2, 3]);
+    const text = serializeDoc(store.getState().doc);
+    expect(text).toContain('"pivot"');
+    close(originOf(parseDoc(text).scene.find((n) => n.id === a)!)!, [1, 2, 3]);
+  });
+
+  it('is let go of with the selection', () => {
+    const { a, b } = twoBoxes();
+    store.select([a]);
+    store.pickOrigin();
+    expect(store.getState().measuring?.origin).toBe(a);
+    store.select([b]);
+    expect(store.getState().measuring).toBeNull();
+  });
+});
+
 describe('editing inside a group', () => {
   /** A box with a cylinder cut out of it, the whole marked as a hole: a cutter with a cavity. */
   async function cutter(): Promise<{ box: string; bore: string; group: GroupNode }> {

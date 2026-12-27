@@ -87,7 +87,12 @@ export interface EditorState {
   /** The Array panel is open: the selection is laid out in a pattern for a look, until it is applied or dropped. */
   arraying: boolean;
   /** Measure mode: the kinds of feature the pointer takes hold of, and the one or two picked so far. */
-  measuring: { kinds: FeatureKind[]; picks: Feature[] } | null;
+  measuring: {
+    kinds: FeatureKind[];
+    picks: Feature[];
+    /** The one pick asked for puts the origin of this object there instead of measuring. */
+    origin?: string;
+  } | null;
   /**
    * Edge mode: the edges of one object are offered to be rounded or chamfered. `set` is the one of its sets that is
    * being changed, null until the first edge of a new one is picked, which then takes `style` and `size`. `lines`
@@ -98,6 +103,8 @@ export interface EditorState {
   scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */
   objectAxes: boolean;
+  /** One selected object turns about its origin instead of the middle of its box; not saved. */
+  aboutOrigin: boolean;
   /**
    * Editing inside a group: the layers taken apart to reach a part of it,
    * which are put back together on Done. `before` is the scene for Cancel.
@@ -154,6 +161,7 @@ let state: EditorState = {
   edging: null,
   scaling: null,
   objectAxes: false,
+  aboutOrigin: false,
   editing: null,
   highlight: null,
   prefs: loadPrefs(),
@@ -183,6 +191,8 @@ export function set(patch: Partial<EditorState>): void {
   if (state.aligning && patch.selection && patch.aligning === undefined && !sameIds(patch.selection, state.selection)) patch = { ...patch, aligning: null };
   // Edges are picked on the one object selected: with another, or none, that is over.
   if (state.edging && patch.edging === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, edging: null };
+  // So is the origin put on the one object selected.
+  if (state.measuring?.origin && patch.measuring === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, measuring: null };
   // A measurement is of the objects as they stood: once one of them changes, its picks are dropped.
   const m = state.measuring;
   if (m?.picks.length && patch.measuring === undefined && patch.doc && !picksStand(m.picks, state.doc.scene, patch.doc.scene)) patch = { ...patch, measuring: { ...m, picks: [] } };

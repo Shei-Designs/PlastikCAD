@@ -1,6 +1,6 @@
 // Grouping and ungrouping, and editing inside a group: its layers taken
 // apart to reach one part and put back together afterwards.
-import { apply, boundsCenter, boundsSize, contentMatrix, contentScale, edgesInNode, edgesInParent, sub } from '../../model/math';
+import { apply, boundsCenter, boundsSize, contentMatrix, contentScale, edgesInNode, edgesInParent, originOf, sub, withOrigin } from '../../model/math';
 import { dissolve, frameAlong, holeGroup, layerMembers, makeGroup, nodeAt, solidsOf, ungroup, uniqueName } from '../../model/ops';
 import type { GroupOver } from '../../model/ops';
 import type { GroupNode, Scene, SceneNode } from '../../model/types';
@@ -64,6 +64,8 @@ export async function setOverlap(id: string, overlap: boolean): Promise<void> {
       children: group.children.map((c) => ({ ...c, pos: sub(c.pos, center) })),
     };
     if (group.edges) next.edges = edgesInNode(next, edgesInParent(group, group.edges));
+    const origin = originOf(group);
+    if (origin) next.origin = withOrigin(next, origin).origin;
     if (overlap) next.overlap = true;
     else delete next.overlap;
     commit(getState().doc.scene.map((n) => (n === group ? next : n)));

@@ -46,6 +46,14 @@ interface NodeBase {
   edges?: EdgeSet[];
   /** Words the user attached to the object. They stay with it through grouping: a group's children keep their own. */
   note?: string;
+  /**
+   * The point the object is measured from, turned about and lined up by, where
+   * that is not the middle of its box. An imported mesh has it from its file
+   * (for a robot's link, its joint), from the center of the asset's box in the
+   * asset's units; any other object is given one, as a share of its size from
+   * the center of its box. Read it with `originOf`, set it with `withOrigin`.
+   */
+  origin?: Vec3;
 }
 
 /** Edges finished alike: rounded to a radius, or cut straight across, `size` mm from the edge along each face. */
@@ -113,12 +121,6 @@ export interface ImportNode extends NodeBase {
   asset: string;
   /** Bounding box of the asset as imported; `size / natural` is its scale. */
   natural: Vec3;
-  /**
-   * Where the file's own origin lies, from the center of the asset's box and in
-   * the asset's units: the point a modeller measured the mesh from, which for a
-   * robot's link is its joint. Absent on flat artwork and on older imports.
-   */
-  origin?: Vec3;
 }
 
 export type TextAlign = 'left' | 'center' | 'right';

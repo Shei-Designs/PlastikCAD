@@ -42,6 +42,8 @@ export interface Grips {
   axisDot: { idle: SpriteMaterial; hot: SpriteMaterial }[];
   /** An anchor dot that would change nothing. */
   dotDone: SpriteMaterial;
+  /** The mark on an object's origin. */
+  origin: SpriteMaterial;
 }
 
 export interface Stage {

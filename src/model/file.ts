@@ -73,6 +73,8 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     curve: node.type === 'text' ? node.curve : undefined,
     natural: node.type === 'shape' ? undefined : node.natural,
     origin: node.type === 'import' ? node.origin : undefined,
+    // Under a name of its own: a build that knows only an imported mesh's origin would drop it unseen from the others.
+    pivot: node.type === 'import' ? undefined : node.origin,
     pos: node.pos,
     rot: node.rot,
     size: node.size,
@@ -285,6 +287,8 @@ function vec3(v: unknown, fallback: Vec3, positive = false): Vec3 {
   return out as Vec3;
 }
 
+const readOrigin = (raw: unknown): { origin?: Vec3 } => (Array.isArray(raw) && raw.length === 3 && raw.every((x) => typeof x === 'number' && Number.isFinite(x)) ? { origin: raw as Vec3 } : {});
+
 function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): SceneNode | null {
   if (!isRecord(raw) || typeof raw.id !== 'string') return null;
   if (depth > MAX_NESTING) throw new Error(tr('This design is nested too deeply.'));
@@ -305,6 +309,7 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
     ...(raw.ghost === true ? { ghost: true } : {}),
     ...(readTexture(raw.texture, assets) ?? {}),
     ...(readEdgeSets(raw.edges) ?? {}),
+    ...readOrigin(raw.type === 'import' ? raw.origin : raw.pivot),
     ...(typeof raw.note === 'string' && raw.note.trim() ? { note: raw.note.slice(0, MAX_NOTE) } : {}),
   };
   if (raw.type === 'shape') {
@@ -323,8 +328,7 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
   }
   if (raw.type === 'import') {
     if (typeof raw.asset !== 'string' || assets[raw.asset]?.kind === undefined || assets[raw.asset].kind === 'image') return null;
-    const origin = Array.isArray(raw.origin) && raw.origin.length === 3 && raw.origin.every((x) => typeof x === 'number' && Number.isFinite(x)) ? { origin: raw.origin as Vec3 } : {};
-    return { ...base, type: 'import', asset: raw.asset, natural: vec3(raw.natural, base.size, true), ...origin };
+    return { ...base, type: 'import', asset: raw.asset, natural: vec3(raw.natural, base.size, true) };
   }
   if (raw.type === 'picture') {
     if (typeof raw.asset !== 'string' || assets[raw.asset]?.kind !== 'image') return null;
