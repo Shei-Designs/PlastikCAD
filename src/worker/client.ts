@@ -180,8 +180,8 @@ export class GeometryClient {
     return this.send({ type: 'build', key, node });
   }
 
-  measure(nodes: SceneNode[]): Promise<Bounds | null> {
-    return this.send({ type: 'measure', nodes });
+  measure(nodes: SceneNode[], overlap = false): Promise<Bounds | null> {
+    return this.send({ type: 'measure', nodes, ...(overlap ? { overlap } : {}) });
   }
 
   /** A part's box in its generator's own frame (built geometry is otherwise centered). */

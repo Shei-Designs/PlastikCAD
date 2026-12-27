@@ -144,7 +144,7 @@ ul {
 .app {
   display: grid;
   /* The side panels give up a little width before the toolbar over the stage would run out of room. */
-  grid-template-columns: minmax(236px, 280px) minmax(788px, 1fr) minmax(292px, 360px);
+  grid-template-columns: minmax(236px, 280px) minmax(clamp(788px, 100vw - 528px, 842px), 1fr) minmax(292px, 360px);
   height: 100%;
 }
 
@@ -152,12 +152,6 @@ ul {
 @media (max-width: 1315px) {
   .app {
     grid-template-columns: minmax(204px, 240px) minmax(0, 1fr) minmax(260px, 300px);
-  }
-
-  /* With the stage narrower than the toolbar's one firm row, the bar wraps rather than running under the inspector. */
-  .toolbar {
-    flex-wrap: wrap;
-    row-gap: 3px;
   }
 }
 
@@ -778,10 +772,13 @@ ul {
   pointer-events: none;
 }
 
-/* One unified bar, centered over the stage: nothing squashes; the window's minimum width keeps it all in view. */
+/* One unified bar, centered over the stage: nothing squashes. On a stage too narrow for one row it wraps rather than running under the panels. */
 .toolbar {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 3px;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -2227,7 +2224,7 @@ kbd {
 .hint-bar {
   position: absolute;
   left: 50%;
-  top: 52px;
+  top: calc(var(--bar, 36px) + 16px);
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -2629,7 +2626,7 @@ kbd {
 .mate-panel {
   position: absolute;
   z-index: 20;
-  top: 52px;
+  top: calc(var(--bar, 36px) + 16px);
   right: 12px;
   display: flex;
   flex-direction: column;
@@ -3823,9 +3820,6 @@ kbd {
 @media (pointer: coarse) {
   /* The finger-sized bar is wider than the stage on a tablet: it wraps onto a second row rather than running under the panels. */
   .toolbar {
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    justify-content: center;
     row-gap: 4px;
   }
 

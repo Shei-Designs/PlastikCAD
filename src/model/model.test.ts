@@ -350,6 +350,16 @@ describe('the colors of a group', () => {
     expect(sourceColor(painted, [1])).toBe('#abcdef');
   });
 
+  it('keeps an overlap through a file, a copy, and dissolving and regrouping', () => {
+    const group = makeGroup([red, blue], bounds, 'O', { overlap: true });
+    expect(group.overlap).toBe(true);
+    expect(makeGroup([red, blue], bounds, 'M')).not.toHaveProperty('overlap');
+    expect(cloneNode(group)).toMatchObject({ overlap: true });
+    expect(parseDoc(serializeDoc({ ...emptyDoc(), scene: [group] })).scene[0]).toMatchObject({ overlap: true });
+    const apart = dissolve([group], [group.id, 'r']);
+    expect((regroup(apart.scene, apart.layers, boxBoundsOf)[0] as GroupNode).overlap).toBe(true);
+  });
+
   it('remembers through dissolving and regrouping whether a group was mixed', () => {
     const mixed = makeGroup([red, blue], bounds, 'M');
     const painted = makeGroup([{ ...red, id: 'r2' }, { ...blue, id: 'b2' }], bounds, 'P', { mixed: false });

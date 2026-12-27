@@ -78,6 +78,8 @@ export interface GroupNode extends NodeBase {
    * on selection). Choosing a color for the group paints the whole and clears this.
    */
   mixed?: boolean;
+  /** Keeps only what all of its solids share, instead of merging them; its holes are cut from that. */
+  overlap?: boolean;
   /** Bounding box of the combined children when the group was made; `size / natural` is its scale. */
   natural: Vec3;
   /** Positioned relative to the center of the group. */

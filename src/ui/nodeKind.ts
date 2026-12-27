@@ -6,7 +6,9 @@ import { getGenerator } from '../parts/generators';
 
 export const kindOf = (node: SceneNode): string =>
   node.type === 'group'
-    ? tr('Group of {n}', { n: node.children.length })
+    ? node.overlap
+      ? tr('Intersection of {n}', { n: node.children.length })
+      : tr('Group of {n}', { n: node.children.length })
     : node.type === 'import'
       ? tr('Imported')
       : node.type === 'text'

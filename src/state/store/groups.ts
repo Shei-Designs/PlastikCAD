@@ -1,6 +1,7 @@
 // Grouping and ungrouping, and editing inside a group: its layers taken
 // apart to reach one part and put back together afterwards.
-import { dissolve, frameAlong, holeGroup, layerMembers, makeGroup, nodeAt, ungroup, uniqueName } from '../../model/ops';
+import { apply, boundsCenter, boundsSize, localScale, nodeMatrix, sub } from '../../model/math';
+import { dissolve, frameAlong, holeGroup, layerMembers, makeGroup, nodeAt, solidsOf, ungroup, uniqueName } from '../../model/ops';
 import type { GroupOver } from '../../model/ops';
 import type { GroupNode, Scene, SceneNode } from '../../model/types';
 import { tr } from '../../i18n';
@@ -11,11 +12,12 @@ import { selectedNodes } from './editing';
 /** Measure and build a group of the given members (their hole flags as they are to be inside it); null if nothing solid would be left. */
 export async function buildGroup(members: SceneNode[], hole: boolean, name: string, over: GroupOver = {}): Promise<GroupNode | null> {
   const worker = await geometry.prepare(members, getState().doc.assets);
-  const bounds = await worker.measure(members);
+  const bounds = await worker.measure(members, over.overlap);
   return bounds ? makeGroup(members, bounds, name, { ...over, hole }) : null;
 }
 
-export async function groupSelected(): Promise<void> {
+/** Group the selection; with `overlap`, into what its solids share. */
+export async function groupSelected(overlap = false): Promise<void> {
   abortAlignPreview();
   const nodes = selectedNodes();
   if (nodes.length < 2) return;
@@ -23,12 +25,47 @@ export async function groupSelected(): Promise<void> {
   startWork(tr('Grouping…'));
   try {
     const { members, hole } = holeGroup(nodes);
-    const group = await buildGroup(members, hole, uniqueName(getState().doc.scene, tr('Group')));
-    if (!group) return notify(tr('Nothing would be left: the holes remove everything.'), 'error');
+    if (overlap && solidsOf(members).length < 2) return notify(tr('Select at least two solids to intersect.'), 'error');
+    const group = await buildGroup(members, hole, uniqueName(getState().doc.scene, overlap ? tr('Intersection') : tr('Group')), overlap ? { overlap } : {});
+    if (!group) return notify(nothingLeft(overlap), 'error');
     // The scene may have moved on while the worker was measuring.
     const ids = new Set(nodes.map((n) => n.id));
     if (!nodes.every((n) => getState().doc.scene.includes(n))) return;
     commit([...getState().doc.scene.filter((n) => !ids.has(n.id)), group], { selection: [group.id] });
+  } catch (e) {
+    fail(e);
+  } finally {
+    endWork();
+  }
+}
+
+const nothingLeft = (overlap: boolean): string => (overlap ? tr('Nothing would be left: the objects do not overlap.') : tr('Nothing would be left: the holes remove everything.'));
+
+/** Have a group merge its solids, or keep only what they share. What it holds stays where it is in the design. */
+export async function setOverlap(id: string, overlap: boolean): Promise<void> {
+  abortAlignPreview();
+  const group = getState().doc.scene.find((n) => n.id === id);
+  if (group?.type !== 'group' || group.locked || Boolean(group.overlap) === overlap) return;
+  startWork(tr('Grouping…'));
+  try {
+    const worker = await geometry.prepare(group.children, getState().doc.assets);
+    const bounds = await worker.measure(group.children, overlap);
+    if (!getState().doc.scene.includes(group)) return;
+    if (!bounds) return notify(nothingLeft(overlap), 'error');
+    // The group's box is now another one: its center moves there, and its scale, turn and mirroring stay.
+    const center = boundsCenter(bounds);
+    const natural = boundsSize(bounds);
+    const scale = localScale(group);
+    const next: GroupNode = {
+      ...group,
+      pos: apply(nodeMatrix(group), center),
+      natural,
+      size: [natural[0] * Math.abs(scale[0]), natural[1] * Math.abs(scale[1]), natural[2] * Math.abs(scale[2])],
+      children: group.children.map((c) => ({ ...c, pos: sub(c.pos, center) })),
+    };
+    if (overlap) next.overlap = true;
+    else delete next.overlap;
+    commit(getState().doc.scene.map((n) => (n === group ? next : n)));
   } catch (e) {
     fail(e);
   } finally {

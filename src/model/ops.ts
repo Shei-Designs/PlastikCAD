@@ -244,8 +244,11 @@ export function arrayNodes<T extends SceneNode>(nodes: T[], boundsOf: (n: T) => 
   return { originals, copies };
 }
 
+/** The nodes among these that a group merges or intersects: neither holes nor pictures. */
+export const solidsOf = (nodes: SceneNode[]): SceneNode[] => nodes.filter((n) => !n.hole && n.type !== 'picture');
+
 /** What `makeGroup` takes over from a group being remade, instead of starting afresh. */
-export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed'>>;
+export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed' | 'overlap'>>;
 
 /**
  * Combine nodes into a group whose result has the given bounds (measured by
@@ -260,7 +263,7 @@ export function makeGroup(nodes: SceneNode[], bounds: Bounds, name: string, over
   ];
   // Measured, so kept exact: rounding would scale the contents by a hair (size over natural).
   const size: Vec3 = [bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]];
-  const solids = nodes.filter((n) => !n.hole && n.type !== 'picture');
+  const solids = solidsOf(nodes);
   return {
     id: over.id ?? newId(),
     type: 'group',
@@ -272,6 +275,7 @@ export function makeGroup(nodes: SceneNode[], bounds: Bounds, name: string, over
     hole: over.hole ?? false,
     color: over.color ?? (solids[0] ?? nodes[0]).color,
     ...((over.mixed ?? true) ? { mixed: true } : {}),
+    ...(over.overlap ? { overlap: true } : {}),
     ...(over.hidden ? { hidden: true } : {}),
     ...(over.locked ? { locked: true } : {}),
     ...(over.ghost ? { ghost: true } : {}),
@@ -370,6 +374,7 @@ export interface Layer {
   hole: boolean;
   /** Whether its parts showed their own colors. Explicit: a group left unset would come back mixed. */
   mixed: boolean;
+  overlap?: boolean;
   hidden?: boolean;
   locked?: boolean;
   ghost?: boolean;
@@ -408,6 +413,7 @@ export function dissolve(scene: Scene, path: string[]): { scene: Scene; layers: 
       color: group.color,
       hole: group.hole,
       mixed: Boolean(group.mixed),
+      ...(group.overlap ? { overlap: true } : {}),
       ...(group.hidden ? { hidden: true } : {}),
       ...(group.locked ? { locked: true } : {}),
       ...(group.ghost ? { ghost: true } : {}),

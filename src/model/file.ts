@@ -84,6 +84,7 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     ghost: node.ghost || undefined,
     note: node.note || undefined,
     mixed: node.type === 'group' && node.mixed ? true : undefined,
+    overlap: node.type === 'group' && node.overlap ? true : undefined,
     children: node.type === 'group' ? node.children.map(canonical) : undefined,
   };
 }
@@ -380,7 +381,7 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
     const children = readScene(raw.children, assets, depth + 1);
     if (children.length === 0) return null;
     // Groups from before `mixed` existed were drawn in one color, and still are.
-    return { ...base, type: 'group', ...(raw.mixed === true ? { mixed: true } : {}), natural: vec3(raw.natural, base.size, true), children };
+    return { ...base, type: 'group', ...(raw.mixed === true ? { mixed: true } : {}), ...(raw.overlap === true ? { overlap: true } : {}), natural: vec3(raw.natural, base.size, true), children };
   }
   // The kinds read above are all there are.
   oneOf(raw.type, () => false);

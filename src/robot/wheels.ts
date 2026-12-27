@@ -31,11 +31,12 @@ export function evenScale(to: Mat): number | null {
   return scale;
 }
 
-/** Every part of the Wheels family in an object, itself or grouped into it (holes aside), with the transform from the part's built shape to the design. */
+/** Every part of the Wheels family in an object, itself or merged into it (holes aside), with the transform from the part's built shape to the design. */
 export function wheelParts(node: SceneNode, to: Mat = nodeMatrix(node)): { part: PartNode; to: Mat }[] {
   if (node.hole || node.hidden) return [];
   if (node.type === 'part') return WHEEL_PARTS.includes(node.part) ? [{ part: node, to }] : [];
-  if (node.type !== 'group') return [];
+  // What is left of a wheel where it overlaps something else is no wheel.
+  if (node.type !== 'group' || node.overlap) return [];
   return node.children.flatMap((c) => wheelParts(c, multiply(to, nodeMatrix(c))));
 }
 

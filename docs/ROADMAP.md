@@ -57,7 +57,16 @@ By touch (review 3):
 
 ## Next to build
 
-Nothing at the moment: the phases below come next.
+From review 6's list of what people would look for and not find, taken up
+after version 0.3.0:
+
+- **Fillet or chamfer of a chosen edge** (item 3): pick an edge and give a
+  radius, instead of lining the edge cutter up by hand.
+
+*Intersect* (item 5) is built: a group that keeps only what its solids share.
+
+Not decided: hollowing a solid to a wall thickness (item 4), drawing a
+profile in the app (item 6), a drawing with dimensions (item 9).
 
 ## Phases that need a session first
 

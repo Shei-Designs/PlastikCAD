@@ -83,6 +83,7 @@ import {
   FitIcon,
   GhostIcon,
   GroupIcon,
+  IntersectIcon,
   MirrorIcon,
   RedoIcon,
   TrashIcon,
@@ -137,6 +138,9 @@ function Actions() {
       <div className="tool-group">
         <button type="button" className="chip icon" title={tip('group')} aria-label={trx('verb', 'Group')} disabled={count < 2} onClick={() => void groupSelected()}>
           <GroupIcon />
+        </button>
+        <button type="button" className="chip icon" title={tr('Intersect: keeps only where the objects overlap')} aria-label={tr('Intersect')} disabled={count < 2} onClick={() => void groupSelected(true)}>
+          <IntersectIcon />
         </button>
         <button type="button" className="chip icon" title={tip('ungroup')} aria-label={tr('Ungroup')} disabled={!hasGroup} onClick={ungroupSelected}>
           <UngroupIcon />
