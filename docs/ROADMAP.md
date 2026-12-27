@@ -58,7 +58,7 @@ By touch (review 3):
 ## Next to build
 
 From review 6's list of what people would look for and not find, taken up
-after version 0.3.0:
+after version 0.3.0 and out with 0.4.0:
 
 - *Fillet or chamfer of a chosen edge* (item 3) is built: *Round edges…* in an
   object's panel. Left as it is: rounded edges that meet at a corner meet in a

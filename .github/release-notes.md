@@ -1,29 +1,16 @@
 PlastikCAD is a desktop app for fast solid modeling of 3D parts and robots: drop shapes and parametric parts on the plate, turn some into holes and group them into a part; give the parts joints, motors and sensors and they are a robot to test-drive and export for a simulator. It runs locally; nothing of yours leaves your machine unless you link a Google Drive. Free software under the GPL-3.0.
 
-## New in 0.3.0
+## New in 0.4.0
 
-**Robots**
+- **Round edges…** in an object's panel shows its edges on the plate: click the ones to round or chamfer and set the size. Works on shapes, parts, groups and closed imported meshes. The edges keep their size when the object is resized, and can be changed or made sharp again at any time. STEP exports carry them as true surfaces where the solid allows.
+- **Intersect**, beside *Group* in the toolbar, makes one object of what the selected solids share. It is a group with a setting: change it to *Merge*, edit inside it or take it apart when you like.
+- **The bar over the plate** wraps in a narrow window, where it used to run under the side panels.
 
-- **Wheels and tracks**: a Wheels family in the parts, with a plain wheel, a mecanum wheel and a track. A mecanum robot slides sideways and a robot on tracks drives, in the test drive and in every simulator.
-- **Linkages**: joints can close a loop, such as a four-bar or a palletizer's arm. The app asks once which joint has the motor; the others move freely, in every export and the test drive.
-- **Import URDF… reads Xacro files** too, with the files they include and a box for their arguments. Inertia, start positions and torque commands are read from the file.
-- **Joints**: a start position for each joint, and a command by position or by torque for a controller of your own. Copying or mirroring a link takes its joints, settings and sensors along.
-- **Links**: a weighed link takes a center of mass and an inertia. Collision shapes are shown on the plate, take typed sizes, and can be split into convex pieces.
-- **Test drive**: *Hold in the air* to try a walker's joints, marks where the robot touches the floor, and two pads on the plate to drive with where there is no keyboard.
-- **Simulators agree**: wheels grip, steer and turn much more alike in MuJoCo, Gazebo and Isaac Sim, and a link's friction means the same in each. Export a robot again to get this: one made with an earlier version may drive a little differently.
-
-**Modeling**
-
-- **Inches**: **File → Units…** shows and takes lengths in inches. Designs and exports stay in millimeters.
-- **STEP export**: gears, screws, nuts, lead screws and worms go out with their teeth and threads as true surfaces, in much smaller files. An object that cannot be written stops the export and is named, where it used to be left out.
-- **New parts**: screw holes in inch sizes, a straight piece of timing belt to cut a slot that holds a belt's end, and a V-belt pulley's mate in the mating wizard.
-- **Mesh import**: a file made of open surfaces comes in as one object in its colors, a mesh keeps its file's origin, and a PLY file's point colors run across each face.
-- **By touch**: a swipe that begins on a slider scrolls the panel; a drag along it or a tap still sets it.
-- **Custom parts**: deleting one says that it cannot be undone, and a part deleted on another device is gone here as well.
+A design with rounded edges or an intersection is refused by earlier versions, which offer to open a copy without them.
 
 ## What's in it
 
-- **Shapes and holes** – boxes, cylinders, wedges, domes and more; any object adds material or cuts it away, and groups never bake anything in.
+- **Shapes and holes** – boxes, cylinders, wedges, domes and more; any object adds material or cuts it away, a group can keep only what its solids share, picked edges can be rounded or chamfered, and groups never bake anything in.
 - **Parametric parts** – spur, helical, herringbone, ring, rack, bevel and worm gears with a throated worm wheel, timing pulleys, belts and sprockets, wheels and tracks, metric and inch screws and nuts, screw holes and bearing seats that cut their own fit, aluminium rails, pipes and ducts, fan cutouts, panel connectors, motor mounts, and dev boards (Raspberry Pi, Arduino, ESP32, Jetson) with their holes and sockets.
 - **Mating wizard** – pick a gear and add its mate (gear, ring, rack, worm wheel or bevel pair), the other pulley or sprocket of a belt or chain drive, or the sun and planets of a ring gear, with a live preview, meshed and placed at the right centre distance.
 - **Array** – a panel that copies the selection in a row, a grid or a circle, and stays open while you turn the view.
