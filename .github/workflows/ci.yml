@@ -47,13 +47,22 @@ jobs:
       - run: cargo test
         working-directory: src-tauri
 
-  # The parts of the Rust side that only exist on the other desktops are at least compiled there.
+  # The parts of the Rust side that only exist on the other desktops are at least compiled for them. macOS is
+  # checked from Linux: GitHub often has no Mac free, and a job that gets none fails the run with nothing wrong.
+  # The release builds on real ones.
   compile:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.platform }}
+        include:
+          - os: windows
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: macos
+            runner: ubuntu-22.04
+            target: aarch64-apple-darwin
+    name: compile (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,11 +76,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # the stable branch
+        with:
+          targets: ${{ matrix.target }}
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      - run: cargo check
+      # A check links nothing, so what a dependency's C and Objective-C would compile to is never used. Linux has no
+      # compiler for a Mac's: `true` stands in for it. Windows does not read these.
+      - run: cargo check --target ${{ matrix.target }}
         working-directory: src-tauri
+        env:
+          CC_aarch64_apple_darwin: 'true'
+          AR_aarch64_apple_darwin: 'true'
+          RANLIB_aarch64_apple_darwin: 'true'
 
   # The reference robots exported and run in MuJoCo: they load, stand, drive and reach.
   robots:

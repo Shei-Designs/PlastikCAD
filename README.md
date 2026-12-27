@@ -1193,8 +1193,8 @@ included, with `pnpm tauri icon docs/brand/icon.json` — see
 [the Tauri docs](https://tauri.app/develop/icons/).
 
 Every push runs `.github/workflows/ci.yml`: the type check, lint, the tests and the
-build, the Rust lints and tests, a compile of the native side on macOS and
-Windows, the reference robots in MuJoCo, and the browser tests in `e2e/`
+build, the Rust lints and tests, a compile of the native side for macOS
+(checked from Linux) and Windows, the reference robots in MuJoCo, and the browser tests in `e2e/`
 (the report of a failed run is kept as an artifact). Pushing a `v*` tag runs
 `.github/workflows/release.yml`, which runs the tests again, then builds
 installers for all three platforms and attaches them to a draft GitHub
