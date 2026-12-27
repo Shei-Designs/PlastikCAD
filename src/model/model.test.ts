@@ -5,7 +5,7 @@ import { boxBounds, apply, axisRotation, determinant, eulerOf, multiply, nodeMat
 import type { Mat } from './math';
 import { alignNodes, arrayNodes, arrayPlaces, cloneNode, dissolve, frameAlong, layerMembers, makeGroup, makeShape, mirrorNodes, nodeAt, picturesOf, regroup, rotateNodes, scaleNodes, sourceColor, ungroup, usedAssets } from './ops';
 import type { Doc, GroupNode, PictureNode, SceneNode, ShapeNode, Vec3 } from './types';
-import { defaultJoint, defaultSensor, emptyRobot } from '../robot/types';
+import { defaultSensor, emptyRobot } from '../robot/types';
 import type { Robot } from '../robot/types';
 import { FILE_VERSION } from '../appInfo';
 import { GENERATORS } from '../parts/generators';
