@@ -6,10 +6,9 @@
 // and devices (sync goes by it); the key says where it is now.
 import { FILE_EXTENSION, FILE_FORMAT } from '../appInfo';
 import { tr } from '../i18n';
-import { HEAD_BYTES, parseDoc, readHeader, savedTime, serializeDoc } from '../model/file';
+import { HEAD_BYTES, parseDoc, readHeader, savedTime } from '../model/file';
 import type { DocHeader } from '../model/file';
 import { newId } from '../model/ops';
-import type { Doc } from '../model/types';
 import * as platform from '../platform';
 
 export interface ProjectInfo {
@@ -480,31 +479,10 @@ interface MetaRecord {
 function openDb(name: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(name, DB_VERSION);
-    open.onupgradeneeded = (event) => {
+    open.onupgradeneeded = () => {
       const db = open.result;
-      const meta = db.createObjectStore(META, { keyPath: 'key' });
+      db.createObjectStore(META, { keyPath: 'key' });
       db.createObjectStore(TEXTS);
-      // Version 1 kept the one open design as a session copy; it becomes the first project.
-      if (event.oldVersion === 1 && db.objectStoreNames.contains('session')) {
-        const tx = open.transaction!;
-        const get = tx.objectStore('session').get('current');
-        get.onsuccess = () => {
-          const session = get.result as { doc?: Doc } | undefined;
-          const doc = session?.doc;
-          if (doc && Array.isArray(doc.scene) && doc.scene.length > 0) {
-            try {
-              const text = serializeDoc({ ...doc, id: typeof doc.id === 'string' ? doc.id : newId() });
-              const header = headerOf(text);
-              const key = newId();
-              meta.put({ key, id: header.id, name: header.name, revision: header.revision, modified: Date.now(), size: text.length, thumb: header.thumb } satisfies MetaRecord);
-              tx.objectStore(TEXTS).put(text, key);
-            } catch {
-              // A session copy the current app cannot read is let go.
-            }
-          }
-          db.deleteObjectStore('session');
-        };
-      }
     };
     open.onerror = () => reject(open.error);
     open.onblocked = () => reject(new Error(tr('The project storage is in use by another tab.')));

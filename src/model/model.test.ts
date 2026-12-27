@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalRobot, emptyDoc, legacyVersions, NewerVersion, parseDoc, parseDocWithout, readHeader, ROBOT_FIELDS, savedTime, serializeDoc } from './file';
+import { canonicalRobot, emptyDoc, NewerVersion, parseDoc, parseDocWithout, readHeader, ROBOT_FIELDS, savedTime, serializeDoc } from './file';
 import { geomKey } from './geomKey';
 import { boxBounds, apply, axisRotation, determinant, eulerOf, multiply, nodeMatrix, originOf, rotation } from './math';
 import type { Mat } from './math';
 import { alignNodes, arrayNodes, arrayPlaces, cloneNode, dissolve, frameAlong, layerMembers, makeGroup, makeShape, mirrorNodes, nodeAt, picturesOf, regroup, rotateNodes, scaleNodes, sourceColor, ungroup, usedAssets } from './ops';
 import type { Doc, GroupNode, PictureNode, SceneNode, ShapeNode, Vec3 } from './types';
-import { defaultJoint, defaultSensor, emptyRobot } from '../robot/types';
+import { defaultSensor, emptyRobot } from '../robot/types';
 import type { Robot } from '../robot/types';
 import { FILE_VERSION } from '../appInfo';
 import { GENERATORS } from '../parts/generators';
@@ -583,47 +583,22 @@ describe('design files', () => {
     expect(back.scene[3].note).toBeUndefined();
   });
 
-  it('reads the versions an old file carries as designs of their own, and drops them from the design', () => {
-    const box = shape('box');
-    const old = {
-      format: 'plastikcad',
-      version: 1,
-      name: 'Bracket',
-      head: 'v2',
-      scene: [box],
-      versions: [
-        { id: 'v1', parent: null, label: 'First', time: '2026-01-02T03:04:05.000Z', scene: [box, shape('cone')] },
-        { id: 'v2', parent: 'v1', label: '', time: '2026-01-03T03:04:05.000Z', scene: [] },
-        { id: 'v3', parent: 'v1', label: 'Taller', time: '2026-01-04T03:04:05.000Z', scene: [{ ...box, size: [20, 20, 40] }] },
-      ],
-      assets: {},
-    };
-    const doc = parseDoc(JSON.stringify(old));
-    // A file from before projects had ids gets one.
-    expect(doc.id).toMatch(/^[a-z0-9]{8}$/);
-    expect(doc).toEqual({ id: doc.id, name: 'Bracket', scene: [box], assets: {} });
-    expect(serializeDoc(doc)).not.toContain('versions');
-    const kept = legacyVersions(JSON.stringify(old));
-    expect(kept.map((d) => d.name)).toEqual(['Bracket - First', 'Bracket - Taller']);
-    expect(kept[0].scene).toHaveLength(2);
-    expect(legacyVersions(serializeDoc(doc))).toEqual([]);
+  it('refuses a file from before the first release, rather than read it in part', () => {
+    const text = serializeDoc(sample()).replace(/"version": \d+/, '"version": 1');
+    expect(() => parseDoc(text)).toThrow(/before the first release/);
+    expect(() => parseDocWithout(text)).toThrow(/before the first release/);
   });
 
   it('drops imported data nothing uses', () => {
     expect(Object.keys(parseDoc(serializeDoc(sample())).assets)).toEqual(['outline-1']);
   });
 
-  it('drops a part of a kind the app no longer has, keeps the rest, and carries a renamed one over', () => {
+  it('drops a part of a kind the app no longer has, and keeps the rest', () => {
     const doc = sample();
     const gone: SceneNode = { ...shape('box'), type: 'part', part: 'port-cutout', params: { port: 'usb-c' }, natural: [10, 10, 10] } as unknown as SceneNode;
     delete (gone as { shape?: unknown }).shape;
-    const kept: SceneNode = { ...shape('box'), type: 'part', part: 'fan-cutout', params: { size: '80', opening: 'guard' }, natural: [80, 80, 20] } as unknown as SceneNode;
-    delete (kept as { shape?: unknown }).shape;
-    const back = parseDoc(older(serializeDoc({ ...doc, scene: [...doc.scene, gone, kept] })));
-    expect(back.scene.length).toBe(doc.scene.length + 1);
-    expect(back.scene.some((n) => n.type === 'part' && n.part === 'port-cutout')).toBe(false);
-    const fan = back.scene.find((n) => n.type === 'part' && n.part === 'fan');
-    expect(fan && fan.type === 'part' ? fan.params : null).toMatchObject({ size: '80', form: 'cutout', pattern: 'rings' });
+    const back = parseDoc(older(serializeDoc({ ...doc, scene: [...doc.scene, gone] })));
+    expect(back.scene).toEqual(doc.scene);
   });
 
   it('writes the same text for the same design, with vectors on one line', () => {
@@ -837,7 +812,7 @@ describe('design files', () => {
   });
 
   it('does not let an asset called __proto__ change the asset table itself', () => {
-    const text = `{"format":"plastikcad","version":1,"name":"x","scene":[],"assets":{"__proto__":{"kind":"mesh","positions":"","triangles":""},"constructor":{"kind":"mesh","positions":"AA","triangles":"AA"}}}`;
+    const text = `{"format":"plastikcad","version":2,"name":"x","scene":[],"assets":{"__proto__":{"kind":"mesh","positions":"","triangles":""},"constructor":{"kind":"mesh","positions":"AA","triangles":"AA"}}}`;
     const doc = parseDoc(text);
     expect(Object.getPrototypeOf(doc.assets)).toBe(Object.prototype);
     expect(Object.keys(doc.assets)).toEqual(['constructor']);
@@ -848,50 +823,10 @@ describe('design files', () => {
     const nest = (depth: number): string => {
       let inner = `{"id":"leaf","type":"shape","shape":"box"}`;
       for (let i = 0; i < depth; i++) inner = `{"id":"g${i}","type":"group","children":[${inner}]}`;
-      return `{"format":"plastikcad","version":1,"name":"x","scene":[${inner}],"assets":{}}`;
+      return `{"format":"plastikcad","version":2,"name":"x","scene":[${inner}],"assets":{}}`;
     };
     expect(parseDoc(nest(10)).scene.length).toBe(1);
     expect(() => parseDoc(nest(2000))).toThrow('This design is nested too deeply.');
-  });
-
-  it('turns an old tube into a group of two cylinders, keeping its flags on the group', () => {
-    const tube = {
-      id: 't',
-      type: 'shape',
-      shape: 'tube',
-      name: 'Pipe',
-      size: [20, 20, 30],
-      pos: [1, 2, 3],
-      rot: [0, 0, 45],
-      flip: [true, false, false],
-      hidden: true,
-      locked: true,
-      texture: { asset: 'img', mode: 'tile', scale: 10, turn: 0 },
-      params: { wall: 3, sides: 100000, radius: 50 },
-    };
-    const image = { kind: 'image', name: 'P', mime: 'image/png', data: 'AAAA', width: 2, height: 2 };
-    const text = JSON.stringify({ format: 'plastikcad', version: 1, name: 'x', scene: [tube], assets: { img: image } });
-    const [group] = parseDoc(text).scene;
-    expect(group.type).toBe('group');
-    if (group.type !== 'group') return;
-    expect(group.hidden).toBe(true);
-    expect(group.locked).toBe(true);
-    expect(group.flip).toEqual([true, false, false]);
-    expect(group.texture?.asset).toBe('img');
-    expect(group.children.length).toBe(2);
-    const [outer, inner] = group.children;
-    for (const child of [outer, inner]) {
-      expect(child.type).toBe('shape');
-      expect(child.hidden).toBeUndefined();
-      expect(child.locked).toBeUndefined();
-      expect(child.texture).toBeUndefined();
-      expect(child.flip).toBeUndefined();
-      // Clamped like any cylinder: at most 128 sides, no edge radius.
-      if (child.type === 'shape') expect(child.params).toEqual({ sides: 128, radius: 0 });
-    }
-    expect(outer.hole).toBe(false);
-    expect(inner.hole).toBe(true);
-    expect(inner.size).toEqual([14, 14, 60]);
   });
 });
 
@@ -1066,15 +1001,6 @@ describe('the robot in a file', () => {
     expect(back.robot?.joints).toEqual([{ ...doc.robot!.joints[0], mimic: undefined }].map(({ mimic: _m, ...j }) => j));
     // Reading what was written gives the same text again.
     expect(serializeDoc(parseDoc(serializeDoc(back)))).toBe(serializeDoc(back));
-  });
-
-  it('reads the two sides of a drive from before drive kinds as a differential drive', () => {
-    const doc = emptyDoc();
-    doc.scene = [base('aaaaaaaa', 'Body'), base('bbbbbbbb', 'Wheel')];
-    doc.robot = { root: 'aaaaaaaa', base: 'free', links: [], joints: [{ ...defaultJoint('j1', 'wheel', 'aaaaaaaa', 'bbbbbbbb', [0, 0, 0]), type: 'continuous' }], sensors: [], control: true };
-    const text = serializeDoc(doc).replace('"root": "aaaaaaaa"', '"root": "aaaaaaaa", "drive": { "left": ["j1"], "right": ["gone"] }');
-    expect(text).toContain('"left"');
-    expect(parseDoc(text).robot?.drive).toEqual({ kind: 'differential', roles: { j1: 'left' } });
   });
 
   it('leaves a design without a robot without one', () => {

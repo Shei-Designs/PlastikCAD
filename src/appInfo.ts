@@ -15,8 +15,8 @@ export const AUTHOR_URL = 'https://andrewoshei.com';
 export const FILE_FORMAT = 'plastikcad';
 /**
  * The version of the design file's format, which is not the app's: most
- * versions of the app leave it as it is. 2 dropped the saved versions a file
- * used to carry. 3 is read strictly: a build refuses a file that names
+ * versions of the app leave it as it is. 2 is what the
+ * first release wrote, and the oldest read. 3 is read strictly: a build refuses a file that names
  * something it does not know (a kind of object, part, option or sensor, a
  * field of an object, of the robot or of the design itself) rather than
  * dropping it and saving the rest, and offers a copy without it instead (see

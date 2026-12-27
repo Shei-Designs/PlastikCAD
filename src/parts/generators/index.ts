@@ -14,7 +14,7 @@ import { beltSection, gt2Pulley, htdPulley, mxlPulley, tPulley } from './timingP
 import { vBeltPulley } from './vbelt';
 import { track } from './track';
 import { WHEELS } from './wheels';
-import type { Category, GeneratorDef, Params } from './types';
+import type { Category, GeneratorDef } from './types';
 import { worm, wormWheel } from './worm';
 
 export const GENERATORS: GeneratorDef[] = [
@@ -65,17 +65,6 @@ export const CATEGORIES: { id: Category; label: string; summary: string }[] = [
   { id: 'motors', label: tr('Motor mounts'), summary: tr('Mounting plates and brackets for steppers, gearmotors, servos and DC motors.') },
   { id: 'wheels', label: tr('Wheels'), summary: tr('Wheels and tracks for robots.') },
 ];
-
-/**
- * Parts that have been renamed since designs were saved with them: the old id, the part it is
- * now, and how its settings carry over. The fan cutout became one form of the fan family.
- */
-export const RENAMED_PARTS: Record<string, { part: string; params: (old: Params) => Params }> = {
-  'fan-cutout': {
-    part: 'fan',
-    params: (old) => ({ ...old, form: old.opening === 'none' ? 'holes' : 'cutout', pattern: old.opening === 'guard' ? 'rings' : 'open' }),
-  },
-};
 
 export function getGenerator(id: string): GeneratorDef {
   const def = GENERATORS.find((g) => g.id === id);
