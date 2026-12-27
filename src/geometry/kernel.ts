@@ -8,7 +8,7 @@ import Module from 'manifold-3d';
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4, Mesh } from 'manifold-3d';
 import { geomKey, isTextAsset, textAssetKey, textThickness } from '../model/geomKey';
 import { paintOf } from '../model/ops';
-import { apply, builtSize, determinant, emptyBounds, expandBounds, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds, withoutEdges } from '../model/math';
+import { apply, builtSize, determinant, emptyBounds, expandBounds, IDENTITY, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds, withoutEdges } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
 import type { Asset, EdgeSet, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2, Vec3 } from '../model/types';
 import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResult, LinkGeometry, LinkProperties, PieceMesh, TrackLooks } from '../worker/protocol';
@@ -280,8 +280,11 @@ type Built =
    * `box` for a part: its bounds as its generator made it, before it was centered.
    */
   | { solid: Manifold; triangles: number; sources?: Source[]; box?: Bounds; outcomes?: EdgeOutcome[] }
-  /** An imported mesh that is not watertight. It can be shown and exported as it is, but not combined. */
-  | { solid: null; open: MeshWithUV; triangles: number };
+  /**
+   * An imported mesh that is not watertight, or a group that holds one: its parts side by side, with `faces`
+   * telling them apart. It can be shown and exported as it is, but not cut or intersected.
+   */
+  | { solid: null; open: MeshWithUV; faces?: Faces; triangles: number };
 
 // Least recently used first (a Map iterates in insertion order; using an entry re-inserts it).
 const cache = new Map<string, Built>();
@@ -393,6 +396,7 @@ function construct(k: ManifoldToplevel, node: SceneNode, fine: boolean): Built {
     case 'shape':
       return solidEntry(scoped((keep) => checked(buildShape(k, node, keep, fine))));
     case 'group': {
+      if (holdsOpen(k, node, fine)) return heldTogether(k, node, fine);
       const sources: Source[] = [];
       const solid = scoped((keep) => groupSolid(k, node, keep, fine, sources));
       return { solid, triangles: solid.numTri(), sources };
@@ -564,13 +568,62 @@ function pictureSheet(k: ManifoldToplevel, node: PictureNode, keep: Keep): Manif
   return checked(keep(keep(section.extrude(1, 0, 0, [1, 1])).translate([0, 0, -0.5])));
 }
 
+/** Whether a group holds a mesh that is not watertight, so that its parts can only be kept side by side. One that cuts or intersects is not: making it says why. */
+const holdsOpen = (k: ManifoldToplevel, node: GroupNode, fine: boolean): boolean =>
+  !node.overlap && !node.children.some((c) => c.hole && c.type !== 'picture') && node.children.some((c) => c.type !== 'picture' && !builtOf(k, c, fine).solid);
+
+/** A group's parts as one mesh, none of them merged with another. */
+function heldTogether(k: ManifoldToplevel, node: GroupNode, fine: boolean): Built {
+  const meshes: MeshData[] = [];
+  const sources: number[][] = [];
+  const runs: Uint16Array[] = [];
+  node.children
+    .filter((c) => c.type !== 'picture')
+    .forEach((child, place) => {
+      const entry = builtOf(k, child, fine);
+      const own = entry.solid ? meshOf(entry.solid) : null;
+      const mesh = own ?? (entry as { open: MeshData }).open;
+      const inner = entry.solid ? own && facesOf(own, entry.sources ?? []) : entry.faces;
+      const first = sources.length;
+      if (child.type !== 'group') sources.push([place]);
+      else for (const path of inner?.sources ?? []) sources.push([place, ...path]);
+      const none = child.type === 'group' ? NO_SOURCE : first;
+      runs.push(Uint16Array.from({ length: mesh.triangles.length / 3 }, (_, t) => (inner && inner.source[t] !== NO_SOURCE ? inner.source[t] + first : none)));
+      meshes.push(transformed(mesh, nodeMatrix(child)));
+    });
+  const open = concatenate(meshes);
+  const source = new Uint16Array(open.triangles.length / 3);
+  let at = 0;
+  for (const run of runs) {
+    source.set(run, at);
+    at += run.length;
+  }
+  return { solid: null, open, triangles: source.length, ...(sources.length < NO_SOURCE ? { faces: { source, sources } } : {}) };
+}
+
+/** A copy of the faces, which can be handed out of the worker without the cache losing its own. */
+const facesCopy = (faces: Faces): Faces => ({ source: faces.source.slice(), sources: faces.sources });
+
+/** An open node's triangles by color, in its built frame: a mixed group's parts in their own, anything else in one. */
+function openParts(k: ManifoldToplevel, node: SceneNode, open: MeshData, keep: Keep, fine: boolean): ColoredPart[] {
+  if (node.type !== 'group' || !node.mixed) return [{ color: paintOf(node), mesh: open }];
+  const byColor = new Map<string, MeshData[]>();
+  for (const child of node.children) {
+    if (child.type === 'picture') continue;
+    const entry = builtOf(k, child, fine);
+    const parts = entry.solid ? coloredParts(k, child, keep, fine).map((p) => ({ color: p.color, mesh: meshOf(p.solid) as MeshData })) : openParts(k, child, entry.open, keep, fine);
+    for (const { color, mesh } of parts) byColor.set(color, [...(byColor.get(color) ?? []), transformed(mesh, nodeMatrix(child))]);
+  }
+  return [...byColor].map(([color, meshes]) => ({ color, mesh: concatenate(meshes) }));
+}
+
 const solidEntry = (solid: Manifold): Built => ({ solid, triangles: solid.numTri() });
 
 /** The node's built solid in its parent's coordinates. */
 function placed(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean): Manifold {
   const { solid } = builtOf(k, node, fine);
   if (!solid) {
-    throw new Error(tr('"{name}" is not a watertight mesh, so it cannot be combined with other shapes.', { name: node.name }));
+    throw new Error(tr('"{name}" is not a watertight mesh, so nothing can be cut from it or intersected with it.', { name: node.name }));
   }
   // A mirrored (negative determinant) matrix is fine: the kernel turns the triangles back outwards.
   return keep(solid.transform(mat4(nodeMatrix(node))));
@@ -920,6 +973,7 @@ export function build(key: string, node: SceneNode): BuildResult {
       };
       const edges = creaseEdges(positions, triangles, CREASE_ANGLE, EDGE_LIMIT);
       if (edges) result.edges = edges;
+      if (entry.faces) result.faces = facesCopy(entry.faces);
       return result;
     }
     const mesh = meshOf(entry.solid);
@@ -976,6 +1030,12 @@ export function finishedEdges(node: SceneNode): FinishedEdges[] {
   }));
 }
 
+/** The box round a node in its parent's coordinates. */
+function boxOf(k: ManifoldToplevel, node: SceneNode, keep: Keep): Bounds {
+  const entry = builtOf(k, node, false);
+  return entry.solid ? toBounds(placed(k, node, keep, false).boundingBox()) : boundsOfPositions(transformed(entry.open, nodeMatrix(node)).positions);
+}
+
 /**
  * Bounds of what the nodes would make as a group (solids merged, or their
  * overlap alone, and holes cut away), in the nodes' own coordinates. Null if nothing would be left. Hidden
@@ -987,7 +1047,7 @@ export function measure(nodes: SceneNode[], overlap = false): Bounds | null {
       const parts = nodes.filter((n) => n.type !== 'picture');
       if (!overlap && !parts.some((n) => n.hole)) {
         // Nothing is cut away, so the boxes of the parts say it all; no need to merge them.
-        const bounds = unionBounds(parts.map((n) => toBounds(placed(k, n, keep, false).boundingBox())));
+        const bounds = unionBounds(parts.map((n) => boxOf(k, n, keep)));
         return isEmptyBounds(bounds) ? null : bounds;
       }
       const result = combine(k, parts, overlap, keep, false);
@@ -1023,8 +1083,8 @@ export function exportColored(nodes: SceneNode[], fine = false, local = false): 
         if (node.hole || node.hidden || node.type === 'picture') continue;
         const entry = builtOf(k, node, fine);
         if (!entry.solid) {
-          const mesh = local ? { positions: entry.open.positions.slice(), triangles: entry.open.triangles.slice() } : transformed(entry.open, nodeMatrix(node));
-          objects.push({ name: node.name, parts: [{ color: node.color, mesh }] });
+          const placing = local ? IDENTITY : nodeMatrix(node);
+          objects.push({ name: node.name, parts: openParts(k, node, entry.open, keep, fine).map((p) => ({ color: p.color, mesh: transformed(p.mesh, placing) })) });
           warnings.push(tr('"{name}" is not watertight and was exported as-is.', { name: node.name }));
           continue;
         }
@@ -1056,13 +1116,19 @@ function propertiesOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: bo
     const mesh = meshOf(placed(k, node, keep, fine));
     return { id: node.id, ...meshProperties(mesh), watertight: true, triangles: mesh.triangles.length / 3 };
   }
-  const mesh = transformed(entry.open, nodeMatrix(node));
-  const points: [number, number, number][] = [];
-  for (let i = 0; i < mesh.positions.length; i += 3) points.push([mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]]);
+  return { id: node.id, ...meshProperties(concatenate(bodiesOf(k, node, keep, fine))), watertight: false, triangles: entry.triangles };
+}
+
+/** What a node is measured as, in its parent's coordinates: itself, or its hull where it is open; a group that holds an open mesh, part by part. */
+function bodiesOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean): MeshData[] {
+  const entry = builtOf(k, node, fine);
+  if (entry.solid) return [meshOf(placed(k, node, keep, fine))];
+  const frame = nodeMatrix(node);
+  if (node.type === 'group') return node.children.filter((c) => c.type !== 'picture').flatMap((c) => bodiesOf(k, c, keep, fine).map((m) => transformed(m, frame)));
+  const mesh = transformed(entry.open, frame);
   // Fewer than four corners, or all in one plane, have no hull: then the triangles are all there is.
-  const hull = points.length >= 4 ? keep(k.Manifold.hull(points)) : null;
-  const measured = hull && !hull.isEmpty() ? meshOf(hull) : mesh;
-  return { id: node.id, ...meshProperties(measured), watertight: false, triangles: mesh.triangles.length / 3 };
+  const hulls = convexHulls(k, keep, mesh, 1, frame);
+  return hulls.length ? hulls.map(meshOf) : [mesh];
 }
 
 /**
@@ -1081,7 +1147,7 @@ function collisionOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boo
   }
   if (kind !== 'hull') return { collision: null };
   const hulls = hullsOf(k, node, keep, fine, pieces).map(meshOf);
-  return hulls.length > 1 ? { collision: joined(hulls), hulls } : { collision: hulls[0] ?? null };
+  return hulls.length > 1 ? { collision: concatenate(hulls), hulls } : { collision: hulls[0] ?? null };
 }
 
 /**
@@ -1098,7 +1164,8 @@ export function robotGeometry(nodes: SceneNode[], collisions: Record<string, Col
         const collision = collisionOf(k, node, keep, fine, collisions[node.id] ?? 'hull', pieces[node.id] ?? 1);
         if (!entry.solid) {
           const mesh = transformed(entry.open, nodeMatrix(node));
-          return { id: node.id, visual: [{ color: node.color, mesh }], ...collision, bounds: boundsOfPositions(mesh.positions), props: propertiesOf(k, node, keep, fine) };
+          const visual = openParts(k, node, entry.open, keep, fine).map((p) => ({ color: p.color, mesh: transformed(p.mesh, nodeMatrix(node)) }));
+          return { id: node.id, visual, ...collision, bounds: boundsOfPositions(mesh.positions), props: propertiesOf(k, node, keep, fine) };
         }
         const matrix = mat4(nodeMatrix(node));
         const visual = coloredParts(k, node, keep, fine).map((p) => ({ color: p.color, mesh: meshOf(keep(p.solid.transform(matrix))) }));
@@ -1147,7 +1214,13 @@ function hullsOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean
 function wrappedOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean, pieces: number): Manifold[] {
   const entry = builtOf(k, node, fine);
   const frame = nodeMatrix(node);
-  if (!entry.solid) return convexHulls(k, keep, transformed(entry.open, frame), pieces, frame);
+  if (!entry.solid) {
+    const whole = (): Manifold[] => convexHulls(k, keep, transformed(entry.open, frame), pieces, frame);
+    if (node.type !== 'group') return whole();
+    // Each part on its own, as in a group that is solid.
+    const hulls = node.children.filter((c) => c.type !== 'picture').flatMap((c) => wrappedOf(k, c, keep, fine, pieces).map((h) => keep(h.transform(mat4(frame)))));
+    return hulls.length === 0 || hulls.length > MAX_HULLS ? whole() : withoutInner(hulls, keep);
+  }
   const solid = placed(k, node, keep, fine);
   const split = (part: Part, into: number): Manifold[] => (into > 1 ? convexHulls(k, keep, meshOf(part.solid), into, part.frame) : [keep(part.solid.hull())]);
   const whole = (): Manifold[] => split({ solid, frame }, pieces);
@@ -1157,7 +1230,11 @@ function wrappedOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boole
   const wrapped = (into: number): Manifold[] => parts.flatMap((p) => split(p, into)).filter((h) => !h.isEmpty() && h.volume() > 0);
   let hulls = wrapped(pieces);
   if (hulls.length > MAX_HULLS && pieces > 1) hulls = wrapped(1);
-  if (hulls.length === 0 || hulls.length > MAX_HULLS) return whole();
+  return hulls.length === 0 || hulls.length > MAX_HULLS ? whole() : withoutInner(hulls, keep);
+}
+
+/** The hulls less those that lie inside another. */
+function withoutInner(hulls: Manifold[], keep: Keep): Manifold[] {
   // The largest first, so that what lies inside another is found against it.
   const sized = hulls.map((h) => ({ h, box: toBounds(h.boundingBox()), volume: h.volume() })).sort((a, b) => b.volume - a.volume);
   const kept: typeof sized = [];
@@ -1253,27 +1330,12 @@ function partsOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean
   return parts.map((p) => ({ solid: keep(p.solid.transform(matrix)), frame: multiply(frame, p.frame) }));
 }
 
-/** Several meshes as one, for drawing and measuring. */
-function joined(meshes: MeshData[]): MeshData {
-  const positions = new Float32Array(meshes.reduce((n, m) => n + m.positions.length, 0));
-  const triangles = new Uint32Array(meshes.reduce((n, m) => n + m.triangles.length, 0));
-  let p = 0;
-  let t = 0;
-  for (const m of meshes) {
-    positions.set(m.positions, p);
-    for (let i = 0; i < m.triangles.length; i++) triangles[t + i] = m.triangles[i] + p / 3;
-    p += m.positions.length;
-    t += m.triangles.length;
-  }
-  return { positions, triangles };
-}
-
 /** A node's solid in its built frame, split by color (see `exportColored`); the solids are the cache's own or kept. */
 function coloredParts(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean): { color: string; solid: Manifold }[] {
   // All of an overlap lies in every one of its solids, so all of it is the first one's color.
   if (node.type !== 'group' || !node.mixed || node.overlap) {
     const { solid } = builtOf(k, node, fine);
-    if (!solid) throw new Error(tr('"{name}" is not a watertight mesh, so it cannot be combined with other shapes.', { name: node.name }));
+    if (!solid) throw new Error(tr('"{name}" is not a watertight mesh, so nothing can be cut from it or intersected with it.', { name: node.name }));
     return [{ color: paintOf(node), solid }];
   }
   if (node.edges?.length) {
@@ -1328,6 +1390,7 @@ function exportAt(nodes: SceneNode[], outline: boolean, fine: boolean, local: bo
       // The parts of a group exported on its own, in place, can keep their colors; an imported mesh its coordinates.
       let sources: Source[] | undefined;
       let uv: Float32Array | undefined;
+      let faces: Faces | undefined;
       for (const node of nodes) {
         // A picture on its own is a sheet with nothing solid about it; the pictures on an object go out with the object's skin.
         if (node.hole || node.hidden || (node.type === 'picture' && !local)) continue;
@@ -1340,7 +1403,10 @@ function exportAt(nodes: SceneNode[], outline: boolean, fine: boolean, local: bo
         // A copy even when left in place: the worker hands the result's arrays over to the main thread,
         // which would strip the cache's own.
         parts.push(local ? { positions: entry.open.positions.slice(), triangles: entry.open.triangles.slice() } : transformed(entry.open, nodeMatrix(node)));
-        if (local && nodes.length === 1 && entry.open.uv) uv = entry.open.uv.slice();
+        if (local && nodes.length === 1) {
+          if (entry.open.uv) uv = entry.open.uv.slice();
+          if (entry.faces) faces = facesCopy(entry.faces);
+        }
         warnings.push(
           outline
             ? tr('"{name}" is not watertight: it was exported as-is and is missing from the outline.', { name: node.name })
@@ -1352,7 +1418,6 @@ function exportAt(nodes: SceneNode[], outline: boolean, fine: boolean, local: bo
       const boxes = parts.map((p) => boundsOfPositions(p.positions));
       let volume = 0;
       let contours: Polygon[] = [];
-      let faces: Faces | undefined;
       if (solids.length > 0) {
         const merged = checked(solids.length === 1 ? solids[0] : keep(k.Manifold.union(solids)));
         const mesh = meshOf(merged);

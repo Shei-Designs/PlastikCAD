@@ -307,10 +307,16 @@ export function ungroup(group: GroupNode): SceneNode[] {
     const lengths: Vec3 = [0, 1, 2].map((c) => Math.hypot(axes[c * 3], axes[c * 3 + 1], axes[c * 3 + 2])) as Vec3;
 
     // Split the axes into a proper rotation and per-axis flips. A mirrored
-    // group hands one flip down to the child.
-    const flip: [boolean, boolean, boolean] = child.flip ? [...child.flip] : [false, false, false];
-    if (mirrored) flip[0] = !flip[0];
-    const frame = orthonormal(axes, lengths, flip);
+    // group hands one flip down to the child: on the axis that leaves it the
+    // least turned, as the same mirroring reads differently on each.
+    const own: [boolean, boolean, boolean] = child.flip ? [...child.flip] : [false, false, false];
+    const ways = (mirrored ? [0, 1, 2] : [-1]).map((axis) => {
+      const flip = own.map((f, i) => (i === axis ? !f : f)) as [boolean, boolean, boolean];
+      const frame = orthonormal(axes, lengths, flip);
+      // The larger the trace, the smaller the turn.
+      return { flip, frame, trace: frame[0] + frame[4] + frame[8] };
+    });
+    const { flip, frame } = ways.reduce((best, way) => (way.trace > best.trace + 1e-9 ? way : best));
 
     const next: SceneNode = {
       ...child,

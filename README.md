@@ -976,8 +976,11 @@ left alone, since that is its shape.
   badge over the plate says what is going on (the file of several being
   read, the objects still being built) and its **Cancel** calls an import, an
   export or a group being made off, leaving the design as it was.
-- A mesh that is not watertight can be placed, scaled and exported as it is,
-  but cannot be grouped: there is no telling its inside from its outside.
+- A mesh that is not watertight can be placed, scaled and exported as it is.
+  A group holds it beside its other parts without merging them, to move,
+  align, copy and mirror as one; such a group takes no holes, no
+  **Intersect** and no rounded edges, as there is no telling the mesh's
+  inside from its outside.
 - An imported mesh keeps the origin its file had. The **Origin** row under
   Position says where that point is now; a value typed there moves the
   object so the point lands on it. A joint made to such an object starts at
