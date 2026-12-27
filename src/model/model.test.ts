@@ -285,6 +285,14 @@ describe('groups', () => {
     ungroup(group).forEach((node, i) => close(nodeMatrix(node), placed(group)[i], 1e-4));
   });
 
+  it('gives the parts of a mirrored group the turn they had, mirrored on the same axis', () => {
+    const base = makeGroup([shape('box', { pos: [0, 0, 10] }), shape('box', { pos: [30, 0, 10], rot: [0, -75, 0] })], bounds, 'Group');
+    const [upright, turned] = ungroup({ ...base, flip: [false, true, false] });
+    expect([upright.flip, turned.flip]).toEqual([[false, true, false], [false, true, false]]);
+    close(upright.rot, [0, 0, 0]);
+    close(turned.rot, [0, -75, 0]);
+  });
+
   it('ungroups an unevenly scaled group exactly when its children are square to it', () => {
     const square = [shape('box', { pos: [0, 0, 10] }), shape('cylinder', { pos: [5, 5, 10], rot: [0, 0, 90], size: [10, 20, 20] })];
     const base = makeGroup(square, bounds, 'Group');

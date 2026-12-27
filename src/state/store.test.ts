@@ -669,6 +669,18 @@ describe('notes and colors', () => {
     expect(scene().map((n) => n.color).sort()).toEqual(['#0000ff', '#ff0000']);
   });
 
+  it('takes a copied group apart into parts with names of their own', async () => {
+    twoBoxes();
+    await store.groupSelected();
+    const names = (scene()[0] as GroupNode).children.map((c) => c.name);
+    store.duplicateSelected();
+    store.select(scene().map((n) => n.id));
+    store.ungroupSelected();
+    const all = scene().map((n) => n.name);
+    expect(all.slice(0, 2)).toEqual(names);
+    expect(new Set(all).size).toBe(4);
+  });
+
   it('keeps a group painted when it is edited inside and put back together', async () => {
     const { a, b } = twoBoxes();
     await store.groupSelected();

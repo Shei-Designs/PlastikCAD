@@ -80,6 +80,8 @@ export function ungroupSelected(): void {
   if (groups.length === 0) return;
   const selection = getState().selection.filter((id) => !groups.some((g) => g.id === id));
   const scene: Scene = [];
+  // A part comes out under a name of its own: those of a copied group are called what the first one's are.
+  const named = getState().doc.scene.filter((n) => !groups.includes(n));
   for (const node of getState().doc.scene) {
     if (node.type !== 'group' || !groups.includes(node)) {
       scene.push(node);
@@ -87,7 +89,8 @@ export function ungroupSelected(): void {
     }
     for (const child of ungroup(node)) {
       // A hole group hands its role down (not to a picture, which is neither); otherwise children keep their own.
-      const freed = node.hole && child.type !== 'picture' ? { ...child, hole: true } : child;
+      const freed = { ...child, name: uniqueName(named, child.name), ...(node.hole && child.type !== 'picture' ? { hole: true } : {}) };
+      named.push(freed);
       scene.push(freed);
       selection.push(freed.id);
     }

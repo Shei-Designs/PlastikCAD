@@ -8,7 +8,7 @@ import type { Asset, GroupNode, ImportNode, PictureNode, Polygon, SceneNode, Sha
 import { traceArcs } from '../io/arcs';
 import { getGenerator } from '../parts/generators';
 import { castRay } from './bvh';
-import { build, cacheSize, clearCache, decodeBase64, exportColored, exportNodes, forgetAssets, initKernel, measure, partBox, rawManifold, SHEET, setAssets, trackLooks } from './kernel';
+import { build, cacheSize, clearCache, decodeBase64, exportColored, exportNodes, forgetAssets, initKernel, measure, partBox, rawManifold, robotGeometry, SHEET, setAssets, trackLooks } from './kernel';
 import type { MeshData } from './mesh';
 import { meshProperties } from '../robot/inertia';
 import { defaultParams, shapeDef } from './shapes';
@@ -785,12 +785,50 @@ describe('imported meshes', () => {
     expectBounds(r.bounds, [-1, -1, -1], [1, 1, 1]);
   });
 
-  it('refuses to combine a mesh that is not watertight', () => {
+  it('refuses to cut or intersect a mesh that is not watertight', () => {
     const node = imported('open', [2, 2, 2], { name: 'Scan' });
-    const message = '"Scan" is not a watertight mesh, so it cannot be combined with other shapes.';
-    expect(() => make(group([20, 20, 20], [shape('box'), node]))).toThrow(message);
-    expect(() => measure([shape('box'), node])).toThrow(message);
-    expect(() => measure([node])).toThrow(message);
+    const message = '"Scan" is not a watertight mesh, so nothing can be cut from it or intersected with it.';
+    const hole = shape('box', { hole: true });
+    expect(() => make(group([20, 20, 20], [shape('box'), hole, node]))).toThrow(message);
+    expect(() => measure([shape('box'), hole, node])).toThrow(message);
+    expect(() => measure([shape('box'), node], true)).toThrow(message);
+    // Nor through a group that holds it.
+    const holder = group([2, 2, 2], [node], { name: 'Leg' });
+    expect(() => measure([holder, hole])).toThrow('"Leg" is not a watertight mesh');
+  });
+
+  it('holds a mesh that is not watertight in a group beside its other parts', () => {
+    const scan = imported('open', [2, 2, 2], { name: 'Scan', size: [4, 2, 2], pos: [20, 0, 0], color: '#00ff00' });
+    const box = shape('box', { pos: [0, 0, 0], size: [10, 10, 10], color: '#ff0000' });
+    const inner = group([10, 10, 10], [box], { mixed: true });
+    const parts = [inner, scan];
+    const box3 = measure(parts)!;
+    expectBounds(box3, [-5, -5, -5], [22, 5, 5]);
+    const leg = makeGroup(parts, box3, 'Leg');
+    const r = make(leg);
+    expect(r.watertight).toBe(false);
+    expect(r.triangles).toBe(12 + 11);
+    expectBounds(r.bounds, [-13.5, -5, -5], [13.5, 5, 5]);
+    expect(r.faces!.sources).toEqual([[0, 0], [1]]);
+    expect([...r.faces!.source]).toEqual([...Array<number>(12).fill(0), ...Array<number>(11).fill(1)]);
+
+    // Exported whole, each part in its own color, and again: what goes out is not the kept copy.
+    for (let i = 0; i < 2; i++) {
+      const { objects, warnings } = exportColored([leg]);
+      expect(objects[0].parts.map((p) => [p.color, p.mesh.triangles.length / 3])).toEqual([['#ff0000', 12], ['#00ff00', 11]]);
+      expect(warnings).toEqual(['"Leg" is not watertight and was exported as-is.']);
+    }
+    expectBounds(exportNodes([leg], false).bounds, [-5, -5, -5], [22, 5, 5]);
+
+    // As a link it weighs what its parts do, and collides as each of them rather than as one hull round both.
+    const [link] = robotGeometry([leg], {}, false);
+    expect(link.props.watertight).toBe(false);
+    expect(link.props.volume).toBeCloseTo(1000 + 16, 3);
+    expect(link.hulls).toHaveLength(2);
+
+    // A group in a group, and a mirrored copy of it, holds as well.
+    const pair = [leg, { ...leg, id: 'copy', flip: [false, true, false] as [boolean, boolean, boolean], pos: [leg.pos[0], 40, 0] as Vec3 }];
+    expect(make(makeGroup(pair, measure(pair)!, 'Pair')).triangles).toBe(46);
   });
 
   it('exports a mesh that is not watertight as it is, with a warning', () => {

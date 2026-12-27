@@ -395,7 +395,7 @@ export const editor: Catalog = {
   // What building or exporting an object can fail on (geometry/kernel.ts)
   'The imported data of "{name}" is missing from this design.': 'Les données importées de «\u00a0{name}\u00a0» sont absentes de cette conception.',
   '"{name}" has no letters that can be drawn.': '«\u00a0{name}\u00a0» ne contient aucune lettre qui puisse être tracée.',
-  '"{name}" is not a watertight mesh, so it cannot be combined with other shapes.': '«\u00a0{name}\u00a0» n’est pas un maillage étanche et ne peut donc pas être combiné avec d’autres formes.',
+  '"{name}" is not a watertight mesh, so nothing can be cut from it or intersected with it.': '«\u00a0{name}\u00a0» n’est pas un maillage étanche\u00a0: il ne peut être ni découpé ni intersecté.',
   'This group has nothing left: its objects do not overlap.': 'Il ne reste rien de ce groupe\u00a0: ses objets ne se recouvrent pas.',
   'This group has nothing left: it only contains holes.': 'Il ne reste rien de ce groupe\u00a0: il ne contient que des perçages.',
   'This group has nothing left: its holes remove everything.': 'Il ne reste rien de ce groupe\u00a0: ses perçages enlèvent tout.',
