@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { noteDiagnostic } from '../diagnostics';
 import { asError } from '../errors';
 import { tr } from '../i18n';
+import { HEAD_BYTES, readHeader } from '../model/file';
 import { hasPartStore, hasProjectStore, partStore, projectStore } from '../state/projects';
 import type { ProjectStore } from '../state/projects';
 import { apartRemote, unusedParts } from './apart';
@@ -264,6 +265,18 @@ async function syncSet(store: RecordStore, what: 'projects' | 'parts', local: Re
 export async function fetchProject(file: RemoteFile): Promise<string> {
   if (!projectsRemote) throw new Error(tr('Google Drive is not linked.'));
   return projectsRemote.download(file);
+}
+
+/** How much of a design is fetched for its preview: the header, preview included, is some 20 kB. */
+const PREVIEW_BYTES = 32 * 1024;
+
+/** The preview a project on the Drive was saved with, read from the start of its file; null when it has none. */
+export async function fetchPreview(file: RemoteFile): Promise<string | null> {
+  if (!remote) return null;
+  let head = await remote.head(file, PREVIEW_BYTES);
+  // A header that runs on past that is fetched to its end: cut short, its preview would be left out.
+  if (head.length === PREVIEW_BYTES && !/^[ \t]*"scene":/m.test(head)) head = await remote.head(file, HEAD_BYTES);
+  return readHeader(head)?.thumb ?? null;
 }
 
 /** Forgets what was agreed about a project, so that its going from this device is not carried over as a deletion. */

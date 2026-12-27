@@ -13,6 +13,7 @@ vi.mock('../platform', () => ({ confirm: async () => true, startupFiles: async (
 
 /** What the pretend Drive gives for a file; a function so that a test can make it fail. */
 let fetched: (file: RemoteFile) => Promise<string>;
+let preview: (file: RemoteFile) => Promise<string | null>;
 const forgotten: string[] = [];
 vi.mock('../sync/sync', () => ({
   initSync: async () => {},
@@ -20,6 +21,7 @@ vi.mock('../sync/sync', () => ({
     throw new Error('the viewer asked for a sync');
   },
   fetchProject: (file: RemoteFile) => fetched(file),
+  fetchPreview: (file: RemoteFile) => preview(file),
   forgetProject: async (id: string) => void forgotten.push(id),
 }));
 
@@ -55,6 +57,31 @@ describe('the list', () => {
       ['own', 'own', 'k-own', null],
       ['same', 'same', 'k-same', null],
     ]);
+  });
+});
+
+describe('previews', () => {
+  it('are fetched once for a save, a few at a time, and again after a failure', async () => {
+    const files = Array.from({ length: 10 }, (_, i) => file(design(`shown${i}`, `P${i}`, 'rev00001')));
+    const asked: string[] = [];
+    let [now, most] = [0, 0];
+    preview = async (f) => {
+      asked.push(f.id);
+      most = Math.max(most, ++now);
+      await Promise.resolve();
+      now--;
+      if (f.id === 'drive-shown3' && asked.length <= 10) throw new Error('no connection');
+      return `thumb of ${f.id}`;
+    };
+    const first = await Promise.all(files.map((f) => store.previewOf(f)));
+    expect(first.map((t, i) => (i === 3 ? t === null : t === `thumb of ${files[i].id}`))).toEqual(files.map(() => true));
+    expect(most).toBe(4);
+    expect(await store.previewOf(files[0])).toBe('thumb of drive-shown0');
+    expect(asked).toHaveLength(10);
+    expect(await store.previewOf(files[3])).toBe('thumb of drive-shown3');
+    // A newer save has a preview of its own.
+    await store.previewOf({ ...files[0], revision: 'rev00002' });
+    expect(asked).toHaveLength(12);
   });
 });
 

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { APP_NAME } from '../../appInfo';
 import { tr } from '../../i18n';
 import { isApp } from '../../platform';
-import { linkDriveToView, listPhoneProjects, pickToView, removeFromPhone, setPrefs, unlinkDriveFromViewer, useEditor, viewProject } from '../../state/store';
+import { linkDriveToView, listPhoneProjects, pickToView, previewOf, removeFromPhone, setPrefs, unlinkDriveFromViewer, useEditor, viewProject } from '../../state/store';
 import type { PhoneProject } from '../../state/store';
 import { cancelLink, syncNow, useSyncStatus } from '../../sync/sync';
 import { About } from '../About';
@@ -16,10 +16,20 @@ import { UnitsBox } from '../Units';
 import { when } from '../when';
 
 function Card({ item, opening, onOpen, onRemove }: { item: PhoneProject; opening: boolean; onOpen: () => void; onRemove: () => void }) {
+  const { fetch } = item;
+  const [fetched, setFetched] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fetch) return setFetched(null);
+    let gone = false;
+    void previewOf(fetch).then((thumb) => !gone && setFetched(thumb));
+    return () => void (gone = true);
+  }, [fetch]);
+  // An older copy's preview stands in until the newer one is here.
+  const thumb = fetched ?? item.thumb;
   return (
     <li className="project">
       <button type="button" className="project-open" aria-label={tr('Open {name}', { name: item.name })} onClick={onOpen}>
-        <span className="project-thumb">{opening ? <span className="spinner" /> : item.thumb ? <img src={item.thumb} alt="" /> : <Logo />}</span>
+        <span className="project-thumb">{opening ? <span className="spinner" /> : thumb ? <img src={thumb} alt="" /> : <Logo />}</span>
       </button>
       <div className="project-row">
         <span className="project-name clip">{item.name}</span>

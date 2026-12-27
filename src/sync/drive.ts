@@ -176,6 +176,13 @@ export class DriveRemote implements Remote {
     return response.text();
   }
 
+  /** The start of a file, `bytes` of it at the most: enough of a design for its header, without what it imported. */
+  async head(file: RemoteFile, bytes: number): Promise<string> {
+    const response = await this.send(`${API}/files/${encodeURIComponent(file.id)}?alt=media`, { headers: { range: `bytes=0-${bytes - 1}` } });
+    if (!response.ok) await body(response, (message) => tr('Google Drive could not download {name}: {message}', { name: file.name, message }));
+    return (await response.text()).slice(0, bytes);
+  }
+
   async upload(existing: RemoteFile | null, name: string, text: string, meta: { projectId: string; revision: string | null }): Promise<RemoteFile> {
     this.writable();
     const fileName = this.mine(name) ? name : `${name}.${FILE_EXTENSION}`;
