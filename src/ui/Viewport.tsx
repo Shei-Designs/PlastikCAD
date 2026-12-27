@@ -16,7 +16,9 @@ import {
   getState,
   ghostSelected,
   hasGhosts,
+  alignOrigins,
   jointSnaps,
+  stopMeasuring,
   pickJointSnap,
   dragMarker,
   endMarkerDrag,
@@ -130,7 +132,7 @@ function Actions() {
   const count = useEditor((s) => (s.selection.length ? s.doc.scene.reduce((n, node) => n + (s.selection.includes(node.id) ? 1 : 0), 0) : 0));
   const hasGroup = useEditor((s) => s.selection.length > 0 && s.doc.scene.some((n) => n.type === 'group' && s.selection.includes(n.id)));
   const aligning = useEditor((s) => Boolean(s.aligning));
-  const measuring = useEditor((s) => Boolean(s.measuring));
+  const measuring = useEditor((s) => Boolean(s.measuring && !s.measuring.origin));
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
   /** A picked joint or sensor lines up with an object's box, on its own. */
@@ -709,7 +711,7 @@ export function Viewport() {
     const [a, b] = measuring.picks;
     return b ? measureBetween(a, b, prefs.units) : a ? describeFeature(a, prefs.units) : null;
   }, [measuring, prefs.units]);
-  const measure = useMemo(() => (measuring ? { kinds: measuring.kinds, picks: measuring.picks, result: measureResult } : null), [measuring, measureResult]);
+  const measure = useMemo(() => (measuring ? { kinds: measuring.kinds, picks: measuring.picks, result: measureResult, origin: Boolean(measuring.origin) } : null), [measuring, measureResult]);
   // Edge mode: the edges of the object as it stands, and which of them are in the set being changed.
   const edging = useEditor((s) => s.edging);
   const edged = useMemo(() => (edging ? doc.scene.find((n) => n.id === edging.node) : undefined), [edging, doc.scene]);
@@ -721,6 +723,7 @@ export function Viewport() {
     const on = linesOfSets(edged, edging.lines);
     return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: Math.max(0, ...(edged.edges ?? []).map((s) => s.size)) };
   }, [edging, edged]);
+  const aboutOrigin = useEditor((s) => s.aboutOrigin);
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
   // Another selection, or an edit from elsewhere, and the typing boxes no longer belong to anything.
@@ -799,8 +802,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, frozen: arraying, fixed: viewing() });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edges, objectAxes, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edges, objectAxes, aboutOrigin, arraying]);
 
   const carrying = Boolean(placing);
   useEffect(() => {
@@ -888,9 +891,27 @@ export function Viewport() {
       {aligning && !placing && (
         <div className="hint-bar">
           {aligning.anchor ? tr('Aligning to the anchor · click an object to set the anchor · Esc to finish') : tr('Click a dot to align · click an object to set the anchor · Esc to finish')}
+          {!aligning.marker && (
+            <span className="align-origins" role="group" aria-label={tr('Line up origins')}>
+              {tr('Origins')}
+              {([[0], [1], [2], [0, 1, 2]] as (0 | 1 | 2)[][]).map((axes) => (
+                <button key={axes.length === 1 ? axes[0] : 'all'} type="button" className="chip" disabled={!aligning.anchor} title={aligning.anchor ? (axes.length === 1 ? tr("Moves the others so their origins match the anchor's on {axis}", { axis: 'XYZ'[axes[0]] }) : tr("Moves the others so their origins meet the anchor's")) : tr('Set an anchor first')} onClick={() => alignOrigins(axes)}>
+                  {axes.length === 1 ? 'XYZ'[axes[0]] : tr('All')}
+                </button>
+              ))}
+            </span>
+          )}
         </div>
       )}
-      {measuring && !placing && <MeasureBar kinds={measuring.kinds} picks={measuring.picks.length} result={measureResult?.lines ?? null} />}
+      {measuring?.origin && (
+        <div className="mode-banner" role="status">
+          <span>{tr('Click a point, circle or center to put the origin there')}</span>
+          <button type="button" className="chip" onClick={stopMeasuring}>
+            {tr('Cancel')}
+          </button>
+        </div>
+      )}
+      {measuring && !measuring.origin && !placing && <MeasureBar kinds={measuring.kinds} picks={measuring.picks.length} result={measureResult?.lines ?? null} />}
 
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}

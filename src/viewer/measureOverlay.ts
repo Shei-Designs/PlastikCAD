@@ -202,7 +202,13 @@ export class MeasureOverlay {
     this.clear();
     const m = this.stage.options.measure;
     if (!m) {
+      // What the pointer was on when the mode ended is read out no more.
+      if (this.hot || this.waiting) {
+        this.stage.events.onReadout(null, 0, 0);
+        this.stage.renderer.domElement.style.cursor = '';
+      }
       this.hot = null;
+      this.waiting = false;
       return;
     }
     const { theme } = this.stage.options;
@@ -296,6 +302,13 @@ export class MeasureOverlay {
         const line = new Line(geometry, new LineBasicMaterial({ color, transparent: true, opacity: hot ? 0.9 : 1, depthTest: false }));
         line.renderOrder = 13;
         this.group.add(line);
+        if (f.kind === 'circle' && this.stage.options.measure?.origin) {
+          const dot = new Sprite(materials.dotHot);
+          dot.position.set(f.center[0], f.center[1], f.center[2]);
+          dot.renderOrder = 13;
+          dot.userData.pixels = 15;
+          this.group.add(dot);
+        }
         return;
       }
       case 'face': {

@@ -2,7 +2,7 @@
 // copying, painting, naming, hiding, locking and ghosting.
 import { clampParams } from '../../geometry/shapes';
 import { MAX_NOTE } from '../../model/file';
-import { apply, axisRotation, boundsCenter, eulerOf, multiply, rotation, tidyVec, unionBounds } from '../../model/math';
+import { apply, axisRotation, boundsCenter, eulerOf, multiply, ownOrigin, rotation, tidyVec, unionBounds } from '../../model/math';
 import type { Bounds } from '../../model/math';
 import { alignNodes, cloneNode, mirrorNodes, newId, rotateNodes, uniqueName, usedAssets } from '../../model/ops';
 import { withCopies, withMirrored } from '../../robot/model';
@@ -259,14 +259,24 @@ export function mirrorSelected(axis: 0 | 1 | 2): void {
   replaceNodes(mirrorNodes(nodes, axis, boundsCenter(bounds)), undefined, (robot) => withMirrored(robot, nodes, axis));
 }
 
-/** Turn the selection by `degrees` about a fixed axis through its center (a single object turns about its own). */
+/** The point one object turns about: the middle of its box, or its origin when that is asked for. */
+export const turnPoint = (node: SceneNode): Vec3 => (getState().aboutOrigin ? ownOrigin(node) : node.pos);
+
+/** Gives one object the turn typed for it, about the point it turns about. */
+export function setTurn(node: SceneNode, rot: Vec3, merge?: string): void {
+  const was = turnPoint(node);
+  const is = turnPoint({ ...node, rot });
+  updateNode(node.id, { rot, pos: was === node.pos ? node.pos : tidyVec([node.pos[0] + was[0] - is[0], node.pos[1] + was[1] - is[1], node.pos[2] + was[2] - is[2]]) }, merge);
+}
+
+/** Turn the selection by `degrees` about a fixed axis through its center (a single object turns about its own, or its origin). */
 export function rotateSelected(axis: 0 | 1 | 2, degrees: number): void {
   abortAlignPreview();
   const nodes = selectedNodes().filter((n) => !n.locked);
   if (nodes.length === 0) return;
   const bounds = selectionBounds(nodes);
   if (!bounds) return;
-  replaceNodes(rotateNodes(nodes, axis, degrees, nodes.length === 1 ? nodes[0].pos : boundsCenter(bounds)));
+  replaceNodes(rotateNodes(nodes, axis, degrees, nodes.length === 1 ? turnPoint(nodes[0]) : boundsCenter(bounds)));
 }
 
 /** Rest each selected object on the build plate. */

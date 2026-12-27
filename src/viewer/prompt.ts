@@ -261,7 +261,7 @@ export class HandlePrompts {
         const keepOut = [0, 0.25, 0.5, 0.75, 1].map((t) => new Vector3(Math.cos((t * Math.PI) / 2), Math.sin((t * Math.PI) / 2), 0));
         keepOut.push(new Vector3(1.2, -0.35, 0), new Vector3(-0.35, 1.2, 0), new Vector3(0, 0, 0));
         // The line the turn goes about, through the pivot and a little past the box either way.
-        const pivot: Vec3 = f.single ? [...f.single.pos] : boundsCenter(f.bounds);
+        const pivot = this.handles.turnPoint();
         const reach = f.half[k.axis] + 24 * pixelSize(this.stage, new Vector3(...pivot));
         const dir = this.handles.frameAxis(k.axis).multiplyScalar(reach);
         const from = new Vector3(...pivot).sub(dir).toArray() as Vec3;

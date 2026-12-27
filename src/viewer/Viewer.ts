@@ -60,12 +60,12 @@ import { EMPTY_RADIUS, SceneSync, extent } from './sceneSync';
 import type { Drawn } from './sceneSync';
 import { AXIS_COLORS, FOV, THEMES, toMatrix4 } from './stage';
 import type { Grips, Stage } from './stage';
-import { LOCK_COLOR, dotTexture, gripTexture, labelTexture, lockTexture } from './textures';
+import { LOCK_COLOR, dotTexture, originTexture, gripTexture, labelTexture, lockTexture } from './textures';
 import type { HandleKind, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
 export type { HandleKind, HandlePrompt, Marker, SnapPoint, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
-const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, ground: null, preview: null, measure: null, edging: null, objectAxes: false, frozen: false, fixed: false };
+const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, ground: null, preview: null, measure: null, edging: null, objectAxes: false, aboutOrigin: false, frozen: false, fixed: false };
 export const GIZMO_SIZE = 92;
 const GIZMO_MARGIN = 8;
 const PLATE_HALF = 100;
@@ -164,6 +164,7 @@ export class Viewer {
     if (!this.ok || this.disposed) return;
     this.sync();
     this.handles.syncLockBadges();
+    this.handles.syncOrigins();
     // The centre dots and a picked face sit on the objects as placed.
     if (this.options.measure) this.measure.sync();
     this.requestRender();
@@ -174,7 +175,7 @@ export class Viewer {
     const changed = new Set((Object.keys(options) as (keyof ViewerOptions)[]).filter((k) => options[k] !== this.options[k]));
     if (changed.size === 0) return;
     // Boxes typed against one frame mean nothing in the other.
-    if (changed.has('objectAxes')) this.dismissPrompt();
+    if (changed.has('objectAxes') || changed.has('aboutOrigin')) this.dismissPrompt();
     this.options = { ...this.options, ...options };
     if (!this.ok || this.disposed) return;
     this.applyOptions(changed);
@@ -183,6 +184,7 @@ export class Viewer {
       this.handles.updateFrame();
       this.handles.syncLockBadges();
     }
+    if (changed.has('aboutOrigin')) this.handles.syncOrigins();
     this.requestRender();
   }
 
@@ -533,6 +535,7 @@ export class Viewer {
       lock: grip(lockTexture()),
       axisDot: AXIS_COLORS.map((color) => ({ idle: grip(dotTexture(color)), hot: grip(dotTexture('#ffffff', color)) })),
       dotDone: grip(dotTexture(DONE_DOT.fill, DONE_DOT.rim)),
+      origin: grip(originTexture()),
     };
     this.grips.dotDone.opacity = DONE_DOT.opacity;
     const markerArrows = new Group();
@@ -757,9 +760,10 @@ export class Viewer {
 
     this.drawPreview();
     renderer.autoClear = false;
-    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.handles.lockBadges.size || this.options.measure || this.options.edging) {
+    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.handles.lockBadges.size || this.handles.originDots.length || this.options.measure || this.options.edging) {
       this.handles.layout();
       this.handles.layoutLockBadges(this.input.editing);
+      this.handles.layoutOrigins();
       this.robot.layoutSnaps();
       this.robot.layoutContacts();
       this.measure.layout();

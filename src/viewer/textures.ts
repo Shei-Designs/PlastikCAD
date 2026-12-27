@@ -53,6 +53,24 @@ export function dotTexture(fill: string, rim = '#ffffff'): CanvasTexture {
   });
 }
 
+/** The mark on an object's origin: a ring with a cross through it, dark on a light rim so that it shows on any color. */
+export function originTexture(): CanvasTexture {
+  return canvasTexture(64, (g, size) => {
+    const c = size / 2;
+    for (const [width, color] of [[11, '#ffffff'], [5, '#e2570b']] as const) {
+      g.lineWidth = width;
+      g.strokeStyle = color;
+      g.beginPath();
+      g.arc(c, c, 16, 0, Math.PI * 2);
+      g.moveTo(c, 4);
+      g.lineTo(c, size - 4);
+      g.moveTo(4, c);
+      g.lineTo(size - 4, c);
+      g.stroke();
+    }
+  });
+}
+
 /** Padlock badge for a selected object that is locked: a drag leaves it where it is. */
 export function lockTexture(): CanvasTexture {
   return canvasTexture(64, (g, size) => {

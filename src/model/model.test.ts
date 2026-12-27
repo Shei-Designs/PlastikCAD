@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalRobot, emptyDoc, NewerVersion, parseDoc, parseDocWithout, readHeader, ROBOT_FIELDS, savedTime, serializeDoc } from './file';
 import { geomKey } from './geomKey';
-import { boxBounds, apply, axisRotation, determinant, eulerOf, multiply, nodeMatrix, originOf, rotation } from './math';
+import { boxBounds, apply, axisRotation, determinant, eulerOf, multiply, nodeMatrix, originOf, rotation, withOrigin } from './math';
 import type { Mat } from './math';
 import { alignNodes, arrayNodes, arrayPlaces, cloneNode, dissolve, frameAlong, layerMembers, makeGroup, makeShape, mirrorNodes, nodeAt, picturesOf, regroup, rotateNodes, scaleNodes, sourceColor, ungroup, usedAssets } from './ops';
 import type { Doc, GroupNode, PictureNode, SceneNode, ShapeNode, Vec3 } from './types';
@@ -283,6 +283,20 @@ describe('groups', () => {
     const base = makeGroup(children(), bounds, 'Group');
     const group: GroupNode = { ...base, pos: [40, -20, 30], rot: [25, -40, 110], size: [60, 50, 40], flip: [true, false, false] };
     ungroup(group).forEach((node, i) => close(nodeMatrix(node), placed(group)[i], 1e-4));
+  });
+
+  it('keeps an origin given to any object with it as it is moved, turned, mirrored, resized and taken apart', () => {
+    const box = withOrigin(shape('box', { pos: [10, 0, 10], size: [20, 20, 20] }), [20, 0, 10]);
+    expect(originOf(box)).toEqual([20, 0, 10]);
+    expect(originOf({ ...box, size: [40, 20, 20] })).toEqual([30, 0, 10]);
+    close(originOf({ ...box, rot: [0, 0, 90] })!, [10, 10, 10]);
+    close(originOf({ ...box, flip: [true, false, false] })!, [0, 0, 10]);
+    const group = makeGroup([box], { min: [0, -10, 0], max: [20, 10, 20] }, 'Group', { origin: [0, 0, 0] });
+    close(originOf(group)!, [0, 0, 0]);
+    close(originOf(ungroup({ ...group, pos: [110, 0, 10] })[0])!, [120, 0, 10]);
+    // Taken apart to be edited inside, a group gets its own back.
+    const { scene, layers } = dissolve([group], [group.id, box.id]);
+    close(originOf(regroup(scene, layers, boxBounds)[0])!, [0, 0, 0]);
   });
 
   it('gives the parts of a mirrored group the turn they had, mirrored on the same axis', () => {

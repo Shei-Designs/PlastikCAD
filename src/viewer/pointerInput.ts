@@ -6,7 +6,7 @@
 import { Plane, Vector3 } from 'three';
 import { plural, tr } from '../i18n';
 import type { Feature } from '../geometry/features';
-import { boundsCenter, tidy, tidyVec } from '../model/math';
+import { tidy, tidyVec } from '../model/math';
 import type { Mat } from '../model/math';
 import { rotateNodes } from '../model/ops';
 import type { SceneNode, Vec3 } from '../model/types';
@@ -466,7 +466,7 @@ export class PointerInput {
       const t = alongAxis(this.stage.raycaster.ray, origin, dir);
       this.drag = t === null ? { mode: 'held' } : { mode: 'slide', nodes, origin, axis: k.axis, dir, grab: t };
     } else if (k.type === 'rotate') {
-      const pivot: Vec3 = f.single ? [...f.single.pos] : boundsCenter(f.bounds);
+      const pivot = this.peers.handles.turnPoint();
       const frame = this.peers.handles.frameTurn();
       this.drag = { mode: 'rotate', nodes, axis: k.axis, pivot, start: angleAbout(this.stage.raycaster.ray, k.axis, pivot, frame), x: event.clientX, frame };
     } else {
@@ -521,7 +521,7 @@ export class PointerInput {
       const dz = v - f.bounds.min[2];
       changed = nodes.map((n) => ({ ...n, pos: [n.pos[0], n.pos[1], n.pos[2] + dz] as Vec3 }));
     } else if (kind.type === 'rotate') {
-      const pivot: Vec3 = f.single ? [...f.single.pos] : boundsCenter(f.bounds);
+      const pivot = this.peers.handles.turnPoint();
       changed = rotateNodes(nodes, kind.axis, v, pivot, this.peers.handles.frameTurn());
     }
     if (!changed) return;

@@ -54,7 +54,7 @@ test.describe('number boxes', { tag: '@mouse' }, () => {
     await dropFiles(page, [{ name: 'cube.stl', bytes: await cubeFile(page, 'stl') }]);
     await expect.poll(() => sceneCount(page)).toBe(3);
     await settled(page);
-    const origin = (axis: string) => page.locator(`.transform-box input[aria-label="${axis} of the file's origin"]`);
+    const origin = (axis: string) => page.locator(`.transform-box input[aria-label="${axis} of the origin"]`);
     await expect(origin('X')).toHaveValue('-5');
     await expect(origin('Y')).toHaveValue('-5');
     await expect(origin('Z')).toHaveValue('0');
@@ -64,7 +64,7 @@ test.describe('number boxes', { tag: '@mouse' }, () => {
     await page.keyboard.press('Enter');
     await expect(origin('X')).toHaveValue('20');
     expect((await positions(page))[2], 'the cube went with its origin').toEqual([25, 0, 5]);
-    // A shape drawn in the app has no file, so no origin row.
+    // A shape drawn in the app has no origin until it is given one, and no row for it.
     const [box] = await sceneIds(page);
     await store(page, (m, id) => m.select([id]), box);
     await expect(page.locator('.transform-box input[aria-label="X of the center"]')).toBeVisible();

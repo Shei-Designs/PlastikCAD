@@ -20,8 +20,7 @@ import {
   sub,
   tidy,
   tidyVec,
-  unionBounds,
-} from './math';
+  unionBounds, originOf, withOrigin } from './math';
 import { GENERATORS } from '../parts/generators';
 import type { Bounds, Mat } from './math';
 import type { EdgeSet, GroupNode, PictureNode, Scene, SceneNode, ShapeKind, ShapeNode, Vec2, Vec3 } from './types';
@@ -242,8 +241,8 @@ export function arrayNodes<T extends SceneNode>(nodes: T[], boundsOf: (n: T) => 
 /** The nodes among these that a group merges or intersects: neither holes nor pictures. */
 export const solidsOf = (nodes: SceneNode[]): SceneNode[] => nodes.filter((n) => !n.hole && n.type !== 'picture');
 
-/** What `makeGroup` takes over from a group being remade, instead of starting afresh; the places of `edges` are in the coordinates of its parent (see `edgesInParent`). */
-export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed' | 'overlap' | 'edges'>>;
+/** What `makeGroup` takes over from a group being remade, instead of starting afresh; the places of `edges` and its `origin` are in the coordinates of its parent (see `edgesInParent`). */
+export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed' | 'overlap' | 'edges' | 'origin'>>;
 
 /**
  * Combine nodes into a group whose result has the given bounds (measured by
@@ -259,7 +258,7 @@ export function makeGroup(nodes: SceneNode[], bounds: Bounds, name: string, over
   // Measured, so kept exact: rounding would scale the contents by a hair (size over natural).
   const size: Vec3 = [bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]];
   const solids = solidsOf(nodes);
-  return {
+  const group: GroupNode = {
     id: over.id ?? newId(),
     type: 'group',
     name,
@@ -283,6 +282,7 @@ export function makeGroup(nodes: SceneNode[], bounds: Bounds, name: string, over
       return child;
     }),
   };
+  return over.origin ? withOrigin(group, over.origin) : group;
 }
 
 /** Shape parameters in millimeters, which grow with a group when it is taken apart (the rest are counts or ratios). */
@@ -378,6 +378,8 @@ export interface Layer {
   overlap?: boolean;
   /** Its finished edges, in the coordinates of its parent. */
   edges?: EdgeSet[];
+  /** Its origin, likewise. */
+  origin?: Vec3;
   hidden?: boolean;
   locked?: boolean;
   ghost?: boolean;
@@ -418,6 +420,7 @@ export function dissolve(scene: Scene, path: string[]): { scene: Scene; layers: 
       mixed: Boolean(group.mixed),
       ...(group.overlap ? { overlap: true } : {}),
       ...(group.edges?.length ? { edges: edgesInParent(group, group.edges) } : {}),
+      ...(group.origin ? { origin: originOf(group)! } : {}),
       ...(group.hidden ? { hidden: true } : {}),
       ...(group.locked ? { locked: true } : {}),
       ...(group.ghost ? { ghost: true } : {}),

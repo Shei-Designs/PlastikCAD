@@ -26,10 +26,16 @@ async function boss(page: Page): Promise<void> {
 /** The sets of the one object: style, size and how many edges. */
 const sets = (page: Page) => store(page, (m) => (m.getState().doc.scene[0].edges ?? []).map((s) => [s.style, s.size, s.spots.length]));
 
+/** Opens the edge mode, and waits until there are edges to pick: a click before that finds none. */
+async function startEdges(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Round edges…' }).click();
+  await expect(page.getByText('Click the edges to round or chamfer')).toBeVisible();
+}
+
 test.describe('finishing edges', () => {
   test('edges clicked are rounded together, changed in the panel, and stay their size', { tag: '@mouse' }, async ({ page, errors }) => {
     await boss(page);
-    await page.getByRole('button', { name: 'Round edges…' }).click();
+    await startEdges(page);
     await expect(page.getByText('Click the edges to round or chamfer')).toBeVisible();
     await shot(page, 'open');
     // The near side of the plate, the rim of the post, and its foot.
@@ -66,13 +72,13 @@ test.describe('finishing edges', () => {
 
   test('a second set is its own, and a size too large is held to what fits', { tag: '@mouse' }, async ({ page }) => {
     await boss(page);
-    await page.getByRole('button', { name: 'Round edges…' }).click();
+    await startEdges(page);
     await page.mouse.click(...(await screenPoint(page, [0, -10, 40])));
     await expect.poll(() => sets(page)).toEqual([['round', 2, 1]]);
     await store(page, (m) => m.setEdges(m.getState().doc.scene[0].id, 0, { size: 50 }));
     await expect(page.getByText(/^Held to 9\.9\d mm, the most that fits\.$/)).toBeVisible();
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.getByRole('button', { name: 'Round edges…' }).click();
+    await startEdges(page);
     await page.mouse.click(...(await screenPoint(page, [12, -20, 12])));
     await expect.poll(() => sets(page)).toEqual([
       ['round', 50, 1],
@@ -101,7 +107,7 @@ test.describe('finishing edges', () => {
       await settled(page);
     };
     await boss(page);
-    await page.getByRole('button', { name: 'Round edges…' }).click();
+    await startEdges(page);
     await page.mouse.click(...(await screenPoint(page, [0, -10, 40])));
     await expect.poll(() => sets(page)).toEqual([['round', 2, 1]]);
     await resize(2.5);
