@@ -49,6 +49,7 @@ import { disposeGround, gridLines, groundMesh, plateGrid } from './ground';
 import { DONE_DOT, Handles } from './handles';
 import type { HandleParts } from './handles';
 import { MARKER_ARROW, moveArrow } from './markers';
+import { EdgeOverlay } from './edgeOverlay';
 import { MeasureOverlay } from './measureOverlay';
 import { PointerInput } from './pointerInput';
 import { HandlePrompts } from './prompt';
@@ -64,7 +65,7 @@ import type { HandleKind, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } fr
 
 export type { AlignMode, HandleKind, HandlePrompt, Marker, SnapPoint, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
-const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, ground: null, preview: null, measure: null, objectAxes: false, frozen: false };
+const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, ground: null, preview: null, measure: null, edging: null, objectAxes: false, frozen: false };
 export const GIZMO_SIZE = 92;
 const GIZMO_MARGIN = 8;
 const PLATE_HALF = 100;
@@ -133,6 +134,7 @@ export class Viewer {
   private handles!: Handles;
   private prompts!: HandlePrompts;
   private measure!: MeasureOverlay;
+  private edging!: EdgeOverlay;
   private robot!: RobotOverlay;
   private belts!: TrackBelts;
   private rig!: CameraRig;
@@ -176,8 +178,8 @@ export class Viewer {
     this.options = { ...this.options, ...options };
     if (!this.ok || this.disposed) return;
     this.applyOptions(changed);
-    // The selection's box and handles follow these two, and nothing else here does.
-    if (changed.has('align') || changed.has('objectAxes')) {
+    // The selection's box and handles follow these, and nothing else here does.
+    if (changed.has('align') || changed.has('objectAxes') || changed.has('edging')) {
       this.handles.updateFrame();
       this.handles.syncLockBadges();
     }
@@ -327,6 +329,7 @@ export class Viewer {
       grid.material.dispose();
     }
     this.measure.dispose();
+    this.edging.dispose();
     this.handles.clear();
     for (const d of this.disposables) d.dispose();
     this.environment?.dispose();
@@ -441,6 +444,7 @@ export class Viewer {
     this.handles = new Handles(this.stage, made.handles, () => this.prompts.current?.handle);
     this.prompts = new HandlePrompts(this.stage, this.handles);
     this.measure = new MeasureOverlay(this.stage, this.objects, made.measureGroup);
+    this.edging = new EdgeOverlay(this.stage, this.objects);
     this.robot = new RobotOverlay(this.stage, made.robot);
     this.belts = new TrackBelts(this.stage, this.objects.drawn);
     this.rig = new CameraRig(this.stage, {
@@ -452,7 +456,7 @@ export class Viewer {
         return viewer.width && viewer.height ? viewer.width / viewer.height : 1;
       },
     });
-    this.input = new PointerInput(this.stage, { objects: this.objects, handles: this.handles, prompts: this.prompts, measure: this.measure, robot: this.robot, rig: this.rig });
+    this.input = new PointerInput(this.stage, { objects: this.objects, handles: this.handles, prompts: this.prompts, measure: this.measure, edging: this.edging, robot: this.robot, rig: this.rig });
     this.input.listen();
 
     this.applyOptions();
@@ -606,6 +610,7 @@ export class Viewer {
     if (changed?.has('units')) this.updateGrid();
     if (touched('snaps')) this.robot.syncSnaps();
     if (touched('measure', 'theme')) this.measure.sync();
+    if (touched('edging', 'theme')) this.edging.sync();
     this.pointer3d.material.color.set(theme === 'dark' ? 0xffffff : 0x1b1f27);
     const h = this.options.highlight;
     if (h) {
@@ -752,7 +757,7 @@ export class Viewer {
 
     this.drawPreview();
     renderer.autoClear = false;
-    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.handles.lockBadges.size || this.options.measure) {
+    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.handles.lockBadges.size || this.options.measure || this.options.edging) {
       this.handles.layout();
       this.handles.layoutLockBadges(this.input.editing);
       this.robot.layoutSnaps();

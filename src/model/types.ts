@@ -42,8 +42,28 @@ interface NodeBase {
   ghost?: boolean;
   /** A picture stretched over the whole surface (see `Texture`); not shown while the object carries pictures of its own. */
   texture?: Texture;
+  /** Edges of the object that are rounded or chamfered, at sizes that stay as they are when the object is resized. */
+  edges?: EdgeSet[];
   /** Words the user attached to the object. They stay with it through grouping: a group's children keep their own. */
   note?: string;
+}
+
+/** Edges finished alike: rounded to a radius, or cut straight across, `size` mm from the edge along each face. */
+export interface EdgeSet {
+  style: 'round' | 'chamfer';
+  size: number;
+  spots: EdgeSpot[];
+}
+
+/**
+ * Which edge of an object is meant. An edge has no name of its own: the object is made anew at every
+ * change, so it is known by where it lies, and found again there (see `src/geometry/edges.ts`).
+ */
+export interface EdgeSpot {
+  /** A point on the edge from the center of the object's box, as a share of its size: resizing the object takes it along. */
+  at: Vec3;
+  /** The way out between the two faces that meet there, a unit vector: it tells the edges of a thin plate apart. */
+  out: Vec3;
 }
 
 /**

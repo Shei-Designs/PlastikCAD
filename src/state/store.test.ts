@@ -45,6 +45,15 @@ vi.mock('./geometry', async () => {
         await gate;
         return PART_BOX;
       },
+      // The twelve edges of the object's box, found by the kernel's own code.
+      edgeLines: async (node: SceneNode) => {
+        const { linesOf, readEdges } = await import('../geometry/edges');
+        const [x, y, z] = node.size.map((v) => v / 2);
+        const positions = Float32Array.from([0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? x : -x, i & 2 ? y : -y, i & 4 ? z : -z]));
+        const triangles = Uint32Array.from([0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5]);
+        await gate;
+        return linesOf(readEdges({ positions, triangles }), node.size);
+      },
     }),
   },
   };
@@ -1658,5 +1667,92 @@ describe('custom parts', () => {
     expect(await parts()).toEqual([]);
     expect(told[told.length - 1]?.title).toBe('Save as a part');
     choose = (actions) => actions[0];
+  });
+});
+
+describe('finishing edges', () => {
+  const edging = () => store.getState().edging;
+  const sets = () => (scene()[0].edges ?? []).map((s) => [s.style, s.size, s.spots.length]);
+  async function begin(index: number | null = null): Promise<string> {
+    if (scene().length === 0) store.addShape('box');
+    const id = scene()[0].id;
+    store.startEdging(id, index);
+    await vi.waitFor(() => expect(edging()?.lines).toHaveLength(12));
+    return id;
+  }
+
+  it('puts picked edges in one set, takes one out on a second pick, and drops a set with none left', async () => {
+    await begin();
+    store.pickEdge(0);
+    store.pickEdge(5);
+    expect(sets()).toEqual([['round', 2, 2]]);
+    expect(edging()?.set).toBe(0);
+    store.pickEdge(0);
+    expect(sets()).toEqual([['round', 2, 1]]);
+    store.pickEdge(5);
+    expect(scene()[0].edges).toBeUndefined();
+    expect(edging()).toMatchObject({ set: null });
+  });
+
+  it('moves an edge from the set it was in to the one being changed', async () => {
+    await begin();
+    store.pickEdge(0);
+    store.pickEdge(1);
+    store.stopEdging();
+    const id = await begin();
+    store.setEdges(id, null, { style: 'chamfer', size: 1 });
+    store.pickEdge(1);
+    expect(sets()).toEqual([['round', 2, 1], ['chamfer', 1, 1]]);
+    // The first set's last edge: the set goes, and the one being changed is still the one being changed.
+    store.pickEdge(0);
+    expect(sets()).toEqual([['chamfer', 1, 2]]);
+    expect(edging()?.set).toBe(0);
+    store.setEdges(id, 0, { style: 'round', size: 2 });
+  });
+
+  it('is undone a step at a time, a run of sizes as one', async () => {
+    const id = await begin();
+    store.pickEdge(3);
+    for (const size of [2.5, 3, 3.5]) store.setEdges(id, 0, { size });
+    expect(sets()).toEqual([['round', 3.5, 1]]);
+    store.undo();
+    expect(sets()).toEqual([['round', 2, 1]]);
+    store.undo();
+    expect(sets()).toEqual([]);
+    await store.findEdges();
+    // The set that was being changed is gone with it: the next edge starts another.
+    expect(edging()?.set).toBeNull();
+    store.setEdges(id, null, { size: 2 });
+  });
+
+  it('ends when something else is selected, the object is locked or goes', async () => {
+    const id = await begin();
+    store.select([]);
+    expect(edging()).toBeNull();
+    await begin();
+    store.updateNode(id, { locked: true });
+    await store.findEdges();
+    expect(edging()).toBeNull();
+    store.updateNode(id, { locked: false });
+    await begin();
+    store.select([id]);
+    store.deleteSelected();
+    await store.findEdges();
+    expect(edging()).toBeNull();
+  });
+
+  it('finds the edges again for another size, and keeps the picks', async () => {
+    const id = await begin();
+    store.pickEdge(2);
+    store.updateNode(id, { size: [50, 20, 20] });
+    await store.findEdges();
+    expect(edging()?.lines).toHaveLength(12);
+    expect(store.linesOfSets(scene()[0], edging()!.lines!)).toEqual([[2]]);
+  });
+
+  it('is saved with the design', async () => {
+    await begin();
+    store.pickEdge(4);
+    expect(parseDoc(serializeDoc(store.getState().doc)).scene[0].edges).toEqual(scene()[0].edges);
   });
 });

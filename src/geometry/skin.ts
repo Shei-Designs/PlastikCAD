@@ -2,7 +2,7 @@
 // texture, the pictures grouped onto it, or, for a picture node, the picture
 // on its sheet. Pure; the pixels are painted in viewer/skin.ts and the
 // coordinates come from uv.ts.
-import { localScale, nodeMatrix } from '../model/math';
+import { contentScale, localScale, multiply, nodeMatrix, scaling } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
 import { picturesOf } from '../model/ops';
 import type { PictureMapping, SceneNode } from '../model/types';
@@ -35,7 +35,10 @@ export function skinOf(node: SceneNode): Skin | null {
   if (node.type === 'picture') return { kind: 'picture', asset: node.asset, mapping: node.mapping, angle: node.angle, color: node.color };
   const pictures = picturesOf(node).filter((p) => !p.hidden);
   if (pictures.length) {
-    const stickers = pictures.map((p) => ({ asset: p.asset, mapping: p.mapping, angle: p.angle, matrix: nodeMatrix(p) }));
+    // The pictures lie where the group's parts do; its surface is built larger or smaller than those when its edges are finished.
+    const [inside, built] = [contentScale(node), localScale(node)];
+    const frame = scaling([inside[0] / built[0], inside[1] / built[1], inside[2] / built[2]]);
+    const stickers = pictures.map((p) => ({ asset: p.asset, mapping: p.mapping, angle: p.angle, matrix: multiply(frame, nodeMatrix(p)) }));
     return { kind: 'stickers', color: node.color, ...(node.type === 'group' && node.mixed ? { mixed: true } : {}), stickers };
   }
   if (node.texture) return { kind: 'texture', asset: node.texture.asset, mode: node.texture.mode, scale: node.texture.scale, turn: node.texture.turn, color: node.color };

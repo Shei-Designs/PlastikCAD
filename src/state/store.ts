@@ -204,3 +204,4 @@ export {
   reportSaved,
   exportDesign,
 } from './store/exporting';
+export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, setEdges, removeEdges } from './store/edges';

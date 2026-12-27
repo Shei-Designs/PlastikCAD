@@ -11,6 +11,7 @@ import type { GroupNode, ImageAsset, PictureMapping, PictureNode, SceneNode, Sha
 import { geometry } from '../state/geometry';
 import { editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
 import { inUnit, lengthText, sizeText } from '../units';
+import { EdgeFields } from './EdgeFields';
 import { CommitInput, NumberBox, SliderField } from './Fields';
 import { Hint } from './Hint';
 import { shortcutRows, tip } from './keymap';
@@ -486,6 +487,7 @@ function Design() {
       </header>
       {node.type === 'picture' ? <PictureFields node={node} /> : <Appearance nodes={nodes} />}
       {node.type === 'group' && <GroupFields node={node} />}
+      {node.type !== 'picture' && <EdgeFields node={node} />}
       {node.type === 'part' ? <PartFields node={node} /> : <Sections legend={tr('Settings')} reset={node.id} sections={own} />}
     </>
   );

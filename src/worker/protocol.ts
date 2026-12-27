@@ -1,4 +1,5 @@
 import type { Bvh } from '../geometry/bvh';
+import type { EdgeLine, EdgeOutcome } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
 import type { Faces, MeshData, RenderMesh } from '../geometry/mesh';
 import type { Companion } from '../io/import';
@@ -26,6 +27,8 @@ export type WorkerRequest =
   | { type: 'build'; id: number; key: string; node: SceneNode }
   /** Bounds of what the nodes would produce as a group (solids merged, holes cut), in the nodes' own coordinates. */
   | { type: 'measure'; id: number; nodes: SceneNode[]; overlap?: boolean }
+  /** The edges of an object that can be finished, all of them sharp (see `edgeLines`). */
+  | { type: 'edgeLines'; id: number; node: SceneNode }
   /** Bounds of a part as its generator makes it, before it is centered: where its origin sits in its box. */
   | { type: 'partBox'; id: number; node: PartNode }
   /** A Track part in the pieces that move against each other, for a test drive to show its belt run; null for any other part. */
@@ -70,6 +73,8 @@ export interface BuildResult {
   volume: number;
   /** False for an imported mesh that is not watertight: it can be shown and exported, but not combined. */
   watertight: boolean;
+  /** For an object with finished edges: what became of each set of them. */
+  outcomes?: EdgeOutcome[];
 }
 
 /** A mesh as it is drawn, with its edge lines (six numbers each) where it has few enough to be worth drawing. */
@@ -151,6 +156,7 @@ export interface LinkGeometry {
 export type WorkerResponse =
   | { type: 'built'; id: number; result: BuildResult }
   | { type: 'measured'; id: number; bounds: Bounds | null }
+  | { type: 'edgeLines'; id: number; result: EdgeLine[] | null }
   | { type: 'partBoxed'; id: number; bounds: Bounds | null }
   | { type: 'trackLooks'; id: number; result: TrackLooks | null }
   | { type: 'exported'; id: number; result: ExportResult }

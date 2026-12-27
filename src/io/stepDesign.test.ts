@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { clearCache, exportColored, exportNodes, initKernel, partBox } from '../geometry/kernel';
+import { clearCache, exportColored, edgeLines, exportNodes, finishedEdges, initKernel, partBox } from '../geometry/kernel';
 import type { MeshData } from '../geometry/mesh';
 import { defaultParams, SHAPES } from '../geometry/shapes';
 import { makeGroup } from '../model/ops';
-import type { PartNode, SceneNode, ShapeNode } from '../model/types';
+import type { EdgeSet, PartNode, SceneNode, ShapeNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
 import { defaultParams as partDefaults, sanitizeParams } from '../parts/generators/types';
 import { evaluate, initKernel as initParts } from '../parts/testing';
@@ -64,7 +64,7 @@ function roundTrip(node: SceneNode, asShown = false, slack = 5e-3): { exact: boo
   // As the app writes it: what cannot be rebuilt goes out with the facets the screen has, not the finest.
   const shown = asShown ? exportColored([node], false) : null;
   const objects = colored.objects.flatMap((o, i) => o.parts.map((p, k) => ({ name: o.name, color: p.color, mesh: p.mesh, ...(shown ? { facets: shown.objects[i].parts[k].mesh } : {}), ...(o.parts.length === 1 ? { node } : {}) })));
-  const { bytes, warnings, exact } = writeStep(oc, objects, { partBox });
+  const { bytes, warnings, exact } = writeStep(oc, objects, { partBox, finishedEdges });
   // What was rebuilt is held against the finest facets, as the writer held it; what went out as the screen's facets, against those.
   const want = exportNodes([node], false, !asShown || exact > 0);
   expect(warnings, node.name).toEqual([]);
@@ -138,7 +138,7 @@ function offSkin(node: SceneNode): number {
     return o;
   };
   try {
-    const shape = exactShape(oc, node, measure(fine), { partBox }, keep);
+    const shape = exactShape(oc, node, measure(fine), { partBox, finishedEdges }, keep);
     if (!shape) throw new Error(`${node.name}: not rebuilt`);
     expect(keep(new oc.BRepCheck_Analyzer(shape, true, false, false)).IsValid()).toBe(true);
     const skin = keep(keep(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_SHELL, oc.TopAbs_ShapeEnum.TopAbs_SHAPE)).Current());
@@ -326,7 +326,7 @@ describe('the design as a STEP file', () => {
       /** Whether the node is rebuilt when the kernel's mesh of it is said to have `more` times the skin it has. */
       const taken = (node: SceneNode, more: number): boolean => {
         const want = measure(exportColored([node], true).objects[0].parts[0].mesh);
-        return exactShape(oc, node, { ...want, area: want.area * more }, { partBox }, keep, parts) !== null;
+        return exactShape(oc, node, { ...want, area: want.area * more }, { partBox, finishedEdges }, keep, parts) !== null;
       };
       try {
         // A screw thread climbs little in a turn: a fifth of a percent of skin too much is not let through.
@@ -371,7 +371,7 @@ describe('the design as a STEP file', () => {
         oc,
         fine.objects.map((o, i) => ({ name: `Bolt ${i + 1}`, color: o.parts[0].color, mesh: o.parts[0].mesh, facets: shown.objects[i].parts[0].mesh, node: bolts[i] })),
         // The builder asks for a part's box when it builds it, and only then.
-        { partBox: (node) => (asked++, partBox(node)) },
+        { partBox: (node) => (asked++, partBox(node)), finishedEdges },
       );
       expect(warnings).toEqual([]);
       expect(exact).toBe(4);
@@ -516,7 +516,7 @@ describe('the design as a STEP file', () => {
     // Two of one name, a name with a quote in it and one with letters outside ASCII; rebuilt solids and one of facets.
     const nodes = [named('box', 'Base plate', '#11aa33', 0), named('cylinder', 'Shaft', '#cc2211', 40), named('sphere', 'Shaft', '#cc2211', 80), named('torus', "Ring 'o' été", '#2244ee', 120), named('pyramid', 'Roof', '#f0c000', 160)];
     const colored = exportColored(nodes, true);
-    const { bytes } = writeStep(oc, colored.objects.flatMap((o, i) => o.parts.map((p) => ({ name: o.name, color: p.color, mesh: p.mesh, node: nodes[i] }))), { partBox });
+    const { bytes } = writeStep(oc, colored.objects.flatMap((o, i) => o.parts.map((p) => ({ name: o.name, color: p.color, mesh: p.mesh, node: nodes[i] }))), { partBox, finishedEdges });
     expect(parseStep(oc, bytes, 'file').parts.map((p) => [p.name, p.color])).toEqual([
       ['Base plate', '#11aa33'],
       ['Shaft 1', '#cc2211'],
@@ -543,5 +543,43 @@ describe('the design as a STEP file', () => {
     const colored = exportColored([mixed], true);
     expect(colored.objects[0].parts.map((p) => p.color)).toEqual(['#8fa3bf', '#d8605a']);
     roundTrip(mixed);
+  });
+});
+
+describe('finished edges', () => {
+  const shape = (kind: ShapeNode['shape'], size: Vec3, more: Partial<ShapeNode> = {}): ShapeNode => ({ ...base, id: `${kind}${size}`, name: kind, type: 'shape', shape: kind, size, params: defaultParams(kind), ...more });
+  /** The node with the edges `which` answers to in a set of their own. */
+  const edged = <T extends SceneNode>(node: T, style: EdgeSet['style'], size: number, which: (p: Vec3) => boolean = () => true): T => {
+    const spots = edgeLines(node)!.map((l) => l.spot).filter(({ at }) => which([at[0] * node.size[0], at[1] * node.size[1], at[2] * node.size[2]]));
+    return { ...node, edges: [...(node.edges ?? []), { style, size, spots }] };
+  };
+  const top = (z: number) => (p: Vec3) => Math.abs(p[2] - z) < 0.01;
+
+  it('go out as true surfaces: a quarter of a ring round a rim, a cylinder along a side, a cone or a plane where cut straight', () => {
+    expect(roundTrip(edged(shape('cylinder', [20, 20, 30]), 'round', 2, top(15)))).toMatchObject({ exact: true, tori: 1, planes: 2, cylinders: 1 });
+    expect(roundTrip(edged(shape('cylinder', [20, 20, 30]), 'chamfer', 2, top(15)))).toMatchObject({ exact: true, cones: 1 });
+    const side = (p: Vec3) => p[1] < -14 && p[2] > 4;
+    expect(roundTrip(edged(shape('box', [40, 30, 10]), 'round', 3, side))).toMatchObject({ exact: true, cylinders: 1, faces: 7 });
+    expect(roundTrip(edged(shape('box', [40, 30, 10]), 'chamfer', 3, side))).toMatchObject({ exact: true, planes: 7, faces: 7 });
+  });
+
+  it('do so inside a corner and round a hole, and however small they are', () => {
+    const solid = (n: ShapeNode, at: Vec3): ShapeNode => ({ ...n, pos: at, rot: [0, 0, 0] });
+    const boss = makeGroup([solid(shape('box', [60, 40, 12]), [0, 0, 6]), solid(shape('cylinder', [20, 20, 40]), [0, 0, 20])], { min: [-30, -20, 0], max: [30, 20, 40] }, 'Boss');
+    const foot = (p: Vec3) => Math.abs(p[2] + 8) < 0.01 && Math.hypot(p[0], p[1]) < 11;
+    expect(roundTrip(edged(boss, 'round', 3, foot))).toMatchObject({ exact: true, tori: 1 });
+    // A tenth of a millimeter: far too little for the volume to show it had been left out.
+    expect(roundTrip(edged(boss, 'round', 0.1, foot))).toMatchObject({ exact: true, tori: 1 });
+    const drilled = makeGroup([solid(shape('box', [60, 40, 12]), [0, 0, 6]), { ...solid(shape('cylinder', [20, 20, 40]), [0, 0, 10]), hole: true }], { min: [-30, -20, 0], max: [30, 20, 12] }, 'Drilled');
+    expect(roundTrip(edged(drilled, 'chamfer', 1, (p) => Math.abs(p[2] - 6) < 0.01 && Math.hypot(p[0], p[1]) < 11))).toMatchObject({ exact: true, cones: 1 });
+  });
+
+  it('are there in the file when it has facets instead', () => {
+    // An oval's rim has no simple surface, and a round run into a straight cut is not tried.
+    const oval = edged(shape('cylinder', [40, 20, 30]), 'round', 2, top(15));
+    expect(roundTrip(oval).solids).toBe(1);
+    const both = edged(edged(shape('box', [40, 30, 10]), 'round', 2, (p) => p[1] < -14 && p[2] > 4), 'chamfer', 2, (p) => p[0] > 19 && p[2] > 4);
+    const { faces } = roundTrip(both);
+    expect(faces).toBeGreaterThan(7);
   });
 });

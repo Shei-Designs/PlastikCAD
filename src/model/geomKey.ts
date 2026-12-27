@@ -1,4 +1,4 @@
-import { sizeDependent } from './math';
+import { sizeDependent, withoutEdges } from './math';
 import type { PartNode, SceneNode, TextNode } from './types';
 
 /** Fast, well-mixed 53-bit string hash (cyrb53). */
@@ -22,6 +22,7 @@ export function hashString(s: string): string {
  * anything: the cached geometry is just drawn with a different matrix.
  */
 export function geomKey(node: SceneNode): string {
+  if (node.edges?.length) return `e:${hashString(JSON.stringify(node.edges))}:${node.size.join('x')}:${geomKey(withoutEdges(node))}`;
   switch (node.type) {
     case 'shape': {
       const params = Object.keys(node.params)

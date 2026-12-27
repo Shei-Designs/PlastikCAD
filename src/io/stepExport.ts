@@ -55,7 +55,7 @@ const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) /
  * out as facets are together more than `budget` triangles (see stepLimit.ts),
  * and not when the library can make nothing of one. The error names them.
  */
-export function writeStep(oc: OpenCascadeInstance, objects: StepObject[], tools: ExactTools = { partBox: () => null }, budget = STEP_TRIANGLES): { bytes: Uint8Array; warnings: string[]; exact: number } {
+export function writeStep(oc: OpenCascadeInstance, objects: StepObject[], tools: ExactTools = { partBox: () => null, finishedEdges: () => [] }, budget = STEP_TRIANGLES): { bytes: Uint8Array; warnings: string[]; exact: number } {
   // Everything made here lives in the library's own memory, which is not collected: it is let go at the end.
   const made: Deletable[] = [];
   const keep = <T extends Deletable>(o: T): T => {

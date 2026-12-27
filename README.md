@@ -118,6 +118,13 @@ turned into a hole that cuts into the others:
 - **Fillet** – an edge cutter that comes in as a hole. Line it up with an edge
   (select both, then Align), group, and the edge is rounded; with one step it
   cuts a straight chamfer instead.
+- **Rounded and chamfered edges** – *Round edges…* in an object's panel, then
+  click its edges: they are rounded to a radius or cut straight, inside corners
+  filled as outside ones are taken off. A rim is one edge. The size stays what
+  it is when the object is resized, and the edges stay in the panel to change or
+  make sharp again. A size larger than the faces beside the edges have room for
+  is held to what fits. Where rounded edges meet at a corner they meet in a
+  crease, not in a ball.
 - **Solid or hole** – any object can add material or cut it away.
 - **Group** – merges the selected solids and cuts the holes out of them. Groups
   can be grouped again, turned into holes themselves, and taken apart at any
@@ -898,7 +905,9 @@ planes, a cylinder a cylinder, a ball a sphere, a rounded box its flats with
 cylinders along the edges and spheres at the corners, and a plate with a
 hole drilled through it seven faces, the hole's wall one of them. A dome is
 half a sphere while it is not stretched; a round roof is half a cylinder and
-a fillet a quarter of one, or of an oval bar when they are stretched. Gears, pulleys, sprockets, rails, boards,
+a fillet a quarter of one, or of an oval bar when they are stretched. An edge
+rounded or cut straight is a surface too, where all of it can be found on the
+rebuilt solid. Gears, pulleys, sprockets, rails, boards,
 fans, motor mounts and cutouts go out as their profiles raised, with circles
 and arcs where they have them. A helical or herringbone gear goes out with
 its teeth as smooth surfaces that wind up it, one to each side of a tooth's

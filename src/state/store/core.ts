@@ -8,13 +8,14 @@ import { useSyncExternalStore } from 'react';
 import { emptyDoc } from '../../model/file';
 import type { Bounds, Mat } from '../../model/math';
 import type { Layer } from '../../model/ops';
-import type { Doc, Scene, SceneNode, Vec3 } from '../../model/types';
+import type { Doc, EdgeSet, Scene, SceneNode, Vec3 } from '../../model/types';
 import { loadPrefs, savePrefs } from '../persist';
 import type { Prefs } from '../persist';
 import { nearestSnap } from '../../units';
 import type { Unit } from '../../units';
 import type { Solved } from '../../robot/kinematics';
 import { pruned } from '../../robot/model';
+import type { EdgeLine } from '../../geometry/edges';
 import type { Feature, FeatureKind } from '../../geometry/features';
 import { picksStand } from '../../viewer/picks';
 import type { Robot } from '../../robot/types';
@@ -86,6 +87,12 @@ export interface EditorState {
   arraying: boolean;
   /** Measure mode: the kinds of feature the pointer takes hold of, and the one or two picked so far. */
   measuring: { kinds: FeatureKind[]; picks: Feature[] } | null;
+  /**
+   * Edge mode: the edges of one object are offered to be rounded or chamfered. `set` is the one of its sets that is
+   * being changed, null until the first edge of a new one is picked, which then takes `style` and `size`. `lines`
+   * are the edges to pick from, for the object as `key` says it is; null while they are being found.
+   */
+  edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; key: string; lines: EdgeLine[] | null } | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */
   objectAxes: boolean;
   /**
@@ -141,6 +148,7 @@ let state: EditorState = {
   aligning: null,
   arraying: false,
   measuring: null,
+  edging: null,
   objectAxes: false,
   editing: null,
   highlight: null,
@@ -169,6 +177,8 @@ export function set(patch: Partial<EditorState>): void {
   const before = state;
   // Any change of selection ends align mode.
   if (state.aligning && patch.selection && patch.aligning === undefined && !sameIds(patch.selection, state.selection)) patch = { ...patch, aligning: null };
+  // Edges are picked on the one object selected: with another, or none, that is over.
+  if (state.edging && patch.edging === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, edging: null };
   // A measurement is of the objects as they stood: once one of them changes, its picks are dropped.
   const m = state.measuring;
   if (m?.picks.length && patch.measuring === undefined && patch.doc && !picksStand(m.picks, state.doc.scene, patch.doc.scene)) patch = { ...patch, measuring: { ...m, picks: [] } };

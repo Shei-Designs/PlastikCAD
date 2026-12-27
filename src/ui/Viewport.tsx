@@ -40,6 +40,10 @@ import {
   toggleObjectAxes,
   setMeasureKinds,
   pickMeasure,
+  findEdges,
+  linesOfSets,
+  pickEdge,
+  stopEdging,
   toggleSelected,
   undo,
   ungroupSelected,
@@ -705,6 +709,17 @@ export function Viewport() {
     return b ? measureBetween(a, b, prefs.units) : a ? describeFeature(a, prefs.units) : null;
   }, [measuring, prefs.units]);
   const measure = useMemo(() => (measuring ? { kinds: measuring.kinds, picks: measuring.picks, result: measureResult } : null), [measuring, measureResult]);
+  // Edge mode: the edges of the object as it stands, and which of them are in the set being changed.
+  const edging = useEditor((s) => s.edging);
+  const edged = useMemo(() => (edging ? doc.scene.find((n) => n.id === edging.node) : undefined), [edging, doc.scene]);
+  useEffect(() => {
+    void findEdges();
+  }, [edged, edging?.node, edging?.set]);
+  const edges = useMemo(() => {
+    if (!edging?.lines || !edged) return null;
+    const on = linesOfSets(edged, edging.lines);
+    return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: Math.max(0, ...(edged.edges ?? []).map((s) => s.size)) };
+  }, [edging, edged]);
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
   // Another selection, or an edit from elsewhere, and the typing boxes no longer belong to anything.
@@ -752,6 +767,7 @@ export function Viewport() {
         onMarkerMove: dragMarker,
         onMarkerDrop: endMarkerDrag,
         onMeasurePick: pickMeasure,
+        onEdgePick: pickEdge,
         featuresOf: (positions, matrix) => geometry.worker().features(positions, matrix),
         // Two fingers tapped on the plate undo and three redo; the viewer is told whether there was a step to take.
         onHistory: (step) => {
@@ -780,8 +796,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, objectAxes, frozen: arraying });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, objectAxes, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, frozen: arraying });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edges, objectAxes, arraying]);
 
   const carrying = Boolean(placing);
   useEffect(() => {
@@ -854,6 +870,14 @@ export function Viewport() {
           </button>
           <button type="button" className="chip" disabled={Boolean(busy)} onClick={cancelEditing}>
             {tr('Cancel')}
+          </button>
+        </div>
+      )}
+      {edging && (
+        <div className="mode-banner" role="status">
+          <span>{edging.lines ? tr('Click the edges to round or chamfer') : tr('Finding the edges…')}</span>
+          <button type="button" className="chip on" onClick={stopEdging}>
+            {tr('Done')}
           </button>
         </div>
       )}

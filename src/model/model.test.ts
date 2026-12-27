@@ -1088,3 +1088,36 @@ describe('the robot in a file', () => {
     expect(parseDoc(serializeDoc(doc)).robot).toBeUndefined();
   });
 });
+
+describe('finished edges', () => {
+  const edges: SceneNode['edges'] = [{ style: 'round', size: 2, spots: [{ at: [0, -0.5, 0.5], out: [0, -0.7071, 0.7071] }] }];
+
+  it('are written with the object and read back, and leave a plain object as it was written before', () => {
+    const doc: Doc = { ...emptyDoc(), scene: [shape('box', { edges }), shape('cylinder')] };
+    const text = serializeDoc(doc);
+    expect(parseDoc(text).scene[0].edges).toEqual(edges);
+    expect(text.match(/"spots"/g)).toHaveLength(1);
+    expect(parseDoc(text).scene[1]).not.toHaveProperty('edges');
+  });
+
+  it('that make no sense are left out', () => {
+    const read = (raw: unknown) => {
+      const file = JSON.parse(serializeDoc({ ...emptyDoc(), scene: [shape('box')] }));
+      file.scene[0].edges = raw;
+      return parseDocWithout(JSON.stringify(file)).doc.scene[0].edges;
+    };
+    expect(read('none')).toBeUndefined();
+    expect(read([{ style: 'round', size: -1, spots: edges![0].spots }])).toBeUndefined();
+    expect(read([{ style: 'round', size: 2, spots: [] }])).toBeUndefined();
+    expect(read(edges)).toEqual(edges);
+  });
+
+  it('are part of what is built, and of a size that then matters', () => {
+    const plain = shape('box');
+    const cut = { ...plain, edges };
+    expect(geomKey(cut)).not.toBe(geomKey(plain));
+    expect(geomKey({ ...plain, size: [9, 9, 9] })).toBe(geomKey(plain));
+    expect(geomKey({ ...cut, size: [9, 9, 9] })).not.toBe(geomKey(cut));
+    expect(geomKey({ ...cut, pos: [9, 9, 9] })).toBe(geomKey(cut));
+  });
+});

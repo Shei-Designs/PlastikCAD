@@ -8,13 +8,15 @@ import Module from 'manifold-3d';
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4, Mesh } from 'manifold-3d';
 import { geomKey, isTextAsset, textAssetKey, textThickness } from '../model/geomKey';
 import { paintOf } from '../model/ops';
-import { apply, determinant, emptyBounds, expandBounds, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds } from '../model/math';
+import { apply, builtSize, determinant, emptyBounds, expandBounds, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds, withoutEdges } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
-import type { Asset, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2 } from '../model/types';
+import type { Asset, EdgeSet, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2, Vec3 } from '../model/types';
 import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResult, LinkGeometry, LinkProperties, PieceMesh, TrackLooks } from '../worker/protocol';
 import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
+import { edgeTools, lineAt, linesOf, readEdges } from './edges';
+import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
 import { splitConvex } from './convex';
 import type { Corner } from './convex';
 import { CREASE_ANGLE, creaseEdges, creasedNormals, NO_SOURCE, samePlace } from './mesh';
@@ -274,9 +276,10 @@ interface Source {
 type Built =
   /**
    * `sources` for a group: the parts its faces came from, so each can be shown in its own color.
+   * `outcomes` for an object with finished edges: what became of each set of them.
    * `box` for a part: its bounds as its generator made it, before it was centered.
    */
-  | { solid: Manifold; triangles: number; sources?: Source[]; box?: Bounds }
+  | { solid: Manifold; triangles: number; sources?: Source[]; box?: Bounds; outcomes?: EdgeOutcome[] }
   /** An imported mesh that is not watertight. It can be shown and exported as it is, but not combined. */
   | { solid: null; open: MeshWithUV; triangles: number };
 
@@ -385,6 +388,7 @@ function builtOf(k: ManifoldToplevel, node: SceneNode, fine: boolean, key = (fin
 }
 
 function construct(k: ManifoldToplevel, node: SceneNode, fine: boolean): Built {
+  if (node.edges?.length) return finished(k, node, node.edges, fine);
   switch (node.type) {
     case 'shape':
       return solidEntry(scoped((keep) => checked(buildShape(k, node, keep, fine))));
@@ -416,6 +420,124 @@ function construct(k: ManifoldToplevel, node: SceneNode, fine: boolean): Built {
     case 'picture':
       return solidEntry(scoped((keep) => pictureSheet(k, node, keep)));
   }
+}
+
+/**
+ * An object with its edges finished: made sharp first, at the size it has (see `builtSize`), then the inside
+ * edges filled and the outside ones cut. The new surface goes by the color of the part it is beside.
+ */
+function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: boolean, own?: { sources: Source[]; used: Set<number> }): Built {
+  const plain = withoutEdges(node);
+  const sources: Source[] = own?.sources ?? [];
+  const built = own ? null : builtOf(k, plain, fine);
+  if (built && !built.solid) throw new Error(tr('"{name}" is not a watertight mesh, so its edges cannot be finished.', { name: node.name }));
+  if (built?.solid && built.sources) sources.push(...built.sources);
+  let outcomes: EdgeOutcome[] = [];
+  const solid = scoped((keep) => {
+    const base = built?.solid ?? keep(groupSolid(k, plain as GroupNode, keep, fine, sources, own?.used));
+    const from = builtSize(plain);
+    const sized = keep(base.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]]));
+    // Read once for all the sizes its edges are tried at.
+    const { mesh, surface } = surfaceOf(base, sized, node.size);
+    const made = edgeTools(surface, edges, node.size, fine);
+    outcomes = made.outcomes;
+    const bodies = made.tools.map((tool) => {
+      const body = keep(checked(keep(new k.Manifold(new k.Mesh({ numProp: 3, vertProperties: tool.mesh.positions, triVerts: tool.mesh.triangles })))).asOriginal());
+      const beside = sources.length ? sourceAt(mesh.runs, tool.beside, sources) : null;
+      if (beside) sources.push({ id: body.originalID(), path: beside.path });
+      own?.used.add(body.originalID());
+      return { add: tool.add, body };
+    });
+    const [fill, cut] = [bodies.filter((b) => b.add).map((b) => b.body), bodies.filter((b) => !b.add).map((b) => b.body)];
+    let out = sized;
+    if (fill.length) out = keep(k.Manifold.union([out, ...fill]));
+    if (cut.length) out = keep(k.Manifold.difference([out, ...cut]));
+    // The new surface runs into the old at its corners, missing them by a rounding error, which leaves triangles thin as a hair.
+    if (bodies.length) out = welded(k, out, keep);
+    if (isNothing(out)) throw new Error(tr('"{name}" has nothing left: its edges take all of it away.', { name: node.name }));
+    return out;
+  });
+  return { solid, triangles: solid.numTri(), ...(node.type === 'group' ? { sources } : {}), ...(built?.solid && built.box ? { box: built.box } : {}), outcomes };
+}
+
+/** The surface of a sharp object at the size it was last finished at; let go with the object. */
+const surfaces = new WeakMap<Manifold, { size: string; mesh: ReturnType<typeof meshOf>; surface: EdgeSurface }>();
+
+function surfaceOf(base: Manifold, sized: Manifold, size: Vec3): { mesh: ReturnType<typeof meshOf>; surface: EdgeSurface } {
+  const key = size.join('x');
+  let entry = surfaces.get(base);
+  if (entry?.size !== key) {
+    const mesh = meshOf(sized);
+    surfaces.set(base, (entry = { size: key, mesh, surface: readEdges(mesh) }));
+  }
+  return entry!;
+}
+
+/** The part a triangle of a group's mesh came from. */
+function sourceAt({ index, ids }: Runs, triangle: number, sources: Source[]): Source | null {
+  const run = ids.findIndex((_, r) => triangle * 3 >= index[r] && (r + 1 >= index.length || triangle * 3 < index[r + 1]));
+  return sources.find((s) => s.id === ids[run]) ?? null;
+}
+
+/** Corners this close (mm) are taken for one where finished edges meet the faces beside them; closer still on an object a few millimeters large. */
+const SAME_CORNER = 2e-3;
+
+/**
+ * A solid with the corners that all but coincide made one, and the triangles between them left out. Its faces
+ * keep the parts they came from. Should that leave it open somewhere, it stays as it was.
+ */
+function welded(k: ManifoldToplevel, solid: Manifold, keep: Keep): Manifold {
+  const mesh = solid.getMesh();
+  const { numProp: n, vertProperties: v, triVerts } = mesh;
+  const count = v.length / n;
+  const box = solid.boundingBox();
+  const close = Math.min(SAME_CORNER, Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) * 1e-4);
+  const parent = Uint32Array.from({ length: count }, (_, i) => i);
+  const root = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const join = (a: number, b: number): void => {
+    const [p, q] = [root(a), root(b)];
+    if (p !== q) parent[Math.max(p, q)] = Math.min(p, q);
+  };
+  mesh.mergeFromVert.forEach((from, i) => join(from, mesh.mergeToVert[i]));
+  // Corners are looked for by the cell they are in. The cells are far larger than the distance, so that few corners lie
+  // near enough to the side of one to be looked for in the next as well. Two cells may share a number: the distance decides.
+  const wide = close * 64;
+  const first = new Map<number, number>();
+  const next = new Int32Array(count).fill(-1);
+  const number = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
+  for (let i = 0; i < count; i++) {
+    const [px, py, pz] = [v[i * n], v[i * n + 1], v[i * n + 2]];
+    const [x1, y1, z1] = [Math.floor((px + close) / wide), Math.floor((py + close) / wide), Math.floor((pz + close) / wide)];
+    for (let x = Math.floor((px - close) / wide); x <= x1; x++)
+      for (let y = Math.floor((py - close) / wide); y <= y1; y++)
+        for (let z = Math.floor((pz - close) / wide); z <= z1; z++)
+          for (let o = first.get(number(x, y, z)) ?? -1; o >= 0; o = next[o]) {
+            const [dx, dy, dz] = [px - v[o * n], py - v[o * n + 1], pz - v[o * n + 2]];
+            if (dx * dx + dy * dy + dz * dz < close * close) join(i, o);
+          }
+    const own = number(Math.floor(px / wide), Math.floor(py / wide), Math.floor(pz / wide));
+    next[i] = first.get(own) ?? -1;
+    first.set(own, i);
+  }
+  const triangles: number[] = [];
+  const runIndex: number[] = [];
+  let run = 0;
+  for (let t = 0; t < triVerts.length; t += 3) {
+    while (run < mesh.runOriginalID.length && mesh.runIndex[run] <= t) runIndex[run++] = triangles.length;
+    const [a, b, c] = [triVerts[t], triVerts[t + 1], triVerts[t + 2]];
+    if (root(a) !== root(b) && root(b) !== root(c) && root(c) !== root(a)) triangles.push(a, b, c);
+  }
+  while (run <= mesh.runOriginalID.length) runIndex[run++] = triangles.length;
+  const from = Array.from({ length: count }, (_, i) => i).filter((i) => root(i) !== i);
+  const made = keep(
+    new (rawManifold(k))(
+      new k.Mesh({ numProp: n, vertProperties: v, triVerts: Uint32Array.from(triangles), mergeFromVert: Uint32Array.from(from), mergeToVert: Uint32Array.from(from, root), runIndex: Uint32Array.from(runIndex), runOriginalID: mesh.runOriginalID }),
+    ),
+  );
+  return made.status() === 'NoError' && !made.isEmpty() ? made : solid;
 }
 
 /** How thick the sheet of a picture is, in units of its size: thin enough to sit against a surface, thick enough to pick. */
@@ -479,7 +601,8 @@ function combine(k: ManifoldToplevel, nodes: SceneNode[], overlap: boolean, keep
           // The same group a second time (copies share one build): its faces would be taken for the
           // first one's, so this one is made again, its parts under ids of their own.
           inner = [];
-          solid = keep(groupSolid(k, node, keep, fine, inner, used).transform(mat4(nodeMatrix(node))));
+          const again = node.edges?.length ? keep(finished(k, node, node.edges, fine, { sources: inner, used }).solid!) : groupSolid(k, node, keep, fine, inner, used);
+          solid = keep(again.transform(mat4(nodeMatrix(node))));
         }
         for (const s of inner) {
           used.add(s.id);
@@ -536,7 +659,8 @@ export function partBox(node: PartNode): Bounds | null {
  * that it is drawn, picked and outlined in the part's place; the wheels are each about their own axle.
  */
 export function trackLooks(node: PartNode): TrackLooks | null {
-  if (node.part !== 'track') return null;
+  // With its edges finished the belt is a body like any other.
+  if (node.part !== 'track' || node.edges?.length) return null;
   return operation((k) =>
     scoped((keep) => {
       const whole = builtOf(k, node, false);
@@ -816,8 +940,40 @@ export function build(key: string, node: SceneNode): BuildResult {
     if (edges) result.edges = edges;
     const faces = entry.sources && facesOf(mesh, entry.sources);
     if (faces) result.faces = faces;
+    if (entry.outcomes) result.outcomes = entry.outcomes;
     return result;
   });
+}
+
+/** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size. */
+export function edgeLines(node: SceneNode): EdgeLine[] | null {
+  return operation((k) =>
+    scoped((keep) => {
+      const plain = withoutEdges(node);
+      const { solid } = builtOf(k, plain, false);
+      if (!solid) return null;
+      const from = builtSize(plain);
+      return linesOf(readEdges(meshOf(keep(solid.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]])))), node.size);
+    }),
+  );
+}
+
+/** An object's finished edges as they are made: every set with the lines it is on (its own frame, at its size) and the size it has there. Edges that are gone are left out. */
+export function finishedEdges(node: SceneNode): FinishedEdges[] {
+  const lines = edgeLines(node);
+  if (!lines || !node.edges) return [];
+  const outcomes = operation((k) => {
+    const built = builtOf(k, node, false);
+    return built.solid ? built.outcomes : undefined;
+  });
+  // An edge in two sets goes by the later one (see `edgeTools`).
+  const last = new Map<number, number>();
+  node.edges.forEach((set, i) => set.spots.forEach((spot) => last.set(lineAt(lines, spot, node.size), i)));
+  return node.edges.map((set, i) => ({
+    style: set.style,
+    size: Math.min(set.size, outcomes?.[i]?.largest ?? 0),
+    lines: [...last].filter(([line, of]) => line >= 0 && of === i).map(([line]) => lines[line].points),
+  }));
 }
 
 /**
@@ -1057,6 +1213,13 @@ function partsOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean
     const { solid } = builtOf(k, node, fine);
     return solid ? [{ solid: keep(solid.transform(mat4(frame))), frame }] : null;
   }
+  if (node.edges?.length) {
+    // The parts as they are with the edges sharp, less what finishing them took away.
+    const plain = partsOf(k, withoutEdges(node), keep, fine);
+    const whole = placed(k, node, keep, fine);
+    const cut = plain?.flatMap((p) => keep(p.solid.intersect(whole)).decompose().map((solid) => ({ solid: keep(solid), frame: p.frame })));
+    return !cut || cut.length > MAX_HULLS ? null : cut;
+  }
   if (node.overlap) {
     // What its solids share is one solid, or the separate pieces it falls into.
     const pieces = placed(k, node, keep, fine).decompose().map((solid) => ({ solid: keep(solid), frame }));
@@ -1112,6 +1275,19 @@ function coloredParts(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: bo
     const { solid } = builtOf(k, node, fine);
     if (!solid) throw new Error(tr('"{name}" is not a watertight mesh, so it cannot be combined with other shapes.', { name: node.name }));
     return [{ color: paintOf(node), solid }];
+  }
+  if (node.edges?.length) {
+    const { solid: whole } = builtOf(k, node, fine);
+    if (!whole) return [];
+    const plain = withoutEdges(node);
+    const from = builtSize(plain);
+    const parts = coloredParts(k, plain, keep, fine)
+      .map(({ color, solid }) => ({ color, solid: keep(keep(solid.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]])).intersect(whole)) }))
+      .filter((p) => !p.solid.isEmpty());
+    // What was added in the inside edges is none of theirs: it goes with the first.
+    const added = keep(k.Manifold.difference([whole, ...parts.map((p) => p.solid)]));
+    if (parts.length && !isNothing(added)) parts[0].solid = keep(parts[0].solid.add(added));
+    return parts;
   }
   // In the order their colors first appear: the first solid's color wins where parts overlap.
   const regions = new Map<string, Manifold[]>();
