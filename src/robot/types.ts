@@ -225,7 +225,7 @@ export interface Robot {
   faces?: Vec3;
   /** Write ros2_control for every actuated joint not driven as a wheel, with a trajectory controller over them. */
   control: boolean;
-  /** The floor the MuJoCo model stands on; flat when left out. Gazebo's world stays flat. */
+  /** The floor of the test drive; flat when left out. Every export stands the robot on a flat one. */
   world?: World;
   /** Write the starter scripts (drive, Gymnasium environment, training) into the MuJoCo export; yes when left out. */
   scripts?: boolean;

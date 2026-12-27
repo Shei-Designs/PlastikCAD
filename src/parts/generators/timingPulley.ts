@@ -221,7 +221,7 @@ function buildPulley(profiles: Record<string, BeltProfile>, p: Params, q: Qualit
   }
 
   if (boreRadius(p) > rootR - 1) warnings.push(said((unit) => tr('The bore leaves less than {least} of material below the belt grooves.', { least: lengthText(1, unit, 0) })));
-  const { solid, height } = addHubAndBore(union(...parts), 0, zTop, p, q, warnings, hasBottom || hasTop ? rf : ro);
+  const { solid, height } = addHubAndBore(union(...parts), zTop, p, q, warnings, hasBottom || hasTop ? rf : ro);
 
   const info: InfoItem[] = [
     lengthInfo(tr('Pitch diameter'), pitchD),

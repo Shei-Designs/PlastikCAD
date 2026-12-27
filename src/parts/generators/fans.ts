@@ -7,7 +7,7 @@
 // Everything is built with the fan's axis along Z, lying flat and centered
 // on the wall it sits in: turn the part to face through a side wall.
 import { plural, tr, trx } from '../../i18n';
-import { TAU, arc, arcSegments, circle, regularPolygon, roundedRect, signedArea } from '../math2d';
+import { TAU, arc, arcSegments, circle, rect, regularPolygon, roundedRect, signedArea } from '../math2d';
 import { cylinder, extrude, intersection, rotate, translate, union } from '../types';
 import type { Polygon, Quality, Shape2D, Solid, Vec2 } from '../types';
 import { CUTOUT_LENGTH } from './cutouts';
@@ -95,15 +95,8 @@ function ringSector(ri: number, ro: number, a0: number, a1: number, q: Quality):
   return [...outer, ...arc(0, 0, ri, a1, a0, n)];
 }
 
-const rect = (x0: number, y0: number, x1: number, y1: number): Polygon => [
-  [x0, y0],
-  [x1, y0],
-  [x1, y1],
-  [x0, y1],
-];
-
 /** The fan frame's outline: a square of side `s` about the origin, grown by `grow` all round. */
-export function roundedSquare(s: number, r: number, q: Quality, grow = 0): Polygon {
+function roundedSquare(s: number, r: number, q: Quality, grow = 0): Polygon {
   const side = 2 * (s / 2 + grow);
   return roundedRect(0, 0, side, side, r + grow, q);
 }

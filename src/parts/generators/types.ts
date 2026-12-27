@@ -2,7 +2,7 @@ import { figureFixed, lengthFigure, lengthFixed, unitName } from '../../units';
 import type { Unit } from '../../units';
 import type { Quality, Shape2D, Solid } from '../types';
 
-export type ParamValue = number | string | boolean;
+type ParamValue = number | string | boolean;
 export type Params = Record<string, ParamValue>;
 
 interface BaseParam {

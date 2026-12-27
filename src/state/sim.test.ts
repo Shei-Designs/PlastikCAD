@@ -43,7 +43,7 @@ vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () =>
 const make = (file: string): Doc => ROBOTS.find((r) => r.file === file)!.make();
 const loads = (w: FakeWorker) => w.sent.filter((m): m is Extract<SimRequest, { type: 'load' }> => m.type === 'load');
 /** The worker's word that a load is done, with the bodies its XML names in their order. */
-const loaded = (load: Extract<SimRequest, { type: 'load' }>, floating = false): SimResponse => ({ type: 'loaded', id: load.id, bodies: ['world', ...[...load.xml.matchAll(/<body name="([^"]+)"/g)].map((m) => m[1])], actuators: [], timestep: 0.002, floating });
+const loaded = (load: Extract<SimRequest, { type: 'load' }>, floating = false): SimResponse => ({ type: 'loaded', id: load.id, bodies: ['world', ...[...load.xml.matchAll(/<body name="([^"]+)"/g)].map((m) => m[1])], actuators: [], floating });
 
 describe('the test drive', () => {
   beforeEach(() => vi.resetModules());

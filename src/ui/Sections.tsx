@@ -6,8 +6,6 @@ import type { ReactNode } from 'react';
 
 export interface Section {
   title: string;
-  /** A shorter name for the tab, when the title is long. */
-  tab?: string;
   content: ReactNode;
   /** Shown under the box while this section is open. */
   after?: ReactNode;
@@ -31,7 +29,7 @@ export function Sections({ legend, extra, sections, reset }: { legend: string; e
           <div className="section-tabs" role="tablist">
             {sections.map((s) => (
               <button key={s.title} type="button" role="tab" aria-selected={s === current} className={s === current ? 'on' : ''} onClick={() => setTab(s.title)}>
-                {s.tab ?? s.title}
+                {s.title}
               </button>
             ))}
           </div>

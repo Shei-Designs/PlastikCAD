@@ -4,7 +4,7 @@ import type { Feature } from './features';
 
 const point = (at: [number, number, number], kind: 'point' | 'middle' | 'quadrant' | 'facecenter' | 'center' = 'point'): Feature => ({ kind, node: 'n', at });
 const edge = (a: [number, number, number], b: [number, number, number]): Feature => ({ kind: 'edge', node: 'n', a, b });
-const face = (at: [number, number, number], normal: [number, number, number], flat = true): Feature => ({ kind: 'face', node: 'n', at, normal, center: at, area: 100, flat, region: 0 });
+const face = (at: [number, number, number], normal: [number, number, number], flat = true): Feature => ({ kind: 'face', node: 'n', at, normal, area: 100, flat, region: 0 });
 const circle = (center: [number, number, number], radius: number, normal: [number, number, number] = [0, 0, 1]): Feature => ({ kind: 'circle', node: 'n', center, normal, radius, sweep: 360, ends: null });
 
 describe('describe', () => {

@@ -179,7 +179,7 @@ function involuteGear(kind: GearKind): GeneratorDef {
       if (profile.pointed) warnings.push(tr('The teeth come to a point before reaching full height; reduce the profile shift.'));
       if (boreRadius(p) > profile.rootRadius - 0.75 * mn) warnings.push(tr('The bore leaves very little material below the teeth.'));
 
-      const { solid, height } = addHubAndBore(body, 0, b, p, q, warnings, profile.outerRadius);
+      const { solid, height } = addHubAndBore(body, b, p, q, warnings, profile.outerRadius);
       const bore = boreShape(p, q);
 
       const info: InfoItem[] = [

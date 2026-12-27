@@ -16,7 +16,7 @@
 // Boards lie along X with the origin at their lower-left corner as the
 // drawing shows them; the app centers the part afterwards.
 import { tr, trx } from '../../i18n';
-import { arc, circle, offsetPolygon, roundedRectFrom } from '../math2d';
+import { arc, circle, offsetPolygon, rect, roundedRectFrom } from '../math2d';
 import { cylinder, difference, extrude, rotate, translate, union } from '../types';
 import type { Polygon, Quality, Shape2D, Solid, Vec2 } from '../types';
 import { lengthInfo, num, lengthsText, str, unitInfo } from './types';
@@ -43,8 +43,6 @@ export interface Board {
   holes: Vec2[];
   holeDiameter: number;
   screw: keyof typeof SCREWS;
-  /** Which way the board lies, for the help text. */
-  layout: string;
   /** A module that reaches past the +X end of the board, centered on its width: the antenna end of an ESP32 kit. */
   overhang?: { length: number; width: number };
   /** The board's own outline, CCW from its lower-left corner, when it is not a rounded rectangle. */
@@ -156,11 +154,11 @@ const piHoles = (width: number): Vec2[] => [
   [61.5, width - 3.5],
 ];
 
-export const RASPBERRY_PI: Board[] = [
-  { id: 'pi5', label: 'Raspberry Pi 5', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power and HDMI along the bottom.', sockets: PI5_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
-  { id: 'pi4', label: 'Raspberry Pi 4 Model B', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power, HDMI and audio along the bottom.', sockets: PI4_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
-  { id: 'pi3', label: 'Raspberry Pi 3 Model B / B+', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.75, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power, HDMI and audio along the bottom.', sockets: PI3_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
-  { id: 'pi-zero-2', label: 'Raspberry Pi Zero / Zero 2 W', length: 65, width: 30, corner: 3, holes: piHoles(30), holeDiameter: 2.75, screw: 'M2.5', layout: 'Mini HDMI and micro USB along the bottom long edge, SD card slot on the left. The holes sit 3.5 mm in from every edge, so the pattern is the same whichever way round.', sockets: ZERO_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. Ports along the bottom long edge, SD card on the left.', { a: sizeText([58, 23], unit) })) },
+const RASPBERRY_PI: Board[] = [
+  { id: 'pi5', label: 'Raspberry Pi 5', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', sockets: PI5_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
+  { id: 'pi4', label: 'Raspberry Pi 4 Model B', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', sockets: PI4_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
+  { id: 'pi3', label: 'Raspberry Pi 3 Model B / B+', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.75, screw: 'M2.5', sockets: PI3_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
+  { id: 'pi-zero-2', label: 'Raspberry Pi Zero / Zero 2 W', length: 65, width: 30, corner: 3, holes: piHoles(30), holeDiameter: 2.75, screw: 'M2.5', sockets: ZERO_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. Ports along the bottom long edge, SD card on the left.', { a: sizeText([58, 23], unit) })) },
   {
     id: 'pico',
     label: 'Raspberry Pi Pico / Pico W / Pico 2',
@@ -175,7 +173,7 @@ export const RASPBERRY_PI: Board[] = [
     ],
     holeDiameter: 2.1,
     screw: 'M2',
-    layout: 'Micro USB on the left.',
+   
     sockets: [{ name: 'Micro USB', socket: 'micro-usb', edge: 'left', at: 10.5, w: 8, h: 2.9, out: 1.3 }],
     note: noted((unit) => tr('Four M2 holes, {a}. Micro USB on the left.', { a: sizeText([47, 11.4], unit) })),
   },
@@ -212,8 +210,8 @@ function arduinoOutline(length: number, q: Quality): Polygon {
   ];
 }
 
-export const ARDUINO: Board[] = [
-  { id: 'uno', label: 'Arduino Uno (R3 / R4)', length: 68.58, width: 53.34, corner: 1, holes: unoHoles, holeDiameter: 3.2, screw: 'M3', layout: 'USB and power jack on the left, the notched end on the right.', outline: (q) => arduinoOutline(68.58, q), sockets: UNO_SOCKETS, note: tr('Four M3 holes in the Uno pattern, which shields share. USB and power jack on the left.') },
+const ARDUINO: Board[] = [
+  { id: 'uno', label: 'Arduino Uno (R3 / R4)', length: 68.58, width: 53.34, corner: 1, holes: unoHoles, holeDiameter: 3.2, screw: 'M3', outline: (q) => arduinoOutline(68.58, q), sockets: UNO_SOCKETS, note: tr('Four M3 holes in the Uno pattern, which shields share. USB and power jack on the left.') },
   {
     id: 'mega',
     label: 'Arduino Mega 2560',
@@ -223,7 +221,7 @@ export const ARDUINO: Board[] = [
     holes: [...unoHoles, [90.17, 50.8], [96.52, 2.54]],
     holeDiameter: 3.2,
     screw: 'M3',
-    layout: 'USB and power jack on the left, the notched end on the right.',
+   
     outline: (q) => arduinoOutline(101.6, q),
     sockets: UNO_SOCKETS,
     note: tr('The Uno\'s four holes plus two near the far end. USB and power jack on the left.'),
@@ -242,7 +240,7 @@ export const ARDUINO: Board[] = [
     ],
     holeDiameter: 1.8,
     screw: 'M1.6',
-    layout: 'USB on the left, centered on the board\'s width on every Nano: mini USB on the classic, micro USB on the Every, USB-C on the Nano ESP32. Usually held by its header pins instead; the corner holes, 1.27 mm in from every edge, take M1.6 screws.',
+   
     // One socket stands for the three connectors: the classic's mini-B body (the tallest and the furthest out) and an
     // opening wide enough for a USB-C plug and tall enough for a micro-B one.
     sockets: [{ name: tr('USB (mini-B; micro-B on the Every, C on the Nano ESP32)'), socket: 'mini-usb', edge: 'left', at: 8.89, w: 7.7, h: 3.9, out: 1.8, plug: { w: 12.35, h: 8.5, r: 1.5 } }],
@@ -250,7 +248,7 @@ export const ARDUINO: Board[] = [
   },
 ];
 
-export const ESP32: Board[] = [
+const ESP32: Board[] = [
   {
     id: 'esp32-devkitc',
     label: tr('ESP32-DevKitC V4 (38 pin)'),
@@ -260,7 +258,7 @@ export const ESP32: Board[] = [
     holes: [],
     holeDiameter: 0,
     screw: 'M3',
-    layout: 'Micro USB on the left. The module\'s antenna reaches 6 mm past the right-hand end of the board, which the blank, the pocket and the corner stops allow for. No mounting holes.',
+   
     overhang: { length: 6.04, width: 18 },
     sockets: [{ name: 'Micro USB', socket: 'micro-usb', edge: 'left', at: 13.95, w: 7.4, h: 2.9, out: 0.95 }],
     note: noted((unit) => tr('No holes: blank, pocket or corner stops. Antenna reaches {a} past the right end.', { a: lengthText(6, unit) })),
@@ -279,7 +277,7 @@ export const ESP32: Board[] = [
     ],
     holeDiameter: 2.8,
     screw: 'M2.5',
-    layout: 'Micro USB on the left, centered on the board\'s width, antenna on the right. The holes sit 2.2 mm in from every edge.',
+   
     sockets: [{ name: 'Micro USB', socket: 'micro-usb', edge: 'left', at: 14.1, w: 7.5, h: 2.9, out: 1 }],
     note: noted((unit) => tr('Four holes {a} in from the corners. USB on the left, antenna on the right.', { a: lengthText(2.2, unit) })),
   },
@@ -292,7 +290,7 @@ export const ESP32: Board[] = [
     holes: [],
     holeDiameter: 0,
     screw: 'M3',
-    layout: 'Micro USB on the left, centered on the board\'s width, antenna on the right. No mounting holes.',
+   
     sockets: [{ name: 'Micro USB', socket: 'micro-usb', edge: 'left', at: 12.7, w: 7.5, h: 2.9, out: 1 }],
     note: tr('No holes: blank, pocket or corner stops.'),
   },
@@ -321,9 +319,8 @@ const JETSON_PORTS = (display: EdgeSocket, last: EdgeSocket): EdgeSocket[] => [
 ];
 const HDMI_DP: EdgeSocket = { name: tr('HDMI and DisplayPort'), socket: 'hdmi-dp-stack', edge: 'bottom', at: 23, w: 16.3, h: 19.4, out: 1.6 };
 const JETSON_MICRO_USB: EdgeSocket = { name: 'Micro USB', socket: 'micro-usb', edge: 'bottom', at: 92, w: 7.5, h: 2.9, out: 1 };
-const JETSON_LAYOUT = 'Ports along the bottom long edge, left to right: power jack, display, two USB pairs, Ethernet and the small USB. Camera connectors on the left end, the 40-pin header along the right end. The module and its heatsink stand on the far half of the board.';
 
-export const JETSON: Board[] = [
+const JETSON: Board[] = [
   {
     id: 'jetson-nano',
     label: 'Jetson Nano Developer Kit (A02 / B01)',
@@ -333,7 +330,6 @@ export const JETSON: Board[] = [
     holes: JETSON_HOLES(false),
     holeDiameter: 2.75,
     screw: 'M2.5',
-    layout: `${JETSON_LAYOUT} Module and heatsink reach about 27 mm above the carrier.`,
     sockets: JETSON_PORTS(HDMI_DP, JETSON_MICRO_USB),
     note: noted((unit) => tr('Four M2.5 holes, {a}. Ports along the bottom edge.', { a: sizeText([86, 58], unit) })),
   },
@@ -346,7 +342,6 @@ export const JETSON: Board[] = [
     holes: JETSON_HOLES(true),
     holeDiameter: 2.7,
     screw: 'M2.5',
-    layout: `${JETSON_LAYOUT} The outer four holes carry the kit's base plate. Module, heatsink and fan reach about 28.5 mm above the carrier; the M.2 cards underneath need 4.3 mm.`,
     sockets: JETSON_PORTS({ name: 'DisplayPort', socket: 'displayport', edge: 'bottom', at: 22.8, w: 16.4, h: 7, out: 1.6 }, { name: 'USB-C', socket: 'usb-c', edge: 'bottom', at: 91.9, w: 9.2, h: 3.3, out: 1 }),
     note: tr('Six M2.5 holes: the Nano\'s four plus two by the header end. DisplayPort and USB-C.'),
   },
@@ -359,20 +354,12 @@ export const JETSON: Board[] = [
     holes: JETSON_HOLES(true),
     holeDiameter: 2.7,
     screw: 'M2.5',
-    layout: `${JETSON_LAYOUT} The outer four holes carry the kit's base plate. Module, heatsink and fan reach about 28.5 mm above the carrier.`,
     sockets: JETSON_PORTS(HDMI_DP, JETSON_MICRO_USB),
     note: tr('The Orin Nano kit\'s carrier and holes, with HDMI, DisplayPort and micro USB.'),
   },
 ];
 
 // --- 2D helpers ------------------------------------------------------------------
-
-const rect = (x0: number, y0: number, x1: number, y1: number): Polygon => [
-  [x0, y0],
-  [x1, y0],
-  [x1, y1],
-  [x0, y1],
-];
 
 /** The board outline grown by `grow` all round. */
 const outlineOf = (b: Board, grow: number, q: Quality): Polygon =>

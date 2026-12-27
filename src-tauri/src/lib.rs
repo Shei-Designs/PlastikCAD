@@ -1,5 +1,6 @@
-// All modelling runs in the webview; the Rust side only provides the native
-// window, the file dialogs, the projects folder and reading and writing files.
+// All modelling runs in the webview; the Rust side provides the native window,
+// the file dialogs, the projects folder, reading and writing files, the loopback
+// end of a sign-in, the system keychain and the app's own updates.
 //
 // Files go through the commands below rather than the fs plugin's own, whose
 // scope would refuse a design passed on the command line: the app is a
@@ -29,7 +30,9 @@ use tauri::ipc::{InvokeBody, Request, Response};
 #[cfg(desktop)]
 use tauri::Emitter;
 use tauri::{AppHandle, Manager};
-use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+use tauri_plugin_fs::{FilePath, FsExt};
+#[cfg(target_os = "android")]
+use tauri_plugin_fs::OpenOptions;
 use tauri_plugin_opener::OpenerExt;
 
 /// WebKitGTK's DMA-BUF renderer crashes ("Error 71 (Protocol error) dispatching
@@ -113,17 +116,16 @@ fn file_path(path: &str) -> FilePath {
     parsed
 }
 
-/// The extension of a design file, and the one from before the app was PlastikCAD.
+/// The extension of a design file.
 const DESIGN_EXTENSION: &str = "plastikcad";
-const OLD_DESIGN_EXTENSION: &str = "bashcad";
 /// What the app opens: designs, the models, drawings and pictures it imports, and what those name beside them
 /// (a material library, the data of a glTF file), or an archive of them. Kept in step with the app's own lists by `src/nativeKinds.test.ts`.
 const READABLE: &[&str] = &[
-    DESIGN_EXTENSION, OLD_DESIGN_EXTENSION, "stl", "obj", "mtl", "3mf", "glb", "gltf", "bin", "dae", "ply", "step", "stp", "svg", "dxf", "urdf", "xacro", "yaml", "yml", "png", "jpg", "jpeg", "zip",
+    DESIGN_EXTENSION, "stl", "obj", "mtl", "3mf", "glb", "gltf", "bin", "dae", "ply", "step", "stp", "svg", "dxf", "urdf", "xacro", "yaml", "yml", "png", "jpg", "jpeg", "zip",
 ];
 /// What the app saves: designs and exports.
 const WRITABLE: &[&str] = &[DESIGN_EXTENSION, "stl", "3mf", "obj", "mtl", "ply", "glb", "step", "svg", "dxf", "zip"];
-const DESIGNS: &[&str] = &[DESIGN_EXTENSION, OLD_DESIGN_EXTENSION];
+const DESIGNS: &[&str] = &[DESIGN_EXTENSION];
 
 /// Whether a path names a file of one of `kinds`, by its extension, whatever its case. A hidden file is none of them.
 fn is_kind(path: &Path, kinds: &[&str]) -> bool {
@@ -263,19 +265,6 @@ async fn stage_share(app: AppHandle, request: Request<'_>) -> Result<String, Str
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Deletes a file the user asked to be rid of (the original of a design brought in as a project).
-#[tauri::command]
-async fn delete_file(path: String) -> Result<(), String> {
-    let target = Path::new(&path);
-    if !is_kind(target, DESIGNS) {
-        return Err(format!("Could not delete {path}: it is not a design"));
-    }
-    if !target.is_file() {
-        return Err(format!("Could not delete {path}: it is not a file"));
-    }
-    fs::remove_file(target).map_err(|err| format!("Could not delete {path}: {err}"))
-}
-
 /// The first `limit` bytes of a file: enough of a design to read its header
 /// without loading the meshes it may carry.
 #[tauri::command]
@@ -288,34 +277,6 @@ async fn read_head(path: String, limit: u64) -> Result<Response, String> {
         .and_then(|file| file.take(limit).read_to_end(&mut bytes))
         .map(|_| Response::new(bytes))
         .map_err(|err| format!("Could not read {path}: {err}"))
-}
-
-fn write_bytes(app: &AppHandle, path: &str, bytes: &[u8]) -> io::Result<()> {
-    let parsed = file_path(path);
-    match parsed.clone().into_path() {
-        Ok(path) => write_atomic(&path, bytes),
-        Err(_) => write_document(app, path, bytes),
-    }
-}
-
-/// A document picked on Android: the bytes go to a file of the app's own
-/// first, and the plugin copies them in through the document's provider, so
-/// the provider learns the new size (through a raw descriptor it would not,
-/// and the Files app would show the export as 0 B).
-#[cfg(target_os = "android")]
-fn write_document(app: &AppHandle, uri: &str, bytes: &[u8]) -> io::Result<()> {
-    let source = stage_bytes(app, bytes)?;
-    tauri_plugin_device::write_document(app, uri, &source).map_err(io::Error::other)
-}
-
-#[cfg(not(target_os = "android"))]
-fn write_document(app: &AppHandle, uri: &str, bytes: &[u8]) -> io::Result<()> {
-    // Elsewhere a URL names a file; written through the descriptor the fs plugin opens.
-    let mut options = OpenOptions::new();
-    options.read(false).write(true).truncate(true).create(true);
-    let mut file = app.fs().open(file_path(uri), options)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }
 
 /// The bytes of a request body: raw, or, where the webview cannot post a
@@ -338,7 +299,7 @@ fn body_bytes(body: &InvokeBody) -> Option<Cow<'_, [u8]>> {
 /// The file's bytes are the request body and its path is in the `path` header,
 /// which spares a multi-megabyte design a round trip through JSON.
 #[tauri::command]
-async fn write_file(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+async fn write_file(request: Request<'_>) -> Result<(), String> {
     let path = request
         .headers()
         .get("path")
@@ -346,7 +307,7 @@ async fn write_file(app: AppHandle, request: Request<'_>) -> Result<(), String> 
         .ok_or("Could not write the file: no valid path was given")?;
     allowed(&path, WRITABLE, "save")?;
     let bytes = body_bytes(request.body()).ok_or_else(|| format!("Could not write {path}: the data was not bytes"))?;
-    write_bytes(&app, &path, &bytes).map_err(|err| format!("Could not write {path}: {err}"))
+    write_atomic(Path::new(&path), &bytes).map_err(|err| format!("Could not write {path}: {err}"))
 }
 
 /// Whether a file of a kind the app saves is already at this path. The save dialog asks before it replaces a file,
@@ -457,6 +418,7 @@ async fn remove_history_folder(path: String) -> Result<(), String> {
     remove_history(Path::new(&path)).map_err(|err| format!("Could not remove the folder {path}: {err}"))
 }
 
+/// Deletes a design: a project, an earlier save, or the original of one brought in as a project.
 #[tauri::command]
 async fn remove_file(path: String) -> Result<(), String> {
     if !is_kind(Path::new(&path), DESIGNS) {
@@ -498,29 +460,6 @@ struct ProjectsHome {
     fixed: bool,
 }
 
-/// Renames the projects folder of the app's old name to its new one, and the
-/// `.bashcad` files in it to `.plastikcad`, when the new folder does not exist
-/// yet. Anything that cannot be renamed is left where it is: the old names
-/// still open.
-#[cfg(not(mobile))]
-fn adopt_old_folder(old: &Path, new: &Path) {
-    if new.exists() || !old.is_dir() || fs::rename(old, new).is_err() {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(new) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let is_old = path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case(OLD_DESIGN_EXTENSION));
-        if !is_old || !path.is_file() {
-            continue;
-        }
-        let renamed = path.with_extension(DESIGN_EXTENSION);
-        if !renamed.exists() {
-            let _ = fs::rename(&path, &renamed);
-        }
-    }
-}
-
 #[tauri::command]
 async fn default_projects_dir(app: AppHandle) -> Result<ProjectsHome, String> {
     let paths = app.path();
@@ -530,11 +469,7 @@ async fn default_projects_dir(app: AppHandle) -> Result<ProjectsHome, String> {
     let (dir, fixed) = (
         paths
             .document_dir()
-            .map(|dir| {
-                // Projects kept by the app under its old name move over, once.
-                adopt_old_folder(&dir.join("BashCAD"), &dir.join("PlastikCAD"));
-                dir.join("PlastikCAD")
-            })
+            .map(|dir| dir.join("PlastikCAD"))
             .or_else(|_| paths.app_data_dir().map(|dir| dir.join("projects"))),
         false,
     );
@@ -660,9 +595,8 @@ fn answer_browser(mut stream: TcpStream) -> io::Result<Option<String>> {
     Ok(if ours { query } else { None })
 }
 
-/// Only a design may be opened from the command line: a `.plastikcad` (or an
-/// old `.bashcad`) file, whatever its case. Anything else on the command line (a flag, a stray
-/// document) is ignored.
+/// Only a design may be opened from the command line: a `.plastikcad` file,
+/// whatever its case. Anything else on the command line (a flag, a stray document) is ignored.
 fn is_design_path(path: &Path) -> bool {
     is_kind(path, DESIGNS)
 }
@@ -811,7 +745,7 @@ async fn in_keychain<T: Send + 'static>(call: impl FnOnce() -> keyring::Result<T
 
 /// The sign-in kept in the system's keychain, or nothing when none is kept. An error when there is
 /// no keychain to ask (a Linux session without one, the Android app): the app then keeps the
-/// sign-in in its own storage, as it did before.
+/// sign-in in its own storage.
 #[tauri::command]
 async fn secret_read() -> Result<Option<String>, String> {
     #[cfg(desktop)]
@@ -895,7 +829,6 @@ pub fn run() {
             real_path,
             save_export,
             stage_share,
-            delete_file,
             read_head,
             write_file,
             is_there,
@@ -1329,30 +1262,5 @@ mod tests {
         assert_eq!(startup_file_from(std::iter::empty()), None);
         assert!(!is_design_path(Path::new("design.plastikcad.txt")));
         assert!(is_design_path(Path::new("Design.PlastikCad")));
-        assert!(is_design_path(Path::new("Old.BashCAD")));
-    }
-
-    #[test]
-    fn old_projects_folder_is_adopted_once() {
-        let dir = TempDir::new();
-        let old = dir.path("BashCAD");
-        let new = dir.path("PlastikCAD");
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("Box.bashcad"), b"{}").unwrap();
-        fs::write(old.join("Lid.plastikcad"), b"{}").unwrap();
-        fs::write(old.join("notes.txt"), b"").unwrap();
-        fs::create_dir(old.join("sub.bashcad")).unwrap();
-        adopt_old_folder(&old, &new);
-        assert!(!old.exists());
-        let mut names: Vec<String> = fs::read_dir(&new).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        names.sort();
-        assert_eq!(names, vec!["Box.plastikcad", "Lid.plastikcad", "notes.txt", "sub.bashcad"]);
-
-        // With the new folder in place the old one is left alone.
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("Later.bashcad"), b"{}").unwrap();
-        adopt_old_folder(&old, &new);
-        assert!(old.join("Later.bashcad").is_file());
-        assert!(!new.join("Later.plastikcad").exists());
     }
 }

@@ -80,7 +80,7 @@ function keyOf(key: Py): string {
   throw new PyError('type', `unhashable type: '${typeName(key)}'`);
 }
 
-export function typeName(v: Py): string {
+function typeName(v: Py): string {
   if (typeof v === 'bigint') return 'int';
   if (typeof v === 'number') return 'float';
   if (typeof v === 'string') return 'str';
@@ -121,7 +121,7 @@ export function pyStr(v: Py): string {
 }
 
 /** `repr(value)`. */
-export function pyRepr(v: Py): string {
+function pyRepr(v: Py): string {
   if (typeof v === 'string') {
     const quote = v.includes("'") && !v.includes('"') ? '"' : "'";
     const body = v.replace(/[\\\n\r\t\x00-\x1f\x7f]/g, (c) => ({ '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t' })[c] ?? `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
@@ -605,7 +605,7 @@ function binary(op: string, a: Py, b: Py): Py {
   throw mismatch(op, a, b);
 }
 
-export function pyEquals(a: Py, b: Py): boolean {
+function pyEquals(a: Py, b: Py): boolean {
   if (isNumeric(a) && isNumeric(b)) {
     const x = asInt(a);
     const y = asInt(b);
@@ -797,7 +797,7 @@ function arity(name: string, args: Py[], min: number, max = min): void {
 }
 
 /** The items of something that can be gone through: a list, a string's characters, a dict's keys. */
-export function iterate(v: Py): Py[] {
+function iterate(v: Py): Py[] {
   if (Array.isArray(v)) return v;
   if (typeof v === 'string') return [...v];
   if (v instanceof PyDict) return v.keys();

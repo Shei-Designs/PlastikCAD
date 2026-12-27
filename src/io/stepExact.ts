@@ -24,7 +24,7 @@ import { QUALITY } from '../parts/types';
 import type { Polygon, Shape2D, Solid, Swept, Thread, Vec2 } from '../parts/types';
 import { traceArcs } from './arcs';
 import { isTrap } from './occ';
-import { signedArea } from './outline';
+import { signedArea } from '../parts/math2d';
 
 type Oc = OpenCascadeInstance;
 type Shape = InstanceType<Oc['TopoDS_Shape']>;
@@ -233,7 +233,7 @@ function screw(turn: number, reach: number): Screw {
  */
 function mirroredOnTop(children: Solid[]): Extract<Solid, { op: 'extrude' }> | null {
   const [low, high] = children;
-  if (children.length !== 2 || low.op !== 'extrude' || !low.twist || (low.scaleTop !== undefined && !near(low.scaleTop, 1))) return null;
+  if (children.length !== 2 || low.op !== 'extrude' || !low.twist) return null;
   if (high.op !== 'transform' || high.mirror || high.rotate || !high.translate) return null;
   const image = high.child;
   if (image.op !== 'transform' || image.child !== low || !image.mirror || image.rotate || image.translate) return null;
@@ -715,7 +715,6 @@ class Builder {
       }
       case 'extrude':
         // Tapered as it rises: the kernel's facets are the only form it has.
-        if (solid.scaleTop !== undefined && !near(solid.scaleTop, 1)) return none();
         return solid.twist ? this.twisted(solid.shape, [{ turn: (solid.twist * Math.PI) / 180, height: solid.height }]) : this.prism(solid.shape, 0, solid.height);
       case 'revolve':
         return this.turned(solid.profile);

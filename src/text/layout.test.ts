@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as opentype from 'opentype.js';
 import type { Font } from 'opentype.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { signedArea } from '../io/outline';
+import { signedArea } from '../parts/math2d';
 import { EM, layoutText } from './layout';
 
 // Outside a bundler the package resolves to its CommonJS build, whose exports sit on `default`.

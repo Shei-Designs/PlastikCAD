@@ -99,7 +99,7 @@ function loopResiduals(scene: Scene, posed: Posed): number[] {
 /** mm along a loop joint's axis that its direction is checked at. */
 const AXIS_REACH = 30;
 /** A loop counts as closed when its joints meet within this. */
-export const CLOSED_WITHIN = 0.05;
+const CLOSED_WITHIN = 0.05;
 
 export interface Solved extends Posed {
   /** Whether every loop came together. */

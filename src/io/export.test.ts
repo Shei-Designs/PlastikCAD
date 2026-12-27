@@ -7,7 +7,7 @@ import { exportMesh, exportOutline, FORMATS } from './export';
 import { importFile } from './import';
 import { writeObj } from './obj';
 import { zipTime } from './format';
-import { signedArea } from './outline';
+import { signedArea } from '../parts/math2d';
 import { write3mf } from './threemf';
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);

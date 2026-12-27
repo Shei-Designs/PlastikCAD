@@ -77,7 +77,7 @@ function build(p: Params, q: Quality): BuildResult {
   profile.push([rim, width], [0, width]);
 
   if (boreRadius(p) > bottom - 1) warnings.push(said((unit) => tr('The bore leaves less than {least} of material below the belt grooves.', { least: lengthText(1, unit, 0) })));
-  const { solid, height } = addHubAndBore(revolve(profile, Math.max(48, arcSegments(q, TAU))), 0, width, p, q, warnings, rim);
+  const { solid, height } = addHubAndBore(revolve(profile, Math.max(48, arcSegments(q, TAU))), width, p, q, warnings, rim);
   const round: Polygon = Array.from({ length: q.circle }, (_, i) => [rim * Math.cos((TAU * i) / q.circle), rim * Math.sin((TAU * i) / q.circle)]);
   return {
     solid,

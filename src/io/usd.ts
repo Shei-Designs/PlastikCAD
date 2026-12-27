@@ -23,7 +23,7 @@ export type UsdCollision =
   | { cylinder: { radius: number; length: number }; origin: Vec3; rpy: Vec3; crowned?: boolean }
   | { sphere: { radius: number }; origin: Vec3; rpy: Vec3 };
 
-export interface UsdLink {
+interface UsdLink {
   name: string;
   /** Where the link's frame sits in the world, m; every frame is parallel to the design's axes unless `rot` turns it. */
   pos: Vec3;
@@ -67,7 +67,7 @@ export interface UsdJoint {
   start?: number;
 }
 
-export interface UsdSensor {
+interface UsdSensor {
   name: string;
   /** The frame its readings are stamped with, as ROS has it: X out along the line of sight, Z up. Not for a touch sensor. */
   frame?: string;
@@ -85,7 +85,7 @@ export interface UsdSensor {
   touch: number;
 }
 
-export interface UsdDrive {
+interface UsdDrive {
   kind: DriveKind;
   /** The driven wheels' joints, left side then right (differential, mecanum). */
   left: string[];
@@ -174,7 +174,7 @@ export const SPEED_BAND = 0.01;
  * more grip at 3 mm, 3 to 7 % at 2 mm). The 4 mm serve down to 50 steps a second; at 40 the low cylinder adds up
  * to 6 % again, at 30, 8 to 11 %.
  */
-export const CROWN = { width: 1 / 40, clear: 0.004, least: 0.2 };
+const CROWN = { width: 1 / 40, clear: 0.004, least: 0.2 };
 /** The two cylinders a crowned wheel collides as (m): the wheel's own, a little low, and the ridge of its full radius (see `CROWN`). */
 export function crowned(radius: number, length: number): { radius: number; length: number; tread: boolean }[] {
   return [

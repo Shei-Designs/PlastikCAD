@@ -317,7 +317,7 @@ function actuatorGains(b: MjcfBody | undefined, placed: Map<MjcfBody, Vec3>): { 
 }
 
 /** Roll, pitch, yaw (radians, about the fixed X, Y, Z) as a MuJoCo quaternion "w x y z". */
-export function quatOf(rpy: Vec3): string {
+function quatOf(rpy: Vec3): string {
   const [r, p, y] = rpy.map((a) => a / 2);
   const [cr, sr, cp, sp, cy, sy] = [Math.cos(r), Math.sin(r), Math.cos(p), Math.sin(p), Math.cos(y), Math.sin(y)];
   return [cr * cp * cy + sr * sp * sy, sr * cp * cy - cr * sp * sy, cr * sp * cy + sr * cp * sy, cr * cp * sy - sr * sp * cy].map((x) => fmt(x, 6)).join(' ');

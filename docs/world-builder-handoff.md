@@ -15,8 +15,8 @@ does) PlastikCAD writes a flat plane and nothing else.
 
 Building a world is a different job with different tools: placing many
 objects, terrain, lights, spawn points, physics properties of the ground,
-and writing the result for each engine's own scene format. Andrew's decision
-(2026-11-01) is to keep that out of PlastikCAD and make a focused companion
+and writing the result for each engine's own scene format. It was
+decided (2026-11-01) to keep that out of PlastikCAD and make a focused companion
 app for it. The split: PlastikCAD makes the things (a staircase, a table, a
 robot), the world builder places them and describes the scene.
 
@@ -87,11 +87,8 @@ heightmap (one source, three writers) or built from placed blocks.
 ## 4. Decisions already taken
 
 - Companion, not a mode: a separate app, its own repo and product colour
-  under the Shei Designs rules (the design system is at
-  `~/Documents/AOShei_Web_Sites/apps/sheidesigns.com/design-reference/`,
-  `PRODUCTS.md` for the per-product icon and colour rules; PlastikCAD is
-  Filament teal `#17CDD3`, the new app needs a colour of its own from the
-  register there).
+  under the Shei Designs rules (PlastikCAD is Filament teal `#17CDD3`; the
+  new app needs a colour of its own).
 - PlastikCAD stays flat: no terrain, no world authoring, no engine-specific
   scene settings will be added to it. Objects like stairs are modeled in
   PlastikCAD and placed in the world builder.
@@ -101,7 +98,7 @@ heightmap (one source, three writers) or built from placed blocks.
   three.js for the viewport, vitest. PlastikCAD's viewer (`src/viewer/`)
   draws markers, axis arrows and align dots; its camera controls and touch
   handling are worth lifting rather than redoing.
-- Andrew runs the apps on Linux and on an Android tablet; a desktop-first
+- PlastikCAD runs on the desktop and on Android tablets; a desktop-first
   world builder is fine, but do not design anything that cannot work in a
   webview.
 
@@ -125,10 +122,9 @@ heightmap (one source, three writers) or built from placed blocks.
 ## 6. How PlastikCAD's smoke tests can help
 
 `pnpm smoke:robots`, `pnpm smoke:ros`, `pnpm smoke:isaac` and
-`pnpm smoke:usd` in the PlastikCAD repo export nine reference robots (a
-rover and a long rover on four wheels, a rover on two wheels and a caster,
-a car, an arm, a quadruped, a linkage that closes a loop, a rover on
-mecanum wheels and a rover on tracks) and run them in MuJoCo, in ROS 2 Jazzy and Gazebo
+`pnpm smoke:usd` in the PlastikCAD repo export the reference robots
+(`fixtures/robots/`: rovers on wheels, mecanum wheels and tracks, a car,
+arms, a quadruped, linkages) and run them in MuJoCo, in ROS 2 Jazzy and Gazebo
 (Docker), in Isaac Sim through its URDF importer, and in Isaac Sim as the
 exported stages. The exported packages land in `fixtures/out/`. They are ready-made
 robots for the world builder to place and test with, and the smoke scripts

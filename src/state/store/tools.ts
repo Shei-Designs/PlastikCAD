@@ -78,7 +78,7 @@ export const toggleAligning = (): void => (getState().aligning ? stopAligning() 
 let measureKinds: FeatureKind[] = FEATURE_KINDS.map((k) => k.id);
 
 /** Measure mode: the pointer takes hold of points, edges, faces and circles, and two picks are measured against each other. */
-export function startMeasuring(): void {
+function startMeasuring(): void {
   stopAligning();
   set({ measuring: { kinds: measureKinds, picks: [] }, placing: null, edging: null });
 }

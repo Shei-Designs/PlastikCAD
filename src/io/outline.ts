@@ -1,7 +1,6 @@
-// What the outline importers and exporters share: the bounds and area of
-// contours, the 2D transform drawings place their content with, and how
+// What the outline importers and exporters share: the 2D transform drawings place their content with, and how
 // finely a curve is cut into straight segments.
-import type { Polygon, Vec2 } from '../model/types';
+import type { Vec2 } from '../model/types';
 
 /** How far a flattened curve may stray from the true one, in mm. */
 export const TOLERANCE = 0.02;
@@ -9,29 +8,6 @@ export const TOLERANCE = 0.02;
 const MIN_TURN = 24;
 const MAX_TURN = 1440;
 const TAU = Math.PI * 2;
-
-export function bounds(polys: Polygon[]): { min: Vec2; max: Vec2 } {
-  const min: Vec2 = [Infinity, Infinity];
-  const max: Vec2 = [-Infinity, -Infinity];
-  for (const poly of polys)
-    for (const [x, y] of poly) {
-      if (x < min[0]) min[0] = x;
-      if (y < min[1]) min[1] = y;
-      if (x > max[0]) max[0] = x;
-      if (y > max[1]) max[1] = y;
-    }
-  return { min, max };
-}
-
-export function signedArea(poly: Polygon): number {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const [x0, y0] = poly[i];
-    const [x1, y1] = poly[(i + 1) % poly.length];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a / 2;
-}
 
 /** Affine transform in the order of SVG's matrix(): x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];

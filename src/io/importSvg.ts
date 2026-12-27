@@ -1,6 +1,7 @@
 import { plural, tr } from '../i18n';
 import type { OutlineShape, Polygon } from '../model/types';
-import { applyTo, maxStretch, mul, signedArea, TOLERANCE, turnSegments } from './outline';
+import { signedArea } from '../parts/math2d';
+import { applyTo, maxStretch, mul, TOLERANCE, turnSegments } from './outline';
 import type { Matrix } from './outline';
 import { XmlScanner, xmlTree } from './xml';
 import type { XmlElement } from './xml';
@@ -183,7 +184,7 @@ const NAMED_COLORS: Record<string, string> = {
 };
 
 /** `#rrggbb` from a CSS fill (`#rgb`, `#rrggbb`, `rgb(...)` or a common name); undefined for none, or anything else. */
-export function cssColor(fill: string | undefined): string | undefined {
+function cssColor(fill: string | undefined): string | undefined {
   if (!fill || fill === 'none' || fill === 'transparent') return undefined;
   const s = fill.trim().toLowerCase();
   let m = /^#([0-9a-f]{3})$/.exec(s);

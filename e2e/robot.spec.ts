@@ -1,14 +1,10 @@
-// Robot mode with fingers. Robot mode is experimental and its panels are not being polished yet;
-// what is known to be wrong is written down here so that it is not forgotten.
+// Robot mode with fingers.
 import { readFileSync } from 'node:fs';
 import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, stopPicture, store, test, testDrive, withoutKeyboard } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.describe('robot mode on a tablet', { tag: '@touch' }, () => {
-  // Known to fail: with a joint picked, the "Fixed" button of the base's Free / Fixed row ends
-  // 7 px past the right edge of the inspector at 1280 x 800 with a coarse pointer, where the
-  // buttons are made larger. Left as it is until robot mode's panels are worked on.
-  test.fixme('no control of the robot inspector or the sidebar sticks out of its panel', async ({ page }) => {
+  test('no control of the robot inspector or the sidebar sticks out of its panel', async ({ page }) => {
     await openApp(page);
     // The reference rover, read here and handed to the page: the built app does not serve the repository.
     const rover = [...readFileSync(new URL('../fixtures/robots/rover.plastikcad', import.meta.url))];

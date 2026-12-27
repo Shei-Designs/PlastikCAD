@@ -26,7 +26,7 @@ import { lengthInfo, num } from './types';
 import type { BuildResult, GeneratorDef, Params } from './types';
 
 /** A wheel of a track, in its side view: along the track from the sprocket's axle, and up. */
-export interface TrackWheel {
+interface TrackWheel {
   kind: 'sprocket' | 'road' | 'idler';
   center: Vec2;
   radius: number;
@@ -39,7 +39,7 @@ export interface TrackWheel {
  * how far along the belt the stretch begins, `normal` the angle of the way out of the belt there (for an arc,
  * where it begins: it turns by `sweep` along it).
  */
-export type TrackRun =
+type TrackRun =
   | { kind: 'arc'; wheel: number; center: Vec2; radius: number; normal: number; sweep: number; start: number; length: number }
   | { kind: 'line'; from: Vec2; to: Vec2; normal: number; start: number; length: number };
 
@@ -172,7 +172,6 @@ const TRACK = {
   belt: { min: 0.5, max: 20 },
   rise: { min: 0, max: 300 },
 };
-export const TRACK_LIMITS: Readonly<typeof TRACK> = TRACK;
 
 /** The figures of a track part, from its settings: all a simulator needs to stand in for it. */
 export function trackFigures(p: Params): TrackFigures {
@@ -327,7 +326,7 @@ function buildTrack(p: Params, q: Quality): BuildResult {
   else if (f.wheels.some((w, i) => w.kind !== 'road' && !f.path.some((r) => r.kind === 'arc' && r.wheel === i))) warnings.push(tr('The belt does not reach every wheel. Make the road wheels smaller.'));
 
   const sprocket = f.wheels[0].radius;
-  const { solid: lying, height } = addHubAndBore(body, 0, W, p, q, warnings, sprocket);
+  const { solid: lying, height } = addHubAndBore(body, W, p, q, warnings, sprocket);
   // Stood up: the side view's up is the part's Z, and across runs toward -Y.
   const solid = rotate(lying, [90, 0, 0]);
   const drive = sprocket + t / 2;
@@ -370,8 +369,8 @@ export function trackPieces(p: Params, q: Quality): TrackPieces {
   const stand = (lying: Solid): Solid => rotate(lying, [90, 0, 0]);
   const road = f.wheels.find((w) => w.kind === 'road');
   return {
-    still: stand(addHubAndBore(union(belt, ...rail), 0, W, { ...p, hubHeight: 0, ...(bored ? {} : { boreType: 'none' }) }, q, []).solid),
-    sprocket: stand(addHubAndBore(wheel(f.wheels[0], 0), 0, W, p, q, [], sprocket).solid),
+    still: stand(addHubAndBore(union(belt, ...rail), W, { ...p, hubHeight: 0, ...(bored ? {} : { boreType: 'none' }) }, q, []).solid),
+    sprocket: stand(addHubAndBore(wheel(f.wheels[0], 0), W, p, q, [], sprocket).solid),
     road: road ? stand(wheel(road, 0)) : null,
     idler: stand(wheel(f.wheels[f.wheels.length - 1], 0)),
   };

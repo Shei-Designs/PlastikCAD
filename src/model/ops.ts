@@ -23,7 +23,6 @@ import {
   unionBounds,
 } from './math';
 import { GENERATORS } from '../parts/generators';
-import { boxBounds } from './math';
 import type { Bounds, Mat } from './math';
 import type { EdgeSet, GroupNode, PictureNode, Scene, SceneNode, ShapeKind, ShapeNode, Vec2, Vec3 } from './types';
 
@@ -65,12 +64,6 @@ export function cloneNode<T extends SceneNode>(node: T): T {
   const copy = { ...node, id: newId() };
   if (copy.type === 'group') copy.children = copy.children.map(cloneNode);
   return copy;
-}
-
-export function countShapes(nodes: Scene): number {
-  let n = 0;
-  for (const node of nodes) n += node.type === 'group' ? countShapes(node.children) : 1;
-  return n;
 }
 
 export function usedAssets(nodes: Scene, into = new Set<string>()): Set<string> {
@@ -360,9 +353,6 @@ function orthonormal(axes: Mat, lengths: Vec3, flip: [boolean, boolean, boolean]
   const z: Vec3 = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
   return [...x, ...y, ...z, 0, 0, 0];
 }
-
-/** Bounds of a node's box; a stand-in for the tight bounds where no geometry is at hand. */
-export const boxBoundsOf = (node: SceneNode): Bounds => boxBounds(node);
 
 export type AlignMode = 'min' | 'center' | 'max';
 export const ALIGN_MODES: AlignMode[] = ['min', 'center', 'max'];

@@ -1019,6 +1019,7 @@ ul {
 
 .segmented.small button {
   height: 22px;
+  padding: 0 6px;
 }
 
 .segmented.small button.on {

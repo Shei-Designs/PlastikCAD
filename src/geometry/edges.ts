@@ -29,13 +29,12 @@ interface Segment {
   a: number;
   b: number;
   along: Vec3;
-  length: number;
   left: number;
   right: number;
 }
 
 /** Edge segments that carry on from one to the next without a corner, all outside edges or all inside ones. */
-export interface EdgeRun {
+interface EdgeRun {
   segments: Segment[];
   closed: boolean;
   /** An outside edge, to cut away from; else an inside one, to fill. */
@@ -143,7 +142,7 @@ export function readEdges(mesh: MeshData): EdgeSurface {
     if (runsAlong(tris[0]) === runsAlong(tris[1])) return null;
     const [left, right] = runsAlong(tris[0]) ? tris : [tris[1], tris[0]];
     const span = sub(points[to], points[from]);
-    return { a: from, b: to, along: normalize(span), length: length(span), left, right };
+    return { a: from, b: to, along: normalize(span), left, right };
   };
   const convex = (s: Segment): boolean => dot(cross(normals[s.left], normals[s.right]), s.along) > 0;
   const taken = new Set<number>();

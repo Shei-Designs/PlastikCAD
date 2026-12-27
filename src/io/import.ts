@@ -44,7 +44,7 @@ export interface ImportedModel {
 }
 
 /** Filled 2D shapes in millimeters, Y up, in groups of one fill color. */
-export interface ImportedOutline {
+interface ImportedOutline {
   kind: 'outline';
   parts: { shapes: OutlineShape[]; color?: string }[];
   /** What the drawing holds that was left out, each in a sentence fit to show the user. */
@@ -229,7 +229,8 @@ export function checkedMesh<T extends { positions: Float32Array; triangles: Uint
   return mesh;
 }
 
-function checkedModel(model: ImportedModel): ImportedModel {
+/** A model whose every mesh has been checked for the numbers the kernel cannot take (see `checkedMesh`). */
+export function checkedModel(model: ImportedModel): ImportedModel {
   for (const part of model.parts) checkedMesh(part.mesh);
   return model;
 }

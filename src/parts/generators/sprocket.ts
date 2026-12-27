@@ -116,7 +116,7 @@ function build(p: Params, q: Quality): BuildResult {
   }
 
   if (boreRadius(p) > rootR - 1) warnings.push(said((unit) => tr('The bore leaves less than {least} of material below the teeth.', { least: lengthText(1, unit, 0) })));
-  const { solid, height } = addHubAndBore(body, 0, t, p, q, warnings, outerR);
+  const { solid, height } = addHubAndBore(body, t, p, q, warnings, outerR);
 
   return {
     solid,

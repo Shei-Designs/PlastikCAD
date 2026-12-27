@@ -64,7 +64,7 @@ export const textThickness = (node: Pick<TextNode, 'curve' | 'size' | 'natural'>
 };
 
 /** Identifies the outlines of a piece of lettering: its words, font and alignment. */
-export const textKey = (node: Pick<TextNode, 'text' | 'font' | 'align'>): string => `${node.font}:${node.align}:${JSON.stringify(node.text)}`;
+const textKey = (node: Pick<TextNode, 'text' | 'font' | 'align'>): string => `${node.font}:${node.align}:${JSON.stringify(node.text)}`;
 
 /**
  * Name under which the outlines of a text node are handed to the geometry

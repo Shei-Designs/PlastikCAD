@@ -7,7 +7,7 @@ import type { MeshData, RenderMesh } from '../geometry/mesh';
 import { buildSolid } from './evaluate';
 import type { Solid, Vec3 } from './types';
 
-export interface MeshStats {
+interface MeshStats {
   volume: number;
   surfaceArea: number;
   triangles: number;

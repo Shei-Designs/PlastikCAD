@@ -24,7 +24,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
             <!-- Files the Files app and other apps may hand over: designs and models, by the types they are
-                 stored under. A .plastikcad (or an old .bashcad) is unknown to the system and comes as application/octet-stream, so
+                 stored under. A .plastikcad is unknown to the system and comes as application/octet-stream, so
                  every unknown file is offered too; the app says when one is not for it. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -59,7 +59,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="application/x-plastikcad" />
                 <data android:pathPattern=".*\\.plastikcad" />
-                <data android:pathPattern=".*\\.bashcad" />
             </intent-filter>
             
             <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->

@@ -5,15 +5,15 @@ import { tr } from '../i18n';
 import { encodeFloat32, encodeUint32 } from '../io/base64';
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 import type { DracoDecode } from '../io/draco';
-import { centerMesh, centerOutline, checkedMesh, fileKind, guarded, importFile, needsDraco, STEP_EXTENSIONS } from '../io/import';
-import type { Companion, Imported, ImportedImage, ImportedModel } from '../io/import';
+import { centerMesh, centerOutline, checkedModel, fileKind, guarded, importFile, needsDraco, STEP_EXTENSIONS } from '../io/import';
+import type { Companion, Imported, ImportedImage } from '../io/import';
 import { parseStep } from '../io/importStep';
 import { hashString } from '../model/geomKey';
 import type { MeshAsset, OutlineAsset, Vec2, Vec3 } from '../model/types';
 import { asOne } from '../io/oneObject';
 
 /** One solid of a model as the design keeps it: the mesh centered on its box, where the box's middle was and how big it is. */
-export interface ImportedMesh {
+interface ImportedMesh {
   name: string;
   /** The name the asset goes under: made from its contents, so the same mesh twice is kept once. */
   key: string;
@@ -25,7 +25,7 @@ export interface ImportedMesh {
 }
 
 /** The filled shapes of one color of a drawing, centered likewise. */
-export interface ImportedDrawing {
+interface ImportedDrawing {
   key: string;
   asset: OutlineAsset;
   size: Vec2;
@@ -50,16 +50,10 @@ const UNITLESS = ['stl', 'obj', 'ply'];
  * about: nothing printable is, while a robot's part written in meters or a
  * bracket written in inches is.
  */
-export const TINY = 5;
+const TINY = 5;
 
 /** What was read of a file whose unit is being asked, and the request it came with. */
 let held: { id: number; data: Imported } | null = null;
-
-/** A model whose every mesh has been checked for the numbers the kernel cannot take (see `checkedMesh`). */
-function checkedParts(model: ImportedModel): ImportedModel {
-  for (const part of model.parts) checkedMesh(part.mesh);
-  return model;
-}
 
 /** The size of everything in a model taken together. */
 function extentOf(data: Imported): Vec3 {
@@ -94,7 +88,7 @@ export async function readFile(id: number, name: string, bytes: Uint8Array, comp
       throw new Error(tr('The STEP reader could not be loaded.'));
     });
     const base = name.slice(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1).replace(/\.[^.]+$/, '');
-    data = checkedParts(guarded('STEP', () => parseStep(oc, bytes, base || undefined)));
+    data = checkedModel(guarded('STEP', () => parseStep(oc, bytes, base || undefined)));
   } else if (draco && (kind === 'glb' || kind === 'gltf') && needsDraco(bytes)) {
     const decode = await draco().catch(() => {
       throw new Error(tr('The decoder for this compressed glTF file could not be loaded.'));

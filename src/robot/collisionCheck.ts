@@ -24,7 +24,7 @@ export interface FloorFault {
 }
 
 /** A gap or a depth under this is the simulation's own give, mm. */
-export const FLOOR_TOLERANCE = 2;
+const FLOOR_TOLERANCE = 2;
 
 /** How high the lowest of these points is once `frame` has moved them, mm. */
 export function lowestPoint(points: Float32Array, frame: Mat | null): number {
@@ -111,7 +111,7 @@ export function floorLinks(nodes: SceneNode[], links: Record<string, Collides>, 
 }
 
 /** A link must stand on its collision shape, or in the floor, this long before it is said: a bounce is not a fault. Seconds of the simulation. */
-export const FAULT_SECONDS = 0.3;
+const FAULT_SECONDS = 0.3;
 
 /** A fault that lasted, at the most it reached, to the millimeter; `bare` for a link that collides with nothing. */
 export type KeptFault = FloorFault & { bare: boolean };

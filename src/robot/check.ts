@@ -38,7 +38,7 @@ const FOLLOW_FAULTS: Record<FollowFault, (names: { name: string; leader: string 
 };
 
 /** The collision mesh past which a simulator slows down noticeably. */
-export const HEAVY_COLLISION = 20_000;
+const HEAVY_COLLISION = 20_000;
 
 /**
  * Checks the robot against its design. `props` are the mass properties the

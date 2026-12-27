@@ -972,16 +972,6 @@ describe('projects', () => {
     expect(kept.records.size).toBe(4);
   });
 
-  it('opens a design file by its old extension too', async () => {
-    store.addShape('box');
-    await store.saveProject();
-    const text = (await kept.read('mem:1')).replace('"format": "plastikcad"', '"format": "bashcad"');
-    await store.receiveFiles([{ name: 'Old.bashcad', path: '/elsewhere/Old.bashcad', bytes: new TextEncoder().encode(text) }]);
-    expect(store.getState().projectKey).toBe('mem:2');
-    expect(store.getState().doc.name).toBe('Old');
-    told.pop();
-  });
-
   it('offers to delete the file a project was brought in from, where it can', async () => {
     store.addShape('box');
     await store.saveProject();

@@ -73,7 +73,7 @@ let settleLoopMotors: ((answered: boolean) => void) | null = null;
  * do, on the plate, and makes the rest passive. Resolves once no loop is left without its answer: at once for a
  * robot with none, false if the user backed out.
  */
-export function askLoopMotors(): Promise<boolean> {
+function askLoopMotors(): Promise<boolean> {
   const doc = getState().doc;
   const open = openLoops(robotOf(doc), linkNodes(doc.scene).map((n) => n.id));
   if (open.length === 0) return Promise.resolve(true);

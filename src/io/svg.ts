@@ -1,7 +1,7 @@
 import type { Polygon } from '../model/types';
 import { traceArcs } from './arcs';
 import { encodeText, escapeXml, fmt } from './format';
-import { bounds } from './outline';
+import { bounds } from '../parts/math2d';
 
 const MARGIN = 1; // mm
 const STROKE = 0.05; // mm, hairline for laser cutters

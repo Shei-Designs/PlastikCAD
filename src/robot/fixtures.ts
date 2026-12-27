@@ -285,7 +285,7 @@ export function palletizer(): Doc {
 }
 
 /** A five-bar: two cranks with a motor each carry two bars that meet at the tip, which goes where the two put it. */
-export function fiveBar(): Doc {
+function fiveBar(): Doc {
   const plate = shape('box', 'Plate', [0, 0, 7.5], [60, 200, 15]);
   const cranks = [-1, 1].map((s) => shape('box', `Crank ${s < 0 ? 'left' : 'right'}`, [0, s * 50, 55], [10, 10, 80], [0, 0, 0], '#e8853a'));
   const long = Math.hypot(50, 70);

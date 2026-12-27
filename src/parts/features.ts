@@ -23,7 +23,6 @@ export const isLeftHanded = (p: Params): boolean => str(p, 'hand') === 'left';
 export interface BoreDefaults {
   type?: 'none' | 'round' | 'd' | 'hex' | 'keyway';
   diameter?: number;
-  flat?: number;
 }
 
 export function boreGroup(d: BoreDefaults = {}): ParamGroup {
@@ -61,7 +60,7 @@ export function boreGroup(d: BoreDefaults = {}): ParamGroup {
         key: 'boreFlat',
         label: tr('D-flat thickness'),
         help: tr('Sets the shaft thickness from the flat to the opposite side.'),
-        default: d.flat ?? 4.5,
+        default: 4.5,
         min: 0.5,
         max: 100,
         step: 0.1,
@@ -205,13 +204,12 @@ export function boreRadius(p: Params): number {
 }
 
 /**
- * Adds the hub on top of `body` (which spans zBottom..zTop), then cuts the bore
+ * Adds the hub on top of `body` (which spans 0..zTop), then cuts the bore
  * through everything and drills the set screw holes. `outerRadius` is the body's
  * reach from the axis: a bore that would swallow the body and the hub is left out.
  */
 export function addHubAndBore(
   body: Solid,
-  zBottom: number,
   zTop: number,
   p: Params,
   q: Quality,
@@ -229,7 +227,7 @@ export function addHubAndBore(
   }
 
   if (hubH > 0) {
-    const embed = Math.min(0.05, (zTop - zBottom) / 2);
+    const embed = Math.min(0.05, zTop / 2);
     const segs = Math.max(32, arcSegments(q, TAU));
     solid = union(solid, translate(cylinder(hubR, hubH + embed, segs), [0, 0, zTop - embed]));
     top = zTop + hubH;
@@ -252,6 +250,6 @@ export function addHubAndBore(
   }
 
   const bore = boreShape(p, q);
-  if (bore) cuts.push(translate(extrude(bore, top - zBottom + 2), [0, 0, zBottom - 1]));
-  return { solid: difference(solid, ...cuts), height: top - zBottom };
+  if (bore) cuts.push(translate(extrude(bore, top + 2), [0, 0, -1]));
+  return { solid: difference(solid, ...cuts), height: top };
 }

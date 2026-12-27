@@ -30,7 +30,7 @@ export interface ToothSpec {
   filletRadius: number;
 }
 
-export interface FlankSample {
+interface FlankSample {
   /** Radius, mm. */
   r: number;
   /** Angular half-thickness of the tooth at that radius, radians. */
@@ -52,7 +52,7 @@ export interface ToothProfile {
 export const inv = (a: number) => Math.tan(a) - a;
 
 /** The most backlash a tooth of this module can give up and still have two flanks: 0.4 of the circular pitch. */
-export const maxBacklash = (module: number) => 0.4 * Math.PI * module;
+const maxBacklash = (module: number) => 0.4 * Math.PI * module;
 
 /** Backlash held to what the module allows, with a warning when it had to be reduced. */
 export function clampBacklash(backlash: number, module: number, warnings: string[]): number {
@@ -256,15 +256,15 @@ function innerArc(radius: number, a0: number, a1: number, q: Quality): Vec2[] {
   return pts;
 }
 
-/** Closed CCW outline of an external gear. Tooth 0 is centered on +X (rotated by `phase`). */
-export function gearOutline(profile: ToothProfile, teeth: number, q: Quality, phase = 0): Polygon {
+/** Closed CCW outline of an external gear. Tooth 0 is centered on +X. */
+export function gearOutline(profile: ToothProfile, teeth: number, q: Quality): Polygon {
   const f = profile.flank;
   const root = f[0];
   const tip = f[f.length - 1];
   const pitch = TAU / teeth;
   const pts: Vec2[] = [];
   for (let i = 0; i < teeth; i++) {
-    const c = phase + i * pitch;
+    const c = i * pitch;
     for (const s of f) pts.push([s.r * Math.cos(c - s.half), s.r * Math.sin(c - s.half)]);
     pts.push(...innerArc(tip.r, c - tip.half, c + tip.half, q));
     if (tip.half > 1e-9) for (let k = f.length - 1; k >= 0; k--) pts.push([f[k].r * Math.cos(c + f[k].half), f[k].r * Math.sin(c + f[k].half)]);

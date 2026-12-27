@@ -42,7 +42,7 @@
     ],
     "fileAssociations": [
       {
-        "ext": ["plastikcad", "bashcad"],
+        "ext": ["plastikcad"],
         "name": "PlastikCAD design",
         "description": "PlastikCAD design",
         "mimeType": "application/x-plastikcad",

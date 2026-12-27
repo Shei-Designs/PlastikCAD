@@ -1,6 +1,6 @@
 """Imports every exported ROS 2 package under a folder into Isaac Sim, runs it,
-and says whether it behaves. Needs Isaac Sim's own Python (the pip install,
-see the README); point ISAACSIM_PYTHON at it:
+and says whether it behaves. Needs Isaac Sim's own Python (a pip
+install of it); point ISAACSIM_PYTHON at it:
 
     ISAACSIM_PYTHON=~/isaacsim-env/bin/python pnpm smoke:isaac
 

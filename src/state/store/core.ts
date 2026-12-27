@@ -102,7 +102,7 @@ export interface EditorState {
    * Editing inside a group: the layers taken apart to reach a part of it,
    * which are put back together on Done. `before` is the scene for Cancel.
    */
-  editing: { root: string; target: string; layers: Layer[]; before: Scene } | null;
+  editing: { root: string; layers: Layer[]; before: Scene } | null;
   /** A box drawn in the viewport, for pointing at a part of a group from the structure graph. */
   highlight: { matrix: Mat; size: Vec3 } | null;
   prefs: Prefs;

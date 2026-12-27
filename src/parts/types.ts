@@ -1,7 +1,6 @@
 // Kernel-independent description of shapes. Generators only produce this data;
-// a backend (see evaluate.ts) turns it into a mesh. Keeping generators free of
-// kernel calls makes them trivially testable and leaves room for a B-rep
-// (STEP) backend later.
+// evaluate.ts turns it into a mesh, and io/stepExact.ts into the true surfaces
+// of a STEP file. Generators free of kernel calls are also easy to test.
 
 export type Vec2 = [number, number];
 export type Vec3 = [number, number, number];
@@ -14,7 +13,7 @@ export type Shape2D = Polygon[];
 
 export type Solid =
   /** Extrude along +Z from z=0. `twist` is the total rotation of the top in degrees (CCW seen from +Z). */
-  | { op: 'extrude'; shape: Shape2D; height: number; twist?: number; scaleTop?: number; divisions?: number }
+  | { op: 'extrude'; shape: Shape2D; height: number; twist?: number; divisions?: number }
   /** Revolve a (radius, z) contour around the Z axis. */
   | { op: 'revolve'; profile: Polygon; segments?: number }
   /** Cylinder / cone frustum along +Z from z=0. */
@@ -64,7 +63,6 @@ export interface Thread {
 
 export interface ExtrudeOptions {
   twist?: number;
-  scaleTop?: number;
   divisions?: number;
 }
 

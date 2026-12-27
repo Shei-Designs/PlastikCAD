@@ -26,8 +26,5 @@ export const FILE_FORMAT = 'plastikcad';
  */
 export const FILE_VERSION = 3;
 export const FILE_EXTENSION = 'plastikcad';
-/** What the app was called before it was PlastikCAD: files from then still open. */
-export const LEGACY_FORMAT = 'bashcad';
-export const LEGACY_EXTENSION = 'bashcad';
-/** Whether a file name ends in the design extension, current or old. */
-export const isDesignName = (name: string): boolean => /\.(plastikcad|bashcad)$/i.test(name);
+/** Whether a file name ends in the design extension. */
+export const isDesignName = (name: string): boolean => /\.plastikcad$/i.test(name);

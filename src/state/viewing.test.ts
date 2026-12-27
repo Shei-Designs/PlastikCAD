@@ -9,7 +9,7 @@ import type { RemoteFile } from '../sync/engine';
 import { setViewing } from '../viewing';
 
 vi.mock('./geometry', () => ({ geometry: { bounds: (node: SceneNode) => boxBounds(node), ready: async () => {}, forgetAssets: () => {}, cancel: () => {} } }));
-vi.mock('../platform', () => ({ confirm: async () => true, startupFiles: async () => [], isAndroid: () => false, isDesktop: () => false, hasKeychain: () => false }));
+vi.mock('../platform', () => ({ confirm: async () => true, startupFiles: async () => [], isAndroid: () => false, isApp: () => false, hasKeychain: () => false }));
 
 /** What the pretend Drive gives for a file; a function so that a test can make it fail. */
 let fetched: (file: RemoteFile) => Promise<string>;

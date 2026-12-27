@@ -31,7 +31,7 @@ export const LANGUAGES: readonly { id: Language; name: string }[] = [
 ];
 
 /** The forms a counted text takes, by the plural category of the count (see Intl.PluralRules). */
-export type PluralForms = { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>;
+type PluralForms = { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>;
 /** A language: each English text against its translation, a counted one (keyed by its plural) against its forms. */
 export type Catalog = Readonly<Record<string, string | PluralForms>>;
 
@@ -144,4 +144,4 @@ export const inEveryLanguage = (text: string): string[] => [text, ...Object.valu
  */
 export const mark = <T extends string>(text: T): T => text;
 /** The translation of a text that `mark` named. */
-export const marked = (text: string, params?: Params): string => own.tr(text, params);
+export const marked = (text: string): string => own.tr(text);

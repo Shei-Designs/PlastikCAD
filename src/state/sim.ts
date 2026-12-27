@@ -22,9 +22,9 @@ import { geometry } from './geometry';
 
 const M = 0.001;
 
-export type SimStatus = 'off' | 'loading' | 'ready' | 'error';
+type SimStatus = 'off' | 'loading' | 'ready' | 'error';
 
-export interface SimState {
+interface SimState {
   status: SimStatus;
   /** Why the model failed to load or run, in the engine's words. */
   error: string | null;

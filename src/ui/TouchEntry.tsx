@@ -42,7 +42,7 @@ export function openTouchEntry(entry: TouchEntry): void {
   box?.focus({ preventScroll: true });
 }
 
-export const closeTouchEntry = (): void => publish(null);
+const closeTouchEntry = (): void => publish(null);
 
 // --- a finger on a box -------------------------------------------------------
 

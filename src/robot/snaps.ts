@@ -8,7 +8,7 @@ import type { SnapPoint } from '../viewer/Viewer';
 /** Shapes and parts built round an axis along their local Z. */
 const ROUND = new Set(['cylinder', 'cone', 'torus', 'dome', 'sphere']);
 
-export const isRound = (node: SceneNode): boolean => (node.type === 'shape' && ROUND.has(node.shape)) || node.type === 'part';
+const isRound = (node: SceneNode): boolean => (node.type === 'shape' && ROUND.has(node.shape)) || node.type === 'part';
 
 /** The snap points of a node, in the design's coordinates. */
 export function snapPointsOf(node: SceneNode): SnapPoint[] {

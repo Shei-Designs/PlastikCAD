@@ -1,7 +1,7 @@
 // The names and colors of the solids in a STEP file, read from its text. The
 // library that reads the shapes (see importStep.ts) is built without the part
-// that reads those, so a bracket drawn green in a CAD program and called
-// "Bracket" came in gray and numbered. A STEP file is text, though, and says
+// that reads those: with it alone a green bracket called "Bracket" comes in gray
+// and numbered. A STEP file is text, though, and says
 // both in so many words: this reads the solids it lists, in the order it
 // lists them, each with its name, its color, how many faces it has and where
 // three of its corners are. The last two are for the reader to hold against

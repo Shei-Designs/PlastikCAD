@@ -10,7 +10,7 @@ const PRINTED_DENSITY = 0.3 * 1.24e-3;
 const round3 = (x: number): number => Number(x.toPrecision(3));
 
 /** A part's mass in grams before the kernel has weighed it: its box, printed. */
-export const boxMass = (node: SceneNode): number => node.size[0] * node.size[1] * node.size[2] * PRINTED_DENSITY;
+const boxMass = (node: SceneNode): number => node.size[0] * node.size[1] * node.size[2] * PRINTED_DENSITY;
 
 /** What a side of a joint weighs when it sticks straight out, N·m: each part's weight at half its length. */
 const lever = (side: SceneNode[], grams: (node: SceneNode) => number | null): number => side.reduce((sum, node) => sum + (((grams(node) ?? boxMass(node)) / 1000) * 9.81 * (Math.max(...node.size) / 1000)) / 2, 0);
@@ -43,7 +43,7 @@ export function jointDefaults(childSide: SceneNode[], parentSide: SceneNode[], g
  * its parent, without crossing it. Where a loop joins them both sides hold
  * the same links.
  */
-export function jointSides(robot: Robot, nodes: SceneNode[], joint: Pick<RobotJoint, 'id' | 'parent' | 'child'>): [SceneNode[], SceneNode[]] {
+function jointSides(robot: Robot, nodes: SceneNode[], joint: Pick<RobotJoint, 'id' | 'parent' | 'child'>): [SceneNode[], SceneNode[]] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const reach = (from: string): SceneNode[] => {
     const seen = new Set<string>([from]);

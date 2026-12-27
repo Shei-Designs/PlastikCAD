@@ -2,7 +2,7 @@ import { APP_NAME } from '../appInfo';
 import type { Polygon } from '../model/types';
 import { traceArcs } from './arcs';
 import { encodeText, fmt } from './format';
-import { bounds } from './outline';
+import { bounds } from '../parts/math2d';
 
 const LAYER = 'OUTLINE';
 

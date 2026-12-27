@@ -7,7 +7,7 @@ import { newId } from '../model/ops';
 import { nearestSnap, snapSteps } from '../units';
 import type { Unit } from '../units';
 
-export type Theme = 'dark' | 'light';
+type Theme = 'dark' | 'light';
 
 export interface Prefs {
   theme: Theme;
@@ -44,7 +44,7 @@ export interface Prefs {
 }
 
 /** Below this width the side panels lie over the plate instead of beside it (see `.app` in styles.css). */
-export const NARROW_WIDTH = 900;
+const NARROW_WIDTH = 900;
 export const narrowWindow = (): boolean => typeof window !== 'undefined' && window.innerWidth <= NARROW_WIDTH;
 
 const PREFS_KEY = `${FILE_FORMAT}:prefs:v1`;
@@ -65,7 +65,7 @@ export function loadPrefs(): Prefs {
     grid: saved.grid ?? true,
     units,
     snap: snapSteps(units).includes(saved.snap as number) ? (saved.snap as number) : nearestSnap(1, units),
-    // Any format the app exports: a list of its own here once forgot the newest of them.
+    // Any format the app exports, from the one list of them.
     format: FORMATS.find((f) => f.id === saved.format)?.id ?? 'stl',
     robotFormat: saved.robotFormat === 'sdf' || saved.robotFormat === 'mjcf' || saved.robotFormat === 'usd' ? saved.robotFormat : 'urdf',
     inertiaUnit: saved.inertiaUnit === 'kgm2' ? 'kgm2' : 'gcm2',

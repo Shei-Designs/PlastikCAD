@@ -1,5 +1,4 @@
-// Ported from Gearwright (src/geometry/evaluate.ts). Turns a Solid description
-// into a Manifold: what PlastikCAD's kernel builds a part with. The generator
+// Turns a Solid description into a Manifold: what PlastikCAD's kernel builds a part with. The generator
 // tests go through `evaluate` in testing.ts, which calls this the same way.
 import type { Manifold, ManifoldToplevel } from 'manifold-3d';
 import type { Solid } from './types';
@@ -21,9 +20,7 @@ export function buildSolid(k: ManifoldToplevel, solid: Solid, keep: <T extends {
         const cs = keep(new k.CrossSection(s.shape, 'EvenOdd'));
         const twist = s.twist ?? 0;
         const divisions = s.divisions ?? (twist ? Math.ceil(Math.abs(twist) / 3) : 0);
-        const scale = s.scaleTop ?? 1;
-        // The scalar form of scaleTop is mishandled by the JS bindings; always pass a vector.
-        return keep(cs.extrude(s.height, divisions, twist, [scale, scale]));
+        return keep(cs.extrude(s.height, divisions, twist));
       }
       case 'revolve': {
         const cs = keep(new k.CrossSection([s.profile], 'EvenOdd'));

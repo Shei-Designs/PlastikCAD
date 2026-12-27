@@ -31,26 +31,24 @@ export const FEATURE_KINDS: { id: FeatureKind; label: string; help: string }[] =
 /** The snaps that land on a single point. */
 export type PointKind = 'point' | 'middle' | 'quadrant' | 'facecenter' | 'center';
 
-export interface PointFeature {
+interface PointFeature {
   kind: PointKind;
   node: string;
   at: Vec3;
 }
-export interface EdgeFeature {
+interface EdgeFeature {
   kind: 'edge';
   node: string;
   a: Vec3;
   b: Vec3;
 }
-export interface FaceFeature {
+interface FaceFeature {
   kind: 'face';
   node: string;
   /** Where it was picked, on the surface. */
   at: Vec3;
   /** The face's normal; on a curved surface, the normal where it was picked. */
   normal: Vec3;
-  /** The area-weighted centre of the face. */
-  center: Vec3;
   area: number;
   flat: boolean;
   /** Which region of the index, for drawing it. */
@@ -69,7 +67,7 @@ export interface CircleFeature {
 }
 export type Feature = PointFeature | EdgeFeature | FaceFeature | CircleFeature;
 
-export interface Region {
+interface Region {
   normal: Vec3;
   center: Vec3;
   area: number;
@@ -460,7 +458,7 @@ export function closestOnSegment(a: Vec3, b: Vec3, p: Vec3): Vec3 {
 }
 
 /** The nearest point of a circle or arc to `p`. */
-export function closestOnCircle(c: Omit<CircleFeature, 'kind' | 'node'>, p: Vec3): Vec3 {
+function closestOnCircle(c: Omit<CircleFeature, 'kind' | 'node'>, p: Vec3): Vec3 {
   const d = sub(p, c.center);
   const inPlane = sub(d, scale(c.normal, dot(d, c.normal)));
   const r = length(inPlane);
@@ -532,7 +530,7 @@ export function nearestFeature(index: FeatureIndex, node: string, hit: Vec3, tri
     const region = index.regions[id];
     if (!region) return null;
     const normal: Vec3 = region.flat ? region.normal : [index.normals[triangle * 3], index.normals[triangle * 3 + 1], index.normals[triangle * 3 + 2]];
-    return { kind: 'face', node, at: hit, normal, center: region.center, area: region.area, flat: region.flat, region: id };
+    return { kind: 'face', node, at: hit, normal, area: region.area, flat: region.flat, region: id };
   }
   return null;
 }

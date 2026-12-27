@@ -71,7 +71,7 @@ async function load(req: Extract<SimRequest, { type: 'load' }>): Promise<void> {
   sim = Simulation.load(mj, req.xml, req.files, req.drive);
   lidars = req.lidars;
   touches = req.touches;
-  post({ type: 'loaded', id: req.id, bodies: sim.bodies, actuators: sim.actuators, timestep: sim.timestep, floating: sim.floating });
+  post({ type: 'loaded', id: req.id, bodies: sim.bodies, actuators: sim.actuators, floating: sim.floating });
   frame();
 }
 

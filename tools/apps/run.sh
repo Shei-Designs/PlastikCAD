@@ -2,7 +2,7 @@
 # Tries the built apps before a release: the desktop app as a binary, off the screen, and the Android app on the
 # emulator. Each is the real thing (native side, content policy, bundled files) with the tests' hook in its web
 # bundle, and is put through what the browser tests cannot reach: the native file commands, every export and
-# import, the projects folder, robot exports, the Back key. Not for CI: it needs this workstation's programs.
+# import, the projects folder, robot exports, the Back key. Not for CI: it needs programs the runners do not have.
 #
 #   pnpm check:apps            both
 #   pnpm check:apps desktop    the desktop app only

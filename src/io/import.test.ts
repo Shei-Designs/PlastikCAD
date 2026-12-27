@@ -9,7 +9,7 @@ import { scaling, translation } from '../model/math';
 import { centerMesh, centerOutline, checkedMesh, checkedOutline, fileKind, guarded, IMPORT_EXTENSIONS, importFile, namedLibrary } from './import';
 import type { Companion, ImportedModel } from './import';
 import type { OutlineShape } from '../model/types';
-import { signedArea } from './outline';
+import { signedArea } from '../parts/math2d';
 import { ByteReader } from './scan';
 
 const bytes = (s: string) => new TextEncoder().encode(s);

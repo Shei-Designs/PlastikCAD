@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { APP_NAME } from '../../appInfo';
 import { tr } from '../../i18n';
-import { isDesktop } from '../../platform';
+import { isApp } from '../../platform';
 import { linkDriveToView, listPhoneProjects, pickToView, removeFromPhone, setPrefs, unlinkDriveFromViewer, useEditor, viewProject } from '../../state/store';
 import type { PhoneProject } from '../../state/store';
 import { cancelLink, syncNow, useSyncStatus } from '../../sync/sync';
@@ -44,7 +44,7 @@ function Card({ item, opening, onOpen, onRemove }: { item: PhoneProject; opening
 
 function DriveRow() {
   const sync = useSyncStatus();
-  if (!sync.configured || !isDesktop()) return null;
+  if (!sync.configured || !isApp()) return null;
   if (!sync.linked) {
     return (
       <div className="phone-drive">

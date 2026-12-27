@@ -198,7 +198,7 @@ export const bevelGear: GeneratorDef = {
     // (a mirror, so the D-flat and set screws keep their sides), add hub and bore, turn it back so
     // the part rests on the hub.
     const flipped = translate(mirror(gear, [0, 0, 1]), [0, 0, peak]);
-    const withHub = addHubAndBore(flipped, 0, peak, p, q, warnings, backCone(tOut)[0]);
+    const withHub = addHubAndBore(flipped, peak, p, q, warnings, backCone(tOut)[0]);
     const solid = translate(mirror(withHub.solid, [0, 0, 1]), [0, 0, withHub.height]);
 
     const info: InfoItem[] = [

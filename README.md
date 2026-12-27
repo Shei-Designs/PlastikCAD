@@ -527,7 +527,7 @@ in the design file and synced with it.
   sprocket that they stand clear of one another is an error of the checks.
 - **Controllers.** The actuated joints outside the drive go under
   `ros2_control` with a joint trajectory controller (`arm_controller`) and a
-  joint state broadcaster, unless switched off, and *Scripts* whether the
+  joint state broadcaster, unless switched off, and *Starter scripts* whether the
   MuJoCo export brings its Python starters. Each such joint has a
   *Command*: *Position*, which its actuator holds, or *Torque* (*Force* on
   a slider), which a controller of your own works out. A torque joint gets
@@ -607,8 +607,8 @@ in the design file and synced with it.
   wheels grip alike at every heading and do not creep on a slope, loops closed
   by connect constraints, followers by joint
   constraints, cameras, IMUs, touch sensors and lidars (a fan of
-  rangefinders, up to 90 rays), a `home` keyframe, the floor *World* chose,
-  the meshes beside it and, with *Scripts* on, `drive.py` to drive it in
+  rangefinders, up to 90 rays), a `home` keyframe, a flat floor,
+  the meshes beside it and, with *Starter scripts* on, `drive.py` to drive it in
   MuJoCo's viewer, a Gymnasium `env.py` and a Stable-Baselines3 `train.py`. Meters, kilograms and radians, Z up; every link's frame is parallel to the
   design's axes and sits at its joint, with its meshes written in that frame;
   the base link's frame sits at the base object's own origin (the origin of
@@ -703,8 +703,6 @@ dot by the project name shows while a change is still being written.
 
 On desktop, projects are `.plastikcad` files in a projects folder, `PlastikCAD` in
 your Documents folder unless you pick another in the projects browser (Ctrl+O).
-(The app used to be called BashCAD: a `BashCAD` folder from then is renamed on
-the first start, its `.bashcad` files with it, and a `.bashcad` file still opens.)
 The browser lists every project with a thumbnail, newest first, to open,
 rename, duplicate or delete them; renaming a project renames its file. A
 project is dated by when it was last saved, which the design itself records
@@ -940,7 +938,7 @@ with the facets that lie in one plane joined: bevel gears, a worm wheel, letteri
 stretched out of round (an egg from a ball, a dome taller than half a ball,
 an oval cone), a rounded rim, and any group that holds one of these or parts in
 several colors. Flat sides are still true planes; a curve is as many flat strips as
-it has on screen, which makes a large file (some 1.6 kB a triangle), so a
+it has on screen, which makes a large file (some 2.5 kB a triangle), so a
 file takes 60,000 triangles of such objects and no more. A design or a
 selection past that gets no STEP file: where it is known beforehand (imported
 meshes and lettering), STEP is not to be had in the list of formats and the
@@ -986,10 +984,10 @@ left alone, since that is its shape.
   its origin.
 - A file of several parts (the objects of a 3MF, the materials of an OBJ, the
   meshes of a GLB) comes in as one group, its parts where the file put them,
-  each in its own color, so it looks as it did where it came from. Parts that
-  are not watertight cannot be grouped, so they come in side by side instead;
-  a GLB with pictures printed on it is one such, since the pictures' edges cut
-  its triangles.
+  each in its own color, so it looks as it did where it came from. When a
+  part is an open shell, which cannot be grouped, the file comes in as one
+  object that wears its parts' colors; parts that carry pictures of their own
+  stay apart.
 - **3MF**: every build item is a part, split further where its triangles
   carry different colors; colors come from the base materials and color
   groups. Textures and slicer settings are ignored.
@@ -1030,11 +1028,6 @@ left alone, since that is its shape.
   came along, its texture; the file's own unit and up axis are honored, so a
   Blender or ROS mesh in meters, Z up, comes in at size. Skins and morphs
   show their base mesh; animation is ignored.
-- **A file of several parts** (a part per material, in any of these formats)
-  comes in as a group when its parts are closed solids. When one of them is
-  an open shell, which cannot be grouped, the file comes in as one object
-  that wears its parts' colors; parts that carry pictures of their own stay
-  apart.
 - **STEP (.step, .stp)**: every solid of the file is a part, where the file
   put it and at its size (STEP says its unit), its curved faces cut into flat
   ones to within 0.02 mm; several solids come in as one group. The file is
@@ -1285,12 +1278,13 @@ src/
   sim/                the test drive: MuJoCo (WebAssembly) in a worker
   sync/               Google sign-in (PKCE, loopback), Drive remote, three-way merge, sync engine, large imports kept apart on the Drive
   text/               fonts, and laying words out as outlines
+  i18n/               the app's words, their French, and the glossary
   ui/                 React components
   platform.ts         desktop app, Android or plain browser: dialogs, files, drops
 src-tauri/            native window, file dialogs, reading and writing files (Rust)
-  plugins/device/     Android: reports a hardware keyboard and the on-screen keypad, writes picked documents, signs in through Play services (Kotlin)
-tools/                the simulator smoke tests (MuJoCo, ROS 2 and Gazebo in Docker, Isaac Sim), and the notices script
-fixtures/robots/      the reference robots the smoke tests export
+  plugins/device/     Android: the keyboard, the on-screen keypad and the screen's size, picking and writing documents, files opened from other apps, exports to Downloads, the share sheet, sign-in through Play services (Kotlin)
+tools/                the simulator smoke tests (MuJoCo, ROS 2 and Gazebo in Docker, Isaac Sim), the check of the built apps (apps/), the notices script
+fixtures/             the reference robots the smoke tests export (robots/), and files the import tests read
 ```
 
 A design is a flat list of nodes: shapes, parts, text, imports, pictures, and groups of

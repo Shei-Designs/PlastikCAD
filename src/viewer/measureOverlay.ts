@@ -23,7 +23,7 @@ const MEASURE_LABEL_PIXELS = 20;
  * (it takes about a second per half million), and cannot be measured until
  * that is done. Anything smaller is read on the spot, in a few milliseconds.
  */
-export const READ_APART = 50_000;
+const READ_APART = 50_000;
 
 /** Whether two features are the one thing: the same kind on the same object at the same place. */
 function sameFeature(a: Feature | null, b: Feature | null): boolean {

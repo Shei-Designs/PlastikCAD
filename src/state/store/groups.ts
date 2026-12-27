@@ -116,7 +116,7 @@ export function editInside(path: string[]): void {
   if (root.locked) return notify(tr('Unlock the object before editing inside it.'), 'error');
   const { scene, layers } = dissolve(getState().doc.scene, path);
   const target = path[path.length - 1];
-  replaceState({ ...getState(), editing: { root: root.id, target, layers, before: getState().doc.scene }, highlight: null, aligning: null, measuring: null, edging: null });
+  replaceState({ ...getState(), editing: { root: root.id, layers, before: getState().doc.scene }, highlight: null, aligning: null, measuring: null, edging: null });
   commit(scene, { selection: scene.some((n) => n.id === target) ? [target] : [] });
 }
 

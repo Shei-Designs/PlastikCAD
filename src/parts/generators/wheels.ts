@@ -62,7 +62,7 @@ function buildWheel(p: Params, q: Quality): BuildResult {
   if (dished) profile.push([inner, W], [inner, W - depth], [boss, W - depth], [boss, W]);
   profile.push([0, W]);
 
-  const { solid, height } = addHubAndBore(revolve(profile, Math.max(48, arcSegments(q, TAU))), 0, W, p, q, warnings, R);
+  const { solid, height } = addHubAndBore(revolve(profile, Math.max(48, arcSegments(q, TAU))), W, p, q, warnings, R);
   return {
     solid,
     outline: [disc(R, q), ...(boreShape(p, q) ?? [])],
@@ -348,7 +348,7 @@ function buildMecanum(p: Params, q: Quality): BuildResult {
   const body = union(lightened, held, rollers);
 
   if (boreRadius(p) > plates - 1 && boreRadius(p) < plates) warnings.push(tr('The bore is as wide as the plates that hold the rollers.'));
-  const { solid, height } = addHubAndBore(body, 0, W, p, q, warnings, plates);
+  const { solid, height } = addHubAndBore(body, W, p, q, warnings, plates);
   return {
     solid,
     outline: [disc(R, q), ...(boreShape(p, q) ?? [])],

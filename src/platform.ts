@@ -1,4 +1,4 @@
-// The one module that knows whether the UI runs in the desktop app (Tauri) or
+// The one module that knows whether the UI runs in the app (Tauri) or
 // in a plain browser, as it does during development (`pnpm dev`). Tauri's
 // window, webview and dialog modules are imported on demand, so the browser
 // never loads them.
@@ -20,12 +20,16 @@ export interface PickedFile {
   bytes: Uint8Array;
 }
 
-export function isDesktop(): boolean {
+/** The app itself, on the desktop or on Android: not a page in a browser. */
+export function isApp(): boolean {
   return isTauri();
 }
 
+/** The app on the desktop: the only one with a keychain, and with updates of its own. */
+const onDesktop = (): boolean => isTauri() && !isAndroid();
+
 /** Whether there may be a system keychain to keep a secret in: the desktop app only (see `secret_read` in lib.rs). */
-export const hasKeychain = (): boolean => isTauri() && !isAndroid();
+export const hasKeychain = onDesktop;
 /** The secret the app keeps in the system's keychain, or null when it keeps none. Rejects where there is no keychain to ask. */
 export const secretRead = (): Promise<string | null> => command<string | null>('secret_read');
 export const secretWrite = (secret: string): Promise<void> => command('secret_write', { secret });
@@ -43,7 +47,7 @@ export interface AppUpdate {
  * in the desktop app, which is the only one that updates itself.
  */
 export async function findAppUpdate(): Promise<AppUpdate | null> {
-  if (!isTauri() || isAndroid()) return null;
+  if (!onDesktop()) return null;
   const { check } = await import('@tauri-apps/plugin-updater');
   const update = await check({ timeout: 20_000 });
   if (!update) return null;
@@ -64,13 +68,13 @@ export async function findAppUpdate(): Promise<AppUpdate | null> {
 }
 
 /** Whether this copy of the app can put a newer version in its own place (see `can_self_update` in lib.rs). */
-export const canSelfUpdate = (): Promise<boolean> => (isTauri() && !isAndroid() ? command<boolean>('can_self_update') : Promise.resolve(false));
+export const canSelfUpdate = (): Promise<boolean> => (onDesktop() ? command<boolean>('can_self_update') : Promise.resolve(false));
 /** Starts the app again, once an update is in place. */
 export const relaunch = (): Promise<void> => command('relaunch');
 /** Opens the page the releases are on, in the browser. */
 export const openReleases = (): Promise<void> => command('open_releases');
 /** The desktop app proper, which updates itself: not the Android app, not a browser. */
-export const updatesItself = (): boolean => isTauri() && !isAndroid();
+export const updatesItself = onDesktop;
 
 /** The Android app: the Tauri shell in an Android webview. */
 export function isAndroid(): boolean {
@@ -82,7 +86,7 @@ export function isAndroid(): boolean {
  * system is asked about the screen itself, since a tablet showing two apps side by side gives each a phone's width.
  */
 export async function phoneScreen(): Promise<boolean> {
-  if (isTauri() && !isAndroid()) return false;
+  if (onDesktop()) return false;
   if (isAndroid()) {
     const told = await device<{ shorterSide?: number }>('state').catch(() => null);
     if (told?.shorterSide) return told.shorterSide < TABLET_WIDTH;
@@ -207,7 +211,7 @@ async function nameOf(path: string): Promise<string> {
   return asked ?? segment;
 }
 
-/** Where a file is to be saved: a path on desktop, a document URI on Android, or just a name in the browser (a download). */
+/** Where a file is to be saved: a path in the app, or just a name in the browser (a download). */
 export interface SaveTarget {
   path: string | null;
   name: string;
@@ -253,19 +257,15 @@ export async function realPath(path: string): Promise<string | null> {
 }
 
 /**
- * Asks where to save: the native dialog on desktop and Android, nothing in
- * the browser (a download goes where the browser puts it). Null if canceled.
- * `mime` is what Android creates the document as.
+ * Asks where to save: the native dialog on desktop, nothing in the browser
+ * (a download goes where the browser puts it). Null if canceled.
  */
-export async function chooseSave(suggestedName: string, filters: FileFilter[], mime: string): Promise<SaveTarget | null> {
+export async function chooseSave(suggestedName: string, filters: FileFilter[]): Promise<SaveTarget | null> {
   if (!isTauri()) return { path: null, name: suggestedName };
   const { save } = await import('@tauri-apps/plugin-dialog');
-  // Android keeps the type the document was created with; given as a MIME type (which the plugin passes
-  // through as it is), rather than left to the extension, which the system may not know. The device
-  // plugin picks a type the name survives, as the system adds the extension it knows for a type.
-  const picked = await save({ defaultPath: suggestedName, filters: isAndroid() ? [{ name: filters[0]?.name ?? mime, extensions: [await androidMime(suggestedName, mime)] }] : filters });
+  const picked = await save({ defaultPath: suggestedName, filters });
   if (!picked) return null;
-  const path = isAndroid() ? picked : withExtension(picked, filters);
+  const path = withExtension(picked, filters);
   const name = await nameOf(path);
   // The dialog asked before replacing a file of the name as it was typed. With its ending added the name is
   // another, and a file may be there already that the dialog never looked at.
@@ -286,12 +286,6 @@ export function withExtension(path: string, filters: FileFilter[]): string {
   if (wanted.length === 0) return path;
   const extension = /\.([^./\\]+)$/.exec(path)?.[1].toLowerCase();
   return extension && wanted.includes(extension) ? path : `${path}.${wanted[0]}`;
-}
-
-/** Android: the type to create a document of this name as, for the name to be kept. */
-async function androidMime(name: string, mime: string): Promise<string> {
-  const answer = await device<{ mime: string }>('mime_for', { name, mime }).catch(() => null);
-  return answer?.mime ?? mime;
 }
 
 /** Writes to a place chosen with `chooseSave`. */
@@ -319,7 +313,7 @@ export interface BundleFile {
  * name the bundle got (the chosen one, less its extension) and returns the
  * files. Resolves with where they went, or null if canceled.
  */
-export async function saveBundle(suggestedName: string, filters: FileFilter[], mime: string, make: (base: string) => BundleFile[]): Promise<{ where: string; uris: string[] } | null> {
+export async function saveBundle(suggestedName: string, filters: FileFilter[], make: (base: string) => BundleFile[]): Promise<{ where: string; uris: string[] } | null> {
   const base = (name: string) => name.replace(/\.[^.]+$/, '');
   if (!isTauri()) {
     const files = make(base(suggestedName));
@@ -333,7 +327,7 @@ export async function saveBundle(suggestedName: string, filters: FileFilter[], m
     for (const file of make(folder)) uris.push((await exportToAppFolder(folder, file.name, file.bytes, file.mime)).uri);
     return { where: `Download/PlastikCAD/${folder}`, uris };
   }
-  const target = await chooseSave(suggestedName, filters, mime);
+  const target = await chooseSave(suggestedName, filters);
   if (!target) return null;
   const folder = target.path!.slice(0, target.path!.length - target.name.length);
   for (const file of make(base(target.name))) await writePath(folder + file.name, file.bytes);
@@ -347,19 +341,19 @@ export async function saveAs(suggestedName: string, filters: FileFilter[], bytes
     const exported = await exportToAppFolder('', suggestedName, bytes, mime);
     return { path: exported.path, name: suggestedName, uri: exported.uri };
   }
-  const target = await chooseSave(suggestedName, filters, mime);
+  const target = await chooseSave(suggestedName, filters);
   if (!target) return null;
   await writeTarget(target, bytes, mime);
   return target;
 }
 
-/** Desktop only: overwrite a known path atomically. */
+/** App only: overwrite a known path atomically. */
 export async function writePath(path: string, bytes: Uint8Array): Promise<void> {
   // The bytes are the request body, so the path travels in a header, and header values must be ASCII.
   await command<void>('write_file', bytes, { path: encodeURIComponent(path) });
 }
 
-/** A design in the projects folder, as the desktop app lists them. */
+/** A design in the projects folder, as the app lists them. */
 export interface DesignEntry {
   name: string;
   path: string;
@@ -368,33 +362,33 @@ export interface DesignEntry {
   modified: number;
 }
 
-/** Desktop only: the designs directly inside a folder. A missing folder is made, unless `create` is false: it then holds nothing. */
+/** App only: the designs directly inside a folder. A missing folder is made, unless `create` is false: it then holds nothing. */
 export async function listDesigns(dir: string, create = true): Promise<DesignEntry[]> {
   return command<DesignEntry[]>('list_designs', { dir, create });
 }
 
-/** Desktop only: takes away the folder of a project's earlier saves, if it holds none. */
+/** App only: takes away the folder of a project's earlier saves, if it holds none. */
 export async function removeHistoryFolder(path: string): Promise<void> {
   await command<void>('remove_history_folder', { path });
 }
 
-/** Desktop only: the first `limit` bytes of a file. */
+/** App only: the first `limit` bytes of a file. */
 export async function readHead(path: string, limit: number): Promise<Uint8Array> {
   const data = await command<ArrayBuffer | number[]>('read_head', { path, limit });
   return data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
 }
 
-/** Desktop only. */
+/** App only: deletes a design by its path. */
 export async function removeFile(path: string): Promise<void> {
   await command<void>('remove_file', { path });
 }
 
-/** Desktop only: renames or moves a file; fails rather than replace an existing one. */
+/** App only: renames or moves a file; fails rather than replace an existing one. */
 export async function moveFile(from: string, to: string): Promise<void> {
   await command<void>('move_file', { from, to });
 }
 
-/** Desktop only: where projects go unless the user picked a folder; `fixed` where no other folder can be chosen (Android). */
+/** App only: where projects go unless the user picked a folder; `fixed` where no other folder can be chosen (Android). */
 export async function defaultProjectsDir(): Promise<{ path: string; fixed: boolean }> {
   return command<{ path: string; fixed: boolean }>('default_projects_dir');
 }
@@ -500,7 +494,7 @@ export const canDelete = (path: string | null): boolean => isTauri() && path !==
 /** Deletes a file the user picked or opened: by path on desktop, through its provider on Android. */
 export async function deleteFile(path: string): Promise<void> {
   if (path.includes('://')) return void (await device('delete_document', { uri: path }));
-  await command<void>('delete_file', { path });
+  await removeFile(path);
 }
 
 export function setWindowTitle(title: string): void {
