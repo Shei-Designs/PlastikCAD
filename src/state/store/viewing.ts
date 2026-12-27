@@ -12,7 +12,7 @@ import type { Doc } from '../../model/types';
 import * as platform from '../../platform';
 import type { PickedFile } from '../../platform';
 import type { RemoteFile } from '../../sync/engine';
-import { fetchProject, forgetProject, initSync, linkAccount, unlinkAccount } from '../../sync/sync';
+import { fetchPreview, fetchProject, forgetProject, initSync, linkAccount, unlinkAccount } from '../../sync/sync';
 import { geometry } from '../geometry';
 import { openProjectStore, projectStore } from '../projects';
 import type { ProjectInfo } from '../projects';
@@ -64,6 +64,38 @@ export async function startViewer(): Promise<void> {
 }
 
 export const listPhoneProjects = async (there: RemoteFile[]): Promise<PhoneProject[]> => joinProjects(await listProjects(), there);
+
+/** The previews of the projects on the Drive, by the save each is of: a list drawn again asks for none twice. */
+const previews = new Map<string, Promise<string | null>>();
+/** How many previews are fetched at once. */
+const AT_ONCE = 4;
+let fetching = 0;
+const waiting: (() => void)[] = [];
+
+/** The preview of a project that is not here, or is older here; null when there is none to be had. */
+export function previewOf(file: RemoteFile): Promise<string | null> {
+  const save = `${file.id} ${file.revision ?? file.modified}`;
+  const known = previews.get(save);
+  if (known) return known;
+  const asked = (async () => {
+    if (fetching >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+    else fetching++;
+    try {
+      return await fetchPreview(file);
+    } catch {
+      // A card without its preview is still a card; asked for again the next time the list is drawn.
+      previews.delete(save);
+      return null;
+    } finally {
+      // The place goes to the next in line, or is free again.
+      const next = waiting.shift();
+      if (next) next();
+      else fetching--;
+    }
+  })();
+  previews.set(save, asked);
+  return asked;
+}
 
 /** Which opening was asked for last: one that took longer to come down does not take the screen from it. */
 let asked = 0;

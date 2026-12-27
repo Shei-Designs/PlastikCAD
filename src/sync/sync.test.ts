@@ -1,7 +1,7 @@
 // The sync engine against an in-memory store and a fake remote, the merge, and
 // the Drive client against a fake fetch.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyDoc, parseDoc, serializeDoc } from '../model/file';
+import { emptyDoc, parseDoc, readHeader, serializeDoc } from '../model/file';
 import { makeShape, newId } from '../model/ops';
 import type { Doc, SceneNode } from '../model/types';
 import { MemoryProjects } from '../state/projects';
@@ -614,6 +614,18 @@ describe('Google Drive remote', () => {
     await expect(drive.remove(file)).rejects.toThrow('only read');
     await expect(drive.folder()).rejects.toThrow('only read');
     expect(new Set(methods)).toEqual(new Set(['GET']));
+  });
+
+  it('fetches only the start of a design for its header', async () => {
+    const asked: (string | null)[] = [];
+    const text = serializeDoc({ ...emptyDoc(), name: 'Lid', thumb: 'data:image/jpeg;base64,AAAA' });
+    const drive = new DriveRemote(async (_url, init) => {
+      asked.push(new Headers(init?.headers).get('range'));
+      return new Response(text.slice(0, 1024), { status: 206 });
+    });
+    const head = await drive.head({ id: 'f', name: 'Lid.plastikcad', projectId: 'p', revision: 'r', modified: 0 }, 1024);
+    expect(asked).toEqual(['bytes=0-1023']);
+    expect(readHeader(head)?.thumb).toBe('data:image/jpeg;base64,AAAA');
   });
 
   it('makes its folder when there is none, lists page by page and keeps only designs', async () => {

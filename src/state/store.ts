@@ -204,6 +204,7 @@ export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, setEdges, re
 export {
   startViewer,
   listPhoneProjects,
+  previewOf,
   viewProject,
   viewFiles,
   pickToView,
