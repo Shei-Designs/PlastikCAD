@@ -20,7 +20,8 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/plastikcad-apps.XXXXXX")
 port=${APPS_DRIVER_PORT:-4455}
 status=0
 
-# One run at a time: two would take the same driver port and the same emulator, and fail each other.
+# One run at a time: two would take the same driver port and the same emulator, and fail each other. The Android half
+# is started without the lock (9>&-): the adb server it starts stays up after it, and would keep the lock with it.
 exec 9> /tmp/plastikcad-apps.lock
 if ! flock -n 9; then
   echo "Another run of these checks is going on: wait for it to end." >&2
@@ -79,10 +80,10 @@ desktop() {
 
 case "$what" in
   desktop) desktop || status=$? ;;
-  android) "$here/android.sh" "$work" || status=$? ;;
+  android) "$here/android.sh" "$work" 9>&- || status=$? ;;
   all)
     desktop || status=$?
-    "$here/android.sh" "$work" || status=$?
+    "$here/android.sh" "$work" 9>&- || status=$?
     ;;
   *) echo "Usage: pnpm check:apps [desktop|android|all]" >&2; exit 2 ;;
 esac
