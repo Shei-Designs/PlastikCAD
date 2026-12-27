@@ -1412,6 +1412,45 @@ select:disabled,
   margin-bottom: 4px;
 }
 
+/* The finished edges: a line for each set, the one being changed opened under its own. */
+.edge-set {
+  margin-bottom: 6px;
+}
+
+.edge-set.on {
+  padding: 4px 8px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 8px;
+}
+
+.edge-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.edge-name {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.edge-name:disabled {
+  cursor: default;
+}
+
+.edge-note {
+  margin: 2px 0 4px;
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
 /* The picture takes the row; the Tile toggle keeps to its word. */
 .texture-row {
   display: flex;

@@ -1,0 +1,130 @@
+// Edge mode: rounding and chamfering the edges of one object. What is chosen
+// is kept on the object as sets of edges finished alike (see `EdgeSet`); each
+// change to them is an edit like any other, so that it shows at once and can
+// be undone.
+import { lineAt } from '../../geometry/edges';
+import type { EdgeLine } from '../../geometry/edges';
+import { geomKey } from '../../model/geomKey';
+import { withoutEdges } from '../../model/math';
+import type { EdgeSet, SceneNode } from '../../model/types';
+import { geometry } from '../geometry';
+import { abortAlignPreview, commit, fail, getState, notify, set } from './core';
+import { tr } from '../../i18n';
+
+/** What the next new set starts with: what the last one was given. */
+let last: Pick<EdgeSet, 'style' | 'size'> | null = null;
+/** 2 mm, or a sixteenth of an inch. */
+const firstSize = (): number => (getState().prefs.units === 'in' ? 1.5875 : 2);
+
+const nodeOf = (id: string): SceneNode | undefined => getState().doc.scene.find((n) => n.id === id);
+/** What decides where an object's edges are: its shape with none of them finished, and its size. */
+const linesKey = (node: SceneNode): string => `${geomKey(withoutEdges(node))}|${node.size.join('x')}`;
+
+/** Offers the edges of an object to pick: for the set numbered `index`, or for a new one. */
+export function startEdging(id: string, index: number | null = null): void {
+  abortAlignPreview();
+  const node = nodeOf(id);
+  if (!node || node.type === 'picture' || node.locked) return;
+  const own = index === null ? undefined : node.edges?.[index];
+  set({
+    edging: { node: id, set: own ? index : null, style: own?.style ?? last?.style ?? 'round', size: own?.size ?? last?.size ?? firstSize(), key: '', lines: null },
+    aligning: null,
+    measuring: null,
+    placing: null,
+    selection: [id],
+  });
+  void findEdges();
+}
+
+export function stopEdging(): void {
+  if (getState().edging) set({ edging: null });
+}
+
+/** Finds the edges of the object as it is now, where that is not what they were found for; called whenever the design changes. */
+export async function findEdges(): Promise<void> {
+  const { edging } = getState();
+  if (!edging) return;
+  const node = nodeOf(edging.node);
+  if (!node || node.locked) return stopEdging();
+  // Undo may have taken the set away that was being changed.
+  const index = edging.set !== null && node.edges?.[edging.set] ? edging.set : null;
+  const own = index === null ? undefined : node.edges![index];
+  const next = { ...edging, set: index, style: own?.style ?? edging.style, size: own?.size ?? edging.size };
+  const key = linesKey(node);
+  if (key === edging.key) {
+    if (next.set !== edging.set || next.style !== edging.style || next.size !== edging.size) set({ edging: next });
+    return;
+  }
+  set({ edging: { ...next, key, lines: null } });
+  let lines: EdgeLine[] | null = null;
+  try {
+    const worker = await geometry.prepare([node], getState().doc.assets);
+    lines = await worker.edgeLines(node);
+  } catch (e) {
+    fail(e);
+  }
+  // Another object, or this one changed meanwhile, has asked for its own.
+  if (getState().edging?.key !== key) return;
+  if (!lines) return stopEdging();
+  if (lines.length === 0) {
+    notify(tr('This object has no edges to round.'));
+    return stopEdging();
+  }
+  set({ edging: { ...getState().edging!, lines } });
+}
+
+/** The numbers of the lines each set of an object is on. */
+export const linesOfSets = (node: SceneNode, lines: EdgeLine[]): number[][] => (node.edges ?? []).map((s) => s.spots.map((spot) => lineAt(lines, spot, node.size)));
+
+/** Puts an object's sets in place of the ones it has; ones with no edge left are dropped, and edge mode keeps to the one numbered `index`. */
+function change(node: SceneNode, edges: EdgeSet[], index: number | null, merge?: string): void {
+  const kept = edges.filter((s) => s.spots.length > 0);
+  const next = { ...node, edges: kept };
+  if (kept.length === 0) delete (next as SceneNode).edges;
+  const { edging } = getState();
+  commit(
+    getState().doc.scene.map((n) => (n === node ? next : n)),
+    { merge },
+  );
+  if (edging?.node !== node.id) return;
+  const own = index === null ? -1 : kept.indexOf(edges[index]);
+  set({ edging: { ...edging, set: own < 0 ? null : own } });
+}
+
+/** An edge clicked on the plate: it joins the set being changed, out of any other, or leaves it. */
+export function pickEdge(line: number): void {
+  const { edging } = getState();
+  const node = edging && nodeOf(edging.node);
+  if (!node || node.locked || !edging.lines?.[line]) return;
+  const on = linesOfSets(node, edging.lines);
+  const sets = node.edges ?? [];
+  const index = edging.set ?? sets.length;
+  const had = edging.set !== null && on[index].includes(line);
+  const edges = sets.map((s, i) => (on[i].includes(line) ? { ...s, spots: s.spots.filter((_, k) => on[i][k] !== line) } : s));
+  if (!had) {
+    const own = edges[index] ?? { style: edging.style, size: edging.size, spots: [] };
+    edges[index] = { ...own, spots: [...own.spots, edging.lines[line].spot] };
+  }
+  change(node, edges, index);
+}
+
+/** Changes how a set is finished; with none being changed yet, what the next one starts with. */
+export function setEdges(id: string, index: number | null, patch: Partial<Pick<EdgeSet, 'style' | 'size'>>): void {
+  const { edging } = getState();
+  const node = nodeOf(id);
+  if (!node || node.locked) return;
+  const own = index === null ? edging : node.edges?.[index];
+  if (!own) return;
+  last = { style: patch.style ?? own.style, size: patch.size ?? own.size };
+  if (edging?.node === id) set({ edging: { ...edging, ...last } });
+  if (index !== null) change(node, node.edges!.map((s, i) => (i === index ? { ...s, ...patch } : s)), edging?.set ?? null, `edges:${id}:${index}`);
+}
+
+/** Makes the edges of a set sharp again. */
+export function removeEdges(id: string, index: number): void {
+  const node = nodeOf(id);
+  if (!node?.edges?.[index] || node.locked) return;
+  const { edging } = getState();
+  const edges = node.edges.map((s, i) => (i === index ? { ...s, spots: [] } : s));
+  change(node, edges, edging?.set ?? null);
+}

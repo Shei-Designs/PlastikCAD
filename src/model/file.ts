@@ -11,7 +11,7 @@ import { GENERATORS, RENAMED_PARTS, getGenerator } from '../parts/generators';
 import { sanitizeParams } from '../parts/generators/types';
 import { newId, usedAssets } from './ops';
 import { TEXT_FONTS } from './types';
-import type { Asset, Doc, OutlineShape, PartParamValue, Scene, SceneNode, ShapeKind, Texture, Vec3 } from './types';
+import type { Asset, Doc, EdgeSet, OutlineShape, PartParamValue, Scene, SceneNode, ShapeKind, Texture, Vec3 } from './types';
 import { COLLISION_KINDS, DRIVE_KINDS, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, WORLDS, defaultSensor } from '../robot/types';
 import type { CollisionKind, CollisionShape, Drive, DriveRole, JointType, MassSpec, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
 
@@ -79,6 +79,7 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     hole: node.hole || undefined,
     color: node.color,
     texture: node.texture ? { asset: node.texture.asset, mode: node.texture.mode, scale: node.texture.scale, turn: node.texture.turn || undefined } : undefined,
+    edges: node.edges?.length ? node.edges.map((set) => ({ style: set.style, size: set.size, spots: set.spots.map(({ at, out }) => ({ at, out })) })) : undefined,
     hidden: node.hidden || undefined,
     locked: node.locked || undefined,
     ghost: node.ghost || undefined,
@@ -237,6 +238,8 @@ function only(record: Record<string, unknown>, known: ReadonlySet<string>): void
 /** The fields this build writes for an object: those of `canonical`, whatever the object. */
 const NODE_FIELDS: ReadonlySet<string> = new Set(Object.keys(canonical({ id: '', name: '', pos: [0, 0, 0], rot: [0, 0, 0], size: [1, 1, 1], hole: false, color: '', type: 'shape', shape: 'box', params: {} })));
 const TEXTURE_FIELDS = new Set(['asset', 'mode', 'scale', 'turn']);
+const EDGE_FIELDS = new Set(['style', 'size', 'spots']);
+const SPOT_FIELDS = new Set(['at', 'out']);
 const CURVE_FIELDS = new Set(['kind', 'angle', 'flip', 'thickness']);
 /** The fields this build writes for a robot and what is in it (see `canonicalRobot`; a test holds the two together). */
 export const ROBOT_FIELDS = {
@@ -301,6 +304,7 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
     ...(raw.locked === true ? { locked: true } : {}),
     ...(raw.ghost === true ? { ghost: true } : {}),
     ...(readTexture(raw.texture, assets) ?? {}),
+    ...(readEdgeSets(raw.edges) ?? {}),
     ...(typeof raw.note === 'string' && raw.note.trim() ? { note: raw.note.slice(0, MAX_NOTE) } : {}),
   };
   if (raw.type === 'shape' && raw.shape === 'tube') {
@@ -339,7 +343,7 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
     if (typeof raw.asset !== 'string' || assets[raw.asset]?.kind !== 'image') return null;
     const mapping = oneOf<'wrap' | 'flat'>(raw.mapping, (m) => m === 'wrap' || m === 'flat') ?? 'flat';
     const angle = typeof raw.angle === 'number' && Number.isFinite(raw.angle) ? Math.min(360, Math.max(1, raw.angle)) : 120;
-    const { texture: _dropped, ...plain } = base;
+    const { texture: _dropped, edges: _sharp, ...plain } = base;
     return { ...plain, type: 'picture', asset: raw.asset, mapping, angle, hole: false, natural: [1, 1, 1] };
   }
   if (raw.type === 'part') {
@@ -386,6 +390,26 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
   // The kinds read above are all there are.
   oneOf(raw.type, () => false);
   return null;
+}
+
+/** An object's finished edges, as far as each is whole: a set with no size or no edge left to it is none. */
+function readEdgeSets(raw: unknown): { edges: EdgeSet[] } | null {
+  if (!Array.isArray(raw)) return null;
+  const point = (v: unknown): Vec3 | null => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? (v as Vec3) : null);
+  const edges = raw.flatMap((set): EdgeSet[] => {
+    if (!isRecord(set) || !Array.isArray(set.spots)) return [];
+    only(set, EDGE_FIELDS);
+    const style = oneOf<EdgeSet['style']>(set.style, (v) => v === 'round' || v === 'chamfer');
+    if (!style || typeof set.size !== 'number' || !Number.isFinite(set.size) || set.size <= 0) return [];
+    const spots = set.spots.flatMap((spot) => {
+      if (!isRecord(spot)) return [];
+      only(spot, SPOT_FIELDS);
+      const [at, out] = [point(spot.at), point(spot.out)];
+      return at && out ? [{ at, out }] : [];
+    });
+    return spots.length ? [{ style, size: set.size, spots }] : [];
+  });
+  return edges.length ? { edges } : null;
 }
 
 /** A texture whose image is in the design; anything else is left off. */

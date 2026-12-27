@@ -6,6 +6,7 @@ import type { MeshData } from '../geometry/mesh';
 import type { PartNode } from '../model/types';
 import { parseStep } from './importStep';
 import { loadOcc } from './occ';
+import type { ExactTools } from './stepExact';
 import { STEP_TRIANGLES, writeStep } from './stepExport';
 
 let oc: OpenCascadeInstance;
@@ -54,6 +55,9 @@ function volume(mesh: MeshData): number {
 
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 const count = (step: string, entity: string): number => (step.match(new RegExp(`\\b${entity}\\(`, 'g')) ?? []).length;
+
+/** For objects that ask the kernel nothing. */
+const tools: ExactTools = { partBox: () => null, finishedEdges: () => [] };
 
 describe('STEP export', () => {
   it('writes a box as one solid of six planes, with its name and its color', () => {
@@ -132,12 +136,12 @@ describe('STEP export', () => {
   it('counts the triangles of the whole file: objects that fit one by one and not together get no file', () => {
     // Twelve triangles to a box, and room for thirty: the third takes the file past it, and all three are named.
     const boxes = ['One', 'Two', 'Three'].map((name) => ({ name, color: '#ffffff', mesh: box(1, 1, 1) }));
-    expect(() => writeStep(oc, boxes, { partBox: () => null }, 30)).toThrow('Too detailed for a STEP file: "One", "Two", "Three".');
+    expect(() => writeStep(oc, boxes, tools, 30)).toThrow('Too detailed for a STEP file: "One", "Two", "Three".');
     // Of more than three, the first three and how many more.
     const five = [...boxes, { name: 'Four', color: '#ffffff', mesh: box(1, 1, 1) }, { name: 'Five', color: '#ffffff', mesh: box(1, 1, 1) }];
-    expect(() => writeStep(oc, five, { partBox: () => null }, 50)).toThrow('Too detailed for a STEP file: "One", "Two", "Three" and 2 more.');
+    expect(() => writeStep(oc, five, tools, 50)).toThrow('Too detailed for a STEP file: "One", "Two", "Three" and 2 more.');
     // The same three with the room they need all go out.
-    expect(writeStep(oc, boxes, { partBox: () => null }, 36).warnings).toEqual([]);
+    expect(writeStep(oc, boxes, tools, 36).warnings).toEqual([]);
   });
 
   // The last of the file: it gives up the library the others were written with.
@@ -150,18 +154,18 @@ describe('STEP export', () => {
       throw new WebAssembly.RuntimeError('memory access out of bounds');
     };
     // The trap is passed on, not taken for a part that has no exact form.
-    expect(() => writeStep(oc, objects, { partBox: trap })).toThrow(WebAssembly.RuntimeError);
+    expect(() => writeStep(oc, objects, { ...tools, partBox: trap })).toThrow(WebAssembly.RuntimeError);
     const fresh = await load();
     expect(fresh).not.toBe(oc);
     // Asked again, the fresh one is the one in use.
     expect(await load()).toBe(fresh);
     // The object that met the trap is not rebuilt a second time: its box is not asked for, and it goes out as its facets.
-    const again = writeStep(fresh, objects, { partBox: trap });
+    const again = writeStep(fresh, objects, { ...tools, partBox: trap });
     expect(again.warnings).toEqual([]);
     expect(again.exact).toBe(0);
     expect(count(text(again.bytes), 'ADVANCED_FACE')).toBe(6);
     // A part that has no exact form is no trap: the library is kept.
-    writeStep(fresh, [{ ...objects[0], node: { ...node, part: 'bevel' } }], { partBox: () => null });
+    writeStep(fresh, [{ ...objects[0], node: { ...node, part: 'bevel' } }], tools);
     expect(await load()).toBe(fresh);
   }, 60_000);
 });

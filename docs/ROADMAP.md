@@ -60,10 +60,10 @@ By touch (review 3):
 From review 6's list of what people would look for and not find, taken up
 after version 0.3.0:
 
-- **Fillet or chamfer of a chosen edge** (item 3): pick an edge and give a
-  radius, instead of lining the edge cutter up by hand.
-
-*Intersect* (item 5) is built: a group that keeps only what its solids share.
+- *Fillet or chamfer of a chosen edge* (item 3) is built: *Round edges…* in an
+  object's panel. Left as it is: rounded edges that meet at a corner meet in a
+  crease, where a CAD program makes a ball.
+- *Intersect* (item 5) is built: a group that keeps only what its solids share.
 
 Not decided: hollowing a solid to a wall thickness (item 4), drawing a
 profile in the app (item 6), a drawing with dimensions (item 9).

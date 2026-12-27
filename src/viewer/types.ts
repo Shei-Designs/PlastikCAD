@@ -3,6 +3,7 @@
 // it points out (markers, snap points, the boxes to type a value in).
 import type { Feature, FeatureIndex, FeatureKind } from '../geometry/features';
 import type { MeshData } from '../geometry/mesh';
+import type { EdgeLine } from '../geometry/edges';
 import type { Measurement } from '../geometry/measure';
 import type { Bounds, Mat } from '../model/math';
 import type { SceneNode, Vec3 } from '../model/types';
@@ -59,6 +60,11 @@ export interface ViewerOptions {
    * they measure, drawn as a line between the nearest points with the figure on it.
    */
   measure: { kinds: FeatureKind[]; picks: Feature[]; result: Measurement | null } | null;
+  /**
+   * Edge mode: the edges of an object to pick from (in its own frame, at its size), the numbers of those in the set
+   * being changed and of those in its other sets, and how far (mm) a filled edge may stand out in front of itself.
+   */
+  edging: { node: SceneNode; lines: EdgeLine[]; picked: number[]; others: number[]; clearance: number } | null;
   /** The handles of one selected object follow its own axes instead of the design's. */
   objectAxes: boolean;
   /** A panel is laying the selection out (the Array panel): the view turns and zooms, but nothing in it is picked or moved. */
@@ -126,6 +132,8 @@ export interface ViewerEvents {
   onMarkerDrop(): void;
   /** Robot mode: one of the other joints or sensors drawn on the plate was clicked. */
   onMarkerPick(id: string): void;
+  /** Edge mode: an edge clicked on the plate, by its number. */
+  onEdgePick(line: number): void;
   /** Measure mode: a feature clicked on the plate. */
   onMeasurePick(feature: Feature): void;
   /**

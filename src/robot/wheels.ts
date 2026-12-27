@@ -5,7 +5,7 @@
 // hub glued to it changes nothing. A wheel stretched unevenly, or one whose
 // rollers leave gaps, is no longer the wheel its settings describe.
 import type { MeshData } from '../geometry/mesh';
-import { apply, multiply, nodeMatrix, translation } from '../model/math';
+import { apply, contentMatrix, multiply, translation } from '../model/math';
 import type { Mat } from '../model/math';
 import type { PartNode, SceneNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
@@ -32,12 +32,12 @@ export function evenScale(to: Mat): number | null {
 }
 
 /** Every part of the Wheels family in an object, itself or merged into it (holes aside), with the transform from the part's built shape to the design. */
-export function wheelParts(node: SceneNode, to: Mat = nodeMatrix(node)): { part: PartNode; to: Mat }[] {
+export function wheelParts(node: SceneNode, to: Mat = contentMatrix(node)): { part: PartNode; to: Mat }[] {
   if (node.hole || node.hidden) return [];
   if (node.type === 'part') return WHEEL_PARTS.includes(node.part) ? [{ part: node, to }] : [];
   // What is left of a wheel where it overlaps something else is no wheel.
   if (node.type !== 'group' || node.overlap) return [];
-  return node.children.flatMap((c) => wheelParts(c, multiply(to, nodeMatrix(c))));
+  return node.children.flatMap((c) => wheelParts(c, multiply(to, contentMatrix(c))));
 }
 
 /** Whether an object is a wheel or a track from the Wheels parts, or holds one. */

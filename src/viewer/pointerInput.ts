@@ -17,6 +17,7 @@ import type { GripBox } from './dragMath';
 import { LONG_PRESS_MS, NO_PEN, penHeard, pressOwner } from './gesture';
 import type { PenState, PressPhase } from './gesture';
 import type { Handle, Handles } from './handles';
+import type { EdgeOverlay } from './edgeOverlay';
 import type { MeasureOverlay } from './measureOverlay';
 import { TapWatch } from './multiTap';
 import type { HistoryStep } from './multiTap';
@@ -40,8 +41,8 @@ type Drag =
   | { mode: 'pending-move'; x: number; y: number; nodes: SceneNode[]; plane: Plane; origin: Vector3; select?: string }
   /** A finger on empty space: the camera has it unless it lifts without moving (clears the selection) or stays put (box selection). */
   | { mode: 'pending-tap'; x: number; y: number }
-  /** Measuring, a finger on a feature: picked once the finger lifts, since a second finger makes it a camera gesture instead. */
-  | { mode: 'pending-pick'; x: number; y: number; feature: Feature | null }
+  /** Measuring, a finger on a feature (or on an edge, in edge mode): picked once the finger lifts, since a second finger makes it a camera gesture instead. */
+  | { mode: 'pending-pick'; x: number; y: number; feature: Feature | null; edge?: number | null }
   | { mode: 'move'; nodes: SceneNode[]; plane: Plane; origin: Vector3 }
   | { mode: 'pending-marquee'; x: number; y: number; additive: boolean }
   | { mode: 'marquee'; x: number; y: number; additive: boolean }
@@ -64,6 +65,7 @@ export interface PointerPeers {
   handles: Handles;
   prompts: HandlePrompts;
   measure: MeasureOverlay;
+  edging: EdgeOverlay;
   robot: RobotOverlay;
   rig: CameraRig;
 }
@@ -315,6 +317,16 @@ export class PointerInput {
       }
       return;
     }
+    // Edges are picked the same way.
+    if (this.stage.options.edging) {
+      const line = this.peers.edging.pick(event);
+      if (line !== null) {
+        if (event.pointerType === 'touch') this.drag = { mode: 'pending-pick', x: event.clientX, y: event.clientY, feature: null, edge: line };
+        else this.stage.events.onEdgePick(line);
+        claim();
+      }
+      return;
+    }
     const snap = this.peers.robot.pickSnap(event);
     if (snap !== null) {
       this.stage.events.onSnapPick(snap);
@@ -529,6 +541,10 @@ export class PointerInput {
           this.peers.measure.hover(this.peers.measure.pick(event), event);
           return;
         }
+        if (this.stage.options.edging) {
+          this.peers.edging.hover(this.peers.edging.pick(event));
+          return;
+        }
         const snap = this.peers.robot.pickSnap(event);
         this.peers.robot.hoverSnap(snap);
         const markerHandle = snap === null ? this.peers.robot.pickMarkerHandle(event) : null;
@@ -555,7 +571,10 @@ export class PointerInput {
         return;
       case 'pending-pick':
         // A finger that slides off was not a tap: nothing is picked.
-        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= dragThreshold(event)) drag.feature = null;
+        if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= dragThreshold(event)) {
+          drag.feature = null;
+          drag.edge = null;
+        }
         return;
       case 'pending-move': {
         if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < dragThreshold(event) || drag.nodes.length === 0) return;
@@ -648,6 +667,7 @@ export class PointerInput {
         return;
       case 'pending-pick':
         if (event.type === 'pointerup' && drag.feature) this.stage.events.onMeasurePick(drag.feature);
+        if (event.type === 'pointerup' && drag.edge != null) this.stage.events.onEdgePick(drag.edge);
         return;
       case 'pending-marquee':
         // A plain click on nothing clears the selection.
@@ -680,6 +700,7 @@ export class PointerInput {
     this.peers.robot.hoverSnap(null);
     this.peers.robot.hoverArrow(null);
     this.peers.measure.unhover();
+    this.peers.edging.hover(null);
   };
 
   /** Where a new shape would stand: on the flat top of whatever is under the pointer, else on the plate. */

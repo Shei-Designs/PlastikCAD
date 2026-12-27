@@ -11,9 +11,11 @@ import {
   frameMatrix,
   IDENTITY,
   invert,
-  localScale,
+  contentMatrix,
+  contentScale,
+  edgesInNode,
+  edgesInParent,
   multiply,
-  nodeMatrix,
   rotation,
   sub,
   tidy,
@@ -23,7 +25,7 @@ import {
 import { GENERATORS } from '../parts/generators';
 import { boxBounds } from './math';
 import type { Bounds, Mat } from './math';
-import type { GroupNode, PictureNode, Scene, SceneNode, ShapeKind, ShapeNode, Vec2, Vec3 } from './types';
+import type { EdgeSet, GroupNode, PictureNode, Scene, SceneNode, ShapeKind, ShapeNode, Vec2, Vec3 } from './types';
 
 export const HOLE_COLOR = '#9aa3b2';
 
@@ -247,8 +249,8 @@ export function arrayNodes<T extends SceneNode>(nodes: T[], boundsOf: (n: T) => 
 /** The nodes among these that a group merges or intersects: neither holes nor pictures. */
 export const solidsOf = (nodes: SceneNode[]): SceneNode[] => nodes.filter((n) => !n.hole && n.type !== 'picture');
 
-/** What `makeGroup` takes over from a group being remade, instead of starting afresh. */
-export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed' | 'overlap'>>;
+/** What `makeGroup` takes over from a group being remade, instead of starting afresh; the places of `edges` are in the coordinates of its parent (see `edgesInParent`). */
+export type GroupOver = Partial<Pick<GroupNode, 'id' | 'color' | 'hole' | 'hidden' | 'locked' | 'ghost' | 'mixed' | 'overlap' | 'edges'>>;
 
 /**
  * Combine nodes into a group whose result has the given bounds (measured by
@@ -276,6 +278,7 @@ export function makeGroup(nodes: SceneNode[], bounds: Bounds, name: string, over
     color: over.color ?? (solids[0] ?? nodes[0]).color,
     ...((over.mixed ?? true) ? { mixed: true } : {}),
     ...(over.overlap ? { overlap: true } : {}),
+    ...(over.edges?.length ? { edges: edgesInNode({ pos: center, rot: [0, 0, 0], size }, over.edges) } : {}),
     ...(over.hidden ? { hidden: true } : {}),
     ...(over.locked ? { locked: true } : {}),
     ...(over.ghost ? { ghost: true } : {}),
@@ -299,8 +302,8 @@ const MM_PARAMS = ['radius', 'ring'];
  * node cannot express, so it keeps its turn and takes the closest size.
  */
 export function ungroup(group: GroupNode): SceneNode[] {
-  const outer = nodeMatrix(group);
-  const scale = localScale(group);
+  const outer = contentMatrix(group);
+  const scale = contentScale(group);
   const mirrored = scale[0] * scale[1] * scale[2] < 0;
   const even = Math.abs(Math.abs(scale[0]) - Math.abs(scale[1])) < 1e-9 && Math.abs(Math.abs(scale[1]) - Math.abs(scale[2])) < 1e-9;
 
@@ -330,6 +333,8 @@ export function ungroup(group: GroupNode): SceneNode[] {
         for (const key of MM_PARAMS) if (key in params) params[key] = tidy(params[key] * by);
         next.params = params;
       }
+      // So is the size its edges are finished at.
+      if (next.edges) next.edges = next.edges.map((set) => ({ ...set, size: tidy(set.size * by) }));
       // As is the pitch of a tiled picture.
       if (next.texture) next.texture = { ...next.texture, scale: tidy(next.texture.scale * by) };
     }
@@ -375,6 +380,8 @@ export interface Layer {
   /** Whether its parts showed their own colors. Explicit: a group left unset would come back mixed. */
   mixed: boolean;
   overlap?: boolean;
+  /** Its finished edges, in the coordinates of its parent. */
+  edges?: EdgeSet[];
   hidden?: boolean;
   locked?: boolean;
   ghost?: boolean;
@@ -414,6 +421,7 @@ export function dissolve(scene: Scene, path: string[]): { scene: Scene; layers: 
       hole: group.hole,
       mixed: Boolean(group.mixed),
       ...(group.overlap ? { overlap: true } : {}),
+      ...(group.edges?.length ? { edges: edgesInParent(group, group.edges) } : {}),
       ...(group.hidden ? { hidden: true } : {}),
       ...(group.locked ? { locked: true } : {}),
       ...(group.ghost ? { ghost: true } : {}),
@@ -512,7 +520,7 @@ export function frameAlong(scene: Scene, path: string[]): Mat | null {
     if (!node) return null;
     if (i === path.length - 1) return multiply(m, frameMatrix(node));
     if (node.type !== 'group') return null;
-    m = multiply(m, nodeMatrix(node));
+    m = multiply(m, contentMatrix(node));
     nodes = node.children;
   }
   return null;

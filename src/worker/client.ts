@@ -1,3 +1,4 @@
+import type { EdgeLine } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
 import type { MeshData } from '../geometry/mesh';
 import { tr, WORKER_LANGUAGE } from '../i18n';
@@ -182,6 +183,11 @@ export class GeometryClient {
 
   measure(nodes: SceneNode[], overlap = false): Promise<Bounds | null> {
     return this.send({ type: 'measure', nodes, ...(overlap ? { overlap } : {}) });
+  }
+
+  /** The edges of an object that can be rounded or chamfered, in its own frame at its size; null for a mesh that is not watertight. */
+  edgeLines(node: SceneNode): Promise<EdgeLine[] | null> {
+    return this.send({ type: 'edgeLines', node });
   }
 
   /** A part's box in its generator's own frame (built geometry is otherwise centered). */

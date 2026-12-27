@@ -55,12 +55,12 @@ export function startAligning(): void {
   if (getState().aligning) return;
   if (getState().joint || getState().sensor) {
     const aligning = alignState(markerLink());
-    if (aligning) set({ aligning, placing: null, measuring: null });
+    if (aligning) set({ aligning, placing: null, measuring: null, edging: null });
     return;
   }
   if (getState().selection.length < 2) return notify(tr('Select two or more objects to line them up.'));
   const aligning = alignState(null);
-  if (aligning) set({ aligning, placing: null, measuring: null });
+  if (aligning) set({ aligning, placing: null, measuring: null, edging: null });
 }
 
 export function stopAligning(): void {
@@ -80,7 +80,7 @@ let measureKinds: FeatureKind[] = FEATURE_KINDS.map((k) => k.id);
 /** Measure mode: the pointer takes hold of points, edges, faces and circles, and two picks are measured against each other. */
 export function startMeasuring(): void {
   stopAligning();
-  set({ measuring: { kinds: measureKinds, picks: [] }, placing: null });
+  set({ measuring: { kinds: measureKinds, picks: [] }, placing: null, edging: null });
 }
 
 export function stopMeasuring(): void {
@@ -198,7 +198,7 @@ export function startArray(): void {
   if (selectedNodes().length === 0) return;
   cancelMate();
   if (getState().aligning) stopAligning();
-  set({ arraying: true });
+  set({ arraying: true, edging: null });
 }
 
 const volumeOf = (node: SceneNode): number => {

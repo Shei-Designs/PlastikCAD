@@ -121,7 +121,8 @@ export class Handles {
     const picked = this.stage.items.filter((i) => i.selected && !i.ghost && !i.node.hidden);
     const align = this.stage.options.align;
     // Nothing picked and nothing to line up: no frame. (Lining up a joint or sensor has dots with no selection.)
-    if (picked.length === 0 && !align) {
+    // Nor while edges are picked: the grips would lie over them.
+    if ((picked.length === 0 && !align) || this.stage.options.edging) {
       this.frame = null;
       this.parts.outline.visible = false;
       if (this.mode !== 'none') this.clear();

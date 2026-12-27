@@ -1,6 +1,6 @@
 // Small affine-transform toolkit shared by the UI, the viewer and the geometry
 // worker, so that all three agree on where a node is.
-import type { SceneNode, Vec3 } from './types';
+import type { EdgeSet, EdgeSpot, SceneNode, Vec3 } from './types';
 
 /**
  * Affine transform as a 3x4 matrix in column-major order:
@@ -143,11 +143,14 @@ export const flipSigns = (flip: SceneNode['flip']): Vec3 => [flip?.[0] ? -1 : 1,
  * rebuilt at the exact size, so that radii stay true.
  */
 export function builtSize(node: SceneNode): Vec3 {
+  // Edges are finished to a size in millimeters, so the object they are on is built as large as it is.
+  if (node.edges?.length) return node.size;
   if (node.type !== 'shape') return node.natural;
   return sizeDependent(node) ? node.size : [1, 1, 1];
 }
 
 export function sizeDependent(node: SceneNode): boolean {
+  if (node.edges?.length) return true;
   if (node.type !== 'shape') return false;
   return node.shape === 'torus' || ((node.shape === 'box' || node.shape === 'cylinder') && (node.params.radius ?? 0) > 0);
 }
@@ -168,9 +171,60 @@ export function nodeMatrix(node: SceneNode): Mat {
   return m;
 }
 
+/** The object with its edges left sharp. */
+export function withoutEdges<T extends SceneNode>(node: T): T {
+  const { edges: _edges, ...sharp } = node;
+  return sharp as T;
+}
+
+/**
+ * Transform from what an object is made of (a group's children, a file's own coordinates, a part as its settings
+ * have it) to its parent's coordinates. The same as `nodeMatrix`, except where finished edges have the object
+ * built at the size it is drawn: its contents keep the measures they have.
+ */
+export const contentMatrix = (node: SceneNode): Mat => nodeMatrix(withoutEdges(node));
+
+/** Scale from an object's contents to its size, including mirroring (see `contentMatrix`). */
+export const contentScale = (node: SceneNode): Vec3 => localScale(withoutEdges(node));
+
+type Placed = Pick<SceneNode, 'pos' | 'rot' | 'size' | 'flip'>;
+
+/** An object's finished edges with their places in its parent's coordinates, in millimeters, so that they outlast the object's own box. */
+export function edgesInParent(node: Placed, edges: EdgeSet[]): EdgeSet[] {
+  const sign = flipSigns(node.flip);
+  const turn = rotation(node.rot);
+  return moveSpots(edges, ({ at, out }) => ({
+    at: add(apply(turn, [at[0] * node.size[0] * sign[0], at[1] * node.size[1] * sign[1], at[2] * node.size[2] * sign[2]]), node.pos),
+    out: apply(turn, [out[0] * sign[0], out[1] * sign[1], out[2] * sign[2]]),
+  }));
+}
+
+/** The way back from `edgesInParent`, into the box of an object as it is now. */
+export function edgesInNode(node: Placed, edges: EdgeSet[]): EdgeSet[] {
+  const sign = flipSigns(node.flip);
+  const back = invert(rotation(node.rot));
+  return moveSpots(edges, ({ at, out }) => {
+    const p = apply(back, sub(at, node.pos));
+    const n = apply(back, out);
+    return { at: [(p[0] * sign[0]) / node.size[0], (p[1] * sign[1]) / node.size[1], (p[2] * sign[2]) / node.size[2]], out: [n[0] * sign[0], n[1] * sign[1], n[2] * sign[2]] };
+  });
+}
+
+/** Spots are kept to a millionth, which is finer than an edge is looked for and short in a file. */
+const moveSpots = (edges: EdgeSet[], move: (spot: EdgeSpot) => EdgeSpot): EdgeSet[] => {
+  const round = (v: Vec3): Vec3 => v.map((x) => Math.round(x * 1e6) / 1e6 || 0) as Vec3;
+  return edges.map((set) => ({
+    ...set,
+    spots: set.spots.map((spot) => {
+      const { at, out } = move(spot);
+      return { at: round(at), out: round(out) };
+    }),
+  }));
+};
+
 /** Where the origin of the file an imported object came from now lies, in the parent's coordinates; null for an object that keeps none. */
 export function originOf(node: SceneNode): Vec3 | null {
-  return node.type === 'import' && node.origin ? apply(nodeMatrix(node), node.origin) : null;
+  return node.type === 'import' && node.origin ? apply(contentMatrix(node), node.origin) : null;
 }
 
 /** The point an object is measured from: the origin its file had, or the middle of its box when it keeps none. */

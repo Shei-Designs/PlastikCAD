@@ -1,7 +1,7 @@
 // The worker's side of the protocol: requests answered one at a time, in the
 // order they arrived (so imported data is always in before the nodes that use
 // it). Apart from the worker file itself so that it can run under vitest.
-import { build, collisionMeshes, exportColored, exportNodes, forgetAssets, massProperties, measure, partBox, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
+import { build, collisionMeshes, edgeLines, exportColored, exportNodes, finishedEdges, forgetAssets, massProperties, measure, partBox, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
 import { indexFeatures } from '../geometry/features';
 import { tr } from '../i18n';
 import { writeStep } from '../io/stepExport';
@@ -35,6 +35,8 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
       return { type: 'built', id: req.id, result: build(req.key, req.node) };
     case 'measure':
       return { type: 'measured', id: req.id, bounds: measure(req.nodes, req.overlap) };
+    case 'edgeLines':
+      return { type: 'edgeLines', id: req.id, result: edgeLines(req.node) };
     case 'partBox':
       return { type: 'partBoxed', id: req.id, bounds: partBox(req.node) };
     case 'trackLooks':
@@ -67,7 +69,7 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
           throw new Error(tr('The STEP writer could not be loaded.'));
         })
         .then((oc) => {
-          const written = writeStep(oc, objects, { partBox });
+          const written = writeStep(oc, objects, { partBox, finishedEdges });
           // What the kernel had to say of open meshes is said by the writer too, of the same objects.
           return { type: 'exportedStep' as const, id: req.id, result: { bytes: written.bytes, warnings: written.warnings } };
         });

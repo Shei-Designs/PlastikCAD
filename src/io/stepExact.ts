@@ -14,7 +14,8 @@
 // nothing goes out on trust.
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 import { clampParams, regularPolygon, ROUND } from '../geometry/shapes';
-import { flipSigns, rotation } from '../model/math';
+import type { FinishedEdges } from '../geometry/edges';
+import { flipSigns, rotation, withoutEdges } from '../model/math';
 import type { Bounds } from '../model/math';
 import type { GroupNode, PartNode, SceneNode, ShapeNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
@@ -30,9 +31,10 @@ type Shape = InstanceType<Oc['TopoDS_Shape']>;
 type Deletable = { delete(): void };
 export type Keep = <T extends Deletable>(o: T) => T;
 
-/** What the kernel knows of a part that its description does not say: its box as its generator makes it. */
+/** What the kernel knows of an object that its description does not say: a part's box as its generator makes it, and where an object's finished edges run. */
 export interface ExactTools {
   partBox(node: PartNode): Bounds | null;
+  finishedEdges(node: SceneNode): FinishedEdges[];
 }
 
 /** Thrown inside the builders for something that has no exact form; caught by `exactShape`. */
@@ -245,6 +247,26 @@ interface BuiltPart {
   shape: Shape;
   helical: boolean;
   steepest: number;
+}
+
+/** How far a point is from a line given as a run of points. */
+function offLine(p: Vec3, line: ArrayLike<number>): number {
+  let best = Infinity;
+  for (let i = 0; i + 5 < line.length; i += 3) {
+    const d = [line[i + 3] - line[i], line[i + 4] - line[i + 1], line[i + 5] - line[i + 2]];
+    const v = [p[0] - line[i], p[1] - line[i + 1], p[2] - line[i + 2]];
+    const long = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const t = long > 0 ? Math.max(0, Math.min(1, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / long)) : 0;
+    best = Math.min(best, Math.hypot(v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]));
+  }
+  return best;
+}
+
+/** How long a line given as a run of points is. */
+function lengthOf(line: ArrayLike<number>): number {
+  let sum = 0;
+  for (let i = 0; i + 5 < line.length; i += 3) sum += Math.hypot(line[i + 3] - line[i], line[i + 4] - line[i + 1], line[i + 5] - line[i + 2]);
+  return sum;
 }
 
 /** The parts built so far for one file, by what they are (see `Builder.part`). */
@@ -899,8 +921,65 @@ class Builder {
     return near(scale, 1) ? all : this.moved(all, [scale, 0, 0, 0, scale, 0, 0, 0, scale, 0, 0, 0]);
   }
 
+  /**
+   * A solid with some of its edges rounded or cut straight. The edges are found by where they run: every edge of
+   * the solid that lies on one of the lines. All of every line has to be found, and no more than that finished, or
+   * there is no exact form: a sharp edge left where a small round belongs changes the volume too little to be noticed later.
+   */
+  finished(sharp: Shape, sets: FinishedEdges[], size: Vec3): Shape {
+    const { oc } = this;
+    let shape = sharp;
+    const slack = 0.02 + 0.0025 * Math.hypot(...size);
+    for (const style of ['round', 'chamfer'] as const) {
+      const wanted = sets.filter((s) => s.style === style && s.lines.length > 0);
+      if (wanted.length === 0) continue;
+      if (wanted.some((s) => !(s.size > 0))) none();
+      const maker = this.keep(style === 'round' ? new oc.BRepFilletAPI_MakeFillet(shape, oc.ChFi3d_FilletShape.ChFi3d_Rational) : new oc.BRepFilletAPI_MakeChamfer(shape));
+      const explorer = this.keep(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+      const seen: Shape[] = [];
+      const edges: { edge: InstanceType<Oc['TopoDS_Edge']>; points: Vec3[]; length: number }[] = [];
+      for (; explorer.More(); explorer.Next()) {
+        const current = this.keep(explorer.Current());
+        // Every edge is met twice, once from each face.
+        if (seen.some((e) => e.IsSame(current))) continue;
+        seen.push(current);
+        const edge = this.keep(oc.TopoDS.Edge(current));
+        // The point a cone ends in is an edge of no length to the library.
+        if (oc.BRep_Tool.Degenerated(edge)) continue;
+        const curve = this.keep(new oc.BRepAdaptor_Curve(edge));
+        const [from, to] = [curve.FirstParameter(), curve.LastParameter()];
+        const points = [0.02, 0.25, 0.5, 0.75, 0.98].map((t): Vec3 => {
+          const p = this.keep(curve.Value(from + (to - from) * t));
+          return [p.X(), p.Y(), p.Z()];
+        });
+        const props = this.keep(new oc.GProp_GProps());
+        oc.BRepGProp.LinearProperties(edge, props, false, false);
+        edges.push({ edge, points, length: props.Mass() });
+      }
+      let whole = 0;
+      for (const set of wanted) {
+        for (const line of set.lines) {
+          const on = edges.filter((e) => e.points.every((p) => offLine(p, line) < slack));
+          const length = on.reduce((sum, e) => sum + e.length, 0);
+          if (Math.abs(length - lengthOf(line)) > 0.01 * length + 1e-3) none();
+          whole += length;
+          for (const { edge } of on) maker.Add(set.size, edge);
+        }
+      }
+      // An edge that runs on smoothly into others takes them along.
+      let taken = 0;
+      for (let i = 1; i <= maker.NbContours(); i++) taken += maker.Length(i);
+      if (Math.abs(taken - whole) > 0.001 * whole + 1e-3) none();
+      maker.Build(this.keep(new oc.Message_ProgressRange()));
+      if (!maker.IsDone()) none();
+      shape = this.keep(maker.Shape());
+    }
+    return shape;
+  }
+
   /** A node at its built size, centered on the origin. */
   built(node: SceneNode): Shape {
+    if (node.edges?.length) return this.finished(this.built(withoutEdges(node)), this.tools.finishedEdges(node), node.size);
     switch (node.type) {
       case 'shape':
         // Built at its size rather than stretched to it: only a round rim or a ring's width depend on the size, and both are read from it.

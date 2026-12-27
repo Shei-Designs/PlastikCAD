@@ -1,6 +1,6 @@
 // Grouping and ungrouping, and editing inside a group: its layers taken
 // apart to reach one part and put back together afterwards.
-import { apply, boundsCenter, boundsSize, localScale, nodeMatrix, sub } from '../../model/math';
+import { apply, boundsCenter, boundsSize, contentMatrix, contentScale, edgesInNode, edgesInParent, sub } from '../../model/math';
 import { dissolve, frameAlong, holeGroup, layerMembers, makeGroup, nodeAt, solidsOf, ungroup, uniqueName } from '../../model/ops';
 import type { GroupOver } from '../../model/ops';
 import type { GroupNode, Scene, SceneNode } from '../../model/types';
@@ -55,14 +55,15 @@ export async function setOverlap(id: string, overlap: boolean): Promise<void> {
     // The group's box is now another one: its center moves there, and its scale, turn and mirroring stay.
     const center = boundsCenter(bounds);
     const natural = boundsSize(bounds);
-    const scale = localScale(group);
+    const scale = contentScale(group);
     const next: GroupNode = {
       ...group,
-      pos: apply(nodeMatrix(group), center),
+      pos: apply(contentMatrix(group), center),
       natural,
       size: [natural[0] * Math.abs(scale[0]), natural[1] * Math.abs(scale[1]), natural[2] * Math.abs(scale[2])],
       children: group.children.map((c) => ({ ...c, pos: sub(c.pos, center) })),
     };
+    if (group.edges) next.edges = edgesInNode(next, edgesInParent(group, group.edges));
     if (overlap) next.overlap = true;
     else delete next.overlap;
     commit(getState().doc.scene.map((n) => (n === group ? next : n)));
@@ -115,7 +116,7 @@ export function editInside(path: string[]): void {
   if (root.locked) return notify(tr('Unlock the object before editing inside it.'), 'error');
   const { scene, layers } = dissolve(getState().doc.scene, path);
   const target = path[path.length - 1];
-  replaceState({ ...getState(), editing: { root: root.id, target, layers, before: getState().doc.scene }, highlight: null, aligning: null, measuring: null });
+  replaceState({ ...getState(), editing: { root: root.id, target, layers, before: getState().doc.scene }, highlight: null, aligning: null, measuring: null, edging: null });
   commit(scene, { selection: scene.some((n) => n.id === target) ? [target] : [] });
 }
 

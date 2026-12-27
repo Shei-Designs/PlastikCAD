@@ -99,6 +99,12 @@ export const IntersectIcon = () => (
     <path d="M13.5 8.6V13.5H8.6A6 6 0 0 1 13.5 8.6Z" fill="currentColor" />
   </Icon>
 );
+export const EdgeIcon = () => (
+  <Icon>
+    <path d="M4 20V13A9 9 0 0 1 13 4H20" strokeWidth="2.4" />
+    <path d="M4 9V4H9" strokeWidth="1.4" strokeDasharray="2 2.4" />
+  </Icon>
+);
 export const UngroupIcon = () => (
   <Icon>
     <rect x="3" y="3" width="8" height="8" rx="1.5" />
