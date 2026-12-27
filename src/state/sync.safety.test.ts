@@ -377,16 +377,3 @@ describe('a project file copied by hand in the folder', () => {
     expect(store.getState().doc.id).toBe(id);
   });
 });
-
-describe('a design of the first format, already in the folder', () => {
-  it('is asked about the saved versions it carries before they go', async () => {
-    const v1 = JSON.stringify({ format: 'plastikcad', version: 1, units: 'mm', name: 'Legacy', scene: [box('n1')], assets: {}, versions: [{ label: 'First draft', scene: [box('n1'), box('n2')] }] }, null, 2);
-    const key = await kept.write(null, 'Legacy', v1);
-    await store.openProject(key);
-    expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatch(/^"Legacy" carries 1 saved version/);
-    await store.saveProject();
-    expect((await kept.list()).map((p) => p.name).sort()).toEqual(['Legacy', 'Legacy - First draft']);
-  });
-});
-

@@ -3,7 +3,7 @@
 // the folder projects are kept in. The stores themselves are in ../projects.
 import { APP_NAME, FILE_EXTENSION } from '../../appInfo';
 import { locale, plural, tr } from '../../i18n';
-import { emptyDoc, HEAD_BYTES, isUntitled, legacyVersions, NewerVersion, parseDoc, parseDocWithout, readHeader, serializeDoc } from '../../model/file';
+import { emptyDoc, HEAD_BYTES, isUntitled, NewerVersion, parseDoc, parseDocWithout, readHeader, serializeDoc } from '../../model/file';
 import { newId, regroup } from '../../model/ops';
 import type { Doc } from '../../model/types';
 import * as platform from '../../platform';
@@ -316,8 +316,6 @@ export async function openProject(key: string): Promise<void> {
       set({ saved: null });
       scheduleAutosave();
     }
-    // Such a file may carry saved versions, which that write would drop: each can be kept as a project first.
-    if (fresh) await offerLegacyVersions(text, doc.name);
   } catch (e) {
     fail(e);
   }
@@ -377,7 +375,6 @@ export async function importProjectFile(file: PickedFile): Promise<void> {
   adopt(doc, key);
   set({ browsing: false });
   await explainCopy(doc.name, file);
-  await offerLegacyVersions(text, doc.name);
 }
 
 /**
@@ -401,31 +398,6 @@ async function explainCopy(name: string, file: PickedFile): Promise<void> {
   } catch (e) {
     notify(tr('{app} could not delete {name} from here ({reason}). Remove it in your file manager.', { app: APP_NAME, name: file.name, reason: e instanceof Error ? e.message : String(e) }), 'error');
   }
-}
-
-/**
- * Files from before format version 2 may carry saved versions, which the app
- * no longer keeps: each can become a project of its own before they are dropped.
- */
-async function offerLegacyVersions(text: string, name: string): Promise<void> {
-  const versions = legacyVersions(text);
-  if (versions.length === 0) return;
-  const keep = await platform.confirm(
-    plural(
-      versions.length,
-      '"{name}" carries {n} saved version from an older version of the app, which no longer keeps them. Add each as a project of its own?',
-      '"{name}" carries {n} saved versions from an older version of the app, which no longer keeps them. Add each as a project of its own?',
-      { name },
-    ),
-    {
-      title: APP_NAME,
-      okLabel: tr('Add them'),
-      cancelLabel: tr('Drop them'),
-    },
-  );
-  if (!keep) return;
-  for (const version of versions) await projectStore().write(null, version.name, serializeDoc(version));
-  notify(plural(versions.length, 'Added {n} saved version as projects.', 'Added {n} saved versions as projects.'), 'ok');
 }
 
 /** "Open project file…": brings a design file from anywhere in as a project. */

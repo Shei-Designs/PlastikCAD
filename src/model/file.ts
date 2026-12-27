@@ -8,7 +8,7 @@ import type { TextCurve } from '../text/curve';
 import { FILE_FORMAT, FILE_VERSION } from '../appInfo';
 import { inEveryLanguage, tr } from '../i18n';
 import { SHAPES, clampParams, defaultParams } from '../geometry/shapes';
-import { GENERATORS, RENAMED_PARTS, getGenerator } from '../parts/generators';
+import { GENERATORS, getGenerator } from '../parts/generators';
 import { sanitizeParams } from '../parts/generators/types';
 import { newId, usedAssets } from './ops';
 import { TEXT_FONTS } from './types';
@@ -181,7 +181,6 @@ export function canonicalRobot(robot: Robot): Record<string, unknown> {
 
 // --- reading -------------------------------------------------------------
 
-const hasOwn = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
 const KINDS = new Set<string>(SHAPES.map((s) => s.kind));
 /** Groups within groups, past which a design is refused rather than read recursively. */
 const MAX_NESTING = 64;
@@ -200,6 +199,8 @@ export class NewerVersion extends Error {
   }
 }
 
+/** The version of the format the first release of the app wrote. */
+const OLDEST = 2;
 /**
  * From this version of the format on, a file is read strictly: a kind of
  * object, part, option or sensor this build does not know, or a field it has
@@ -252,8 +253,7 @@ export const ROBOT_FIELDS = {
   sensor: new Set(['id', 'name', 'kind', 'link', 'origin', 'rot', 'rate', 'camera', 'lidar']),
   camera: new Set(['hfov', 'width', 'height', 'near', 'far']),
   lidar: new Set(['samples', 'hfov', 'min', 'max']),
-  // `left` and `right` are how files once held the two sides of a differential drive.
-  drive: new Set(['kind', 'roles', 'left', 'right']),
+  drive: new Set(['kind', 'roles']),
 } as const;
 /** The ways a robot with no drive may face. */
 const FACINGS: Vec3[] = [
@@ -263,8 +263,8 @@ const FACINGS: Vec3[] = [
   [0, -1, 0],
 ];
 
-/** The fields of a design file itself (`versions` is what files of the first version of the format carried). */
-const FILE_FIELDS = new Set(['format', 'version', 'units', 'id', 'name', 'revision', 'parent', 'device', 'saved', 'thumb', 'scene', 'assets', 'robot', 'versions']);
+/** The fields of a design file itself. */
+const FILE_FIELDS = new Set(['format', 'version', 'units', 'id', 'name', 'revision', 'parent', 'device', 'saved', 'thumb', 'scene', 'assets', 'robot']);
 
 /** A text curve as saved, if it is one: a kind, an angle in range, a side and a thickness. */
 function curveOf(raw: unknown): TextCurve | null {
@@ -307,19 +307,6 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
     ...(readEdgeSets(raw.edges) ?? {}),
     ...(typeof raw.note === 'string' && raw.note.trim() ? { note: raw.note.slice(0, MAX_NOTE) } : {}),
   };
-  if (raw.type === 'shape' && raw.shape === 'tube') {
-    // The tube shape is gone; an old one becomes what it always was: a cylinder with a cylinder cut out.
-    const wall = isRecord(raw.params) && typeof raw.params.wall === 'number' ? raw.params.wall : 2;
-    const sides = isRecord(raw.params) && typeof raw.params.sides === 'number' ? raw.params.sides : 64;
-    const [w, d, h] = base.size;
-    // Hidden, locked, ghosted, textured and flipped belong to the group, as makeGroup would have it, not to its halves.
-    const { flip: _flip, hidden: _hidden, locked: _locked, ghost: _ghost, texture: _texture, ...plain } = base;
-    const cylinder = (size: Vec3) => clampParams({ shape: 'cylinder', params: { sides, radius: 0 }, size });
-    const bore: Vec3 = [Math.max(w - 2 * wall, 0.1), Math.max(d - 2 * wall, 0.1), h * 2];
-    const outer: SceneNode = { ...plain, id: `${base.id}o`, name: tr('Outer'), pos: [0, 0, 0], rot: [0, 0, 0], hole: false, type: 'shape', shape: 'cylinder', params: cylinder(base.size) };
-    const inner: SceneNode = { ...outer, id: `${base.id}i`, name: tr('Bore'), hole: true, size: bore, params: cylinder(bore) };
-    return { ...base, type: 'group', natural: base.size, children: [outer, inner] };
-  }
   if (raw.type === 'shape') {
     const shape = oneOf<ShapeKind>(raw.shape, (k) => KINDS.has(k));
     if (!shape) return null;
@@ -348,14 +335,8 @@ function readNode(raw: unknown, assets: Record<string, Asset>, depth: number): S
   }
   if (raw.type === 'part') {
     if (typeof raw.part !== 'string') return null;
-    let rawParams = isRecord(raw.params) ? (raw.params as Record<string, PartParamValue>) : undefined;
-    let part = raw.part;
-    // An own key only: a part called "constructor" is not a renamed one.
-    const renamed = hasOwn(RENAMED_PARTS, part) ? RENAMED_PARTS[part] : undefined;
-    if (renamed) {
-      rawParams = renamed.params(rawParams ?? {});
-      part = renamed.part;
-    }
+    const rawParams = isRecord(raw.params) ? (raw.params as Record<string, PartParamValue>) : undefined;
+    const part = raw.part;
     if (!oneOf(part, (id) => GENERATORS.some((g) => g.id === id))) return null;
     const def = getGenerator(part);
     // A setting this build's part does not have would be dropped, and a choice it does not offer would come back as the first one that it does.
@@ -541,7 +522,7 @@ function readMass(raw: unknown): MassSpec {
   return { kind: 'material', material: typeof r.material === 'string' ? r.material : 'pla', infill: Math.min(100, Math.max(0, finite(r.infill, 20))), shell: Math.max(0, finite(r.shell, 1.2)) };
 }
 
-/** The drive of a file: its kind and each joint's role, or the two sides of the differential drive files once held. Undefined without a kind or a joint. */
+/** The drive of a file: its kind and each joint's role. Undefined without a kind. */
 function readDrive(raw: unknown, joints: Set<string>): Drive | undefined {
   if (!isRecord(raw)) return undefined;
   only(raw, ROBOT_FIELDS.drive);
@@ -551,12 +532,7 @@ function readDrive(raw: unknown, joints: Set<string>): Drive | undefined {
     for (const [id, role] of Object.entries(raw.roles)) if (joints.has(id) && oneOf(role, (r) => kinds.roles.some((known) => known.id === r))) roles[id] = role as DriveRole;
     return { kind: kinds.id, roles };
   }
-  const side = (v: unknown, role: DriveRole) => {
-    if (Array.isArray(v)) for (const id of v) if (typeof id === 'string' && joints.has(id)) roles[id] = role;
-  };
-  side(raw.left, 'left');
-  side(raw.right, 'right');
-  return Object.keys(roles).length ? { kind: 'differential', roles } : undefined;
+  return undefined;
 }
 
 /** The robot of a file, with anything that names an object the scene no longer has left off. Undefined when there is none. */
@@ -623,8 +599,7 @@ function readRobot(raw: unknown, scene: Scene): Robot | undefined {
   const world = oneOf<NonNullable<Robot['world']>>(raw.world, (w) => WORLDS.some((known) => known.id === w));
   return {
     root: typeof raw.root === 'string' && ids.has(raw.root) ? raw.root : null,
-    // Files from before the setting: a robot with a drive stood free, any other was welded down.
-    base: oneOf<Robot['base']>(raw.base, (b) => b === 'fixed' || b === 'free') ?? (isRecord(raw.drive) ? 'free' : 'fixed'),
+    base: oneOf<Robot['base']>(raw.base, (b) => b === 'fixed' || b === 'free') ?? 'fixed',
     links,
     joints,
     sensors: readSensors(raw.sensors, ids),
@@ -645,6 +620,8 @@ function parseFile(text: string): Record<string, unknown> {
   }
   if (!isRecord(raw) || raw.format !== FILE_FORMAT) throw new Error(tr('This file is not a design made with this app.'));
   if (typeof raw.version !== 'number') throw new Error(tr('This file is not a design made with this app: it does not say which version of the format it is in.'));
+  // Refused rather than read in part: what it holds in ways this app no longer reads would be lost at the next save.
+  if (raw.version < OLDEST) throw new Error(tr('This design was saved before the first release of the app, and can no longer be opened.'));
   // A later version of the format may be laid out in another way: for a copy it is read as far as it can be.
   if (raw.version > FILE_VERSION && !stripping) throw new NewerVersion();
   strict = raw.version >= STRICT_FROM;
@@ -759,25 +736,4 @@ export function readHeader(head: string): DocHeader | null {
   const name = field('name');
   if (name === null && sceneAt < 0) return null;
   return { id: readRevision(id), name: readName(name, tr('Untitled')), revision: readRevision(field('revision')), saved: savedTime(field('saved')), thumb: readThumb(field('thumb') ?? undefined) ?? null };
-}
-
-/**
- * The versions a design saved by version 1 of the format carries, each as a
- * design of its own, oldest first. Version 2 stopped keeping them; this is
- * how what an old file holds can be saved out before it is dropped.
- */
-export function legacyVersions(text: string): Doc[] {
-  const raw = parseFile(text);
-  if (raw.version !== 1 || !Array.isArray(raw.versions)) return [];
-  const assets = readAssets(raw.assets);
-  const name = readName(raw.name, tr('Untitled'));
-  const out: Doc[] = [];
-  for (const v of raw.versions) {
-    if (!isRecord(v)) continue;
-    const scene = readScene(v.scene, assets);
-    if (scene.length === 0) continue;
-    const label = readName(v.label, tr('Version {n}', { n: out.length + 1 }));
-    out.push({ id: newId(), name: `${name} - ${label}`, scene, assets });
-  }
-  return out;
 }

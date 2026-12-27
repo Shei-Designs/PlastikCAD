@@ -53,13 +53,6 @@ export const state: Catalog = {
   'The file can stay where it is, or go.': 'Le fichier peut rester où il est, ou être supprimé.',
   'Deleted {name}.': '{name} supprimé.',
   '{app} could not delete {name} from here ({reason}). Remove it in your file manager.': '{app} n’a pas pu supprimer {name} d’ici ({reason}). Supprimez-le dans votre gestionnaire de fichiers.',
-  '"{name}" carries {n} saved versions from an older version of the app, which no longer keeps them. Add each as a project of its own?': {
-    one: '«\u00a0{name}\u00a0» contient {n} version enregistrée par une ancienne version de l’application, qui ne les conserve plus. L’ajouter comme projet à part entière\u00a0?',
-    other: '«\u00a0{name}\u00a0» contient {n} versions enregistrées par une ancienne version de l’application, qui ne les conserve plus. Ajouter chacune comme projet à part entière\u00a0?',
-  },
-  'Add them': 'Les ajouter',
-  'Drop them': 'Les abandonner',
-  'Added {n} saved versions as projects.': { one: '{n} version enregistrée ajoutée comme projet.', other: '{n} versions enregistrées ajoutées comme projets.' },
   'your downloads': 'vos téléchargements',
   'Move "{name}" to the Trash?': 'Mettre «\u00a0{name}\u00a0» à la corbeille\u00a0?',
   'Move to Trash': 'Mettre à la corbeille',
@@ -280,13 +273,12 @@ export const state: Catalog = {
   'This design was saved by a newer version of the app. Update to open it.': 'Cette conception a été enregistrée par une version plus récente de l’application. Mettez l’application à jour pour l’ouvrir.',
   'This design is nested too deeply.': 'Cette conception est imbriquée trop profondément.',
   Object: 'Objet',
-  Outer: 'Extérieur',
   Bore: 'Alésage',
   Picture: 'Image',
   'This file is not a design: it could not be read as JSON.': 'Ce fichier n’est pas une conception\u00a0: il n’a pas pu être lu comme du JSON.',
+  'This design was saved before the first release of the app, and can no longer be opened.': 'Cette conception a été enregistrée avant la première version publiée de l’application et ne peut plus être ouverte.',
   'This file is not a design made with this app.': 'Ce fichier n’est pas une conception créée avec cette application.',
   'This file is not a design made with this app: it does not say which version of the format it is in.': 'Ce fichier n’est pas une conception créée avec cette application\u00a0: il n’indique pas la version de son format.',
-  'Version {n}': 'Version {n}',
 
   // The fonts of lettering (model/types.ts)
   Sans: 'Sans empattement',
