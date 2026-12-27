@@ -34,7 +34,7 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
     case 'build':
       return { type: 'built', id: req.id, result: build(req.key, req.node) };
     case 'measure':
-      return { type: 'measured', id: req.id, bounds: measure(req.nodes) };
+      return { type: 'measured', id: req.id, bounds: measure(req.nodes, req.overlap) };
     case 'partBox':
       return { type: 'partBoxed', id: req.id, bounds: partBox(req.node) };
     case 'trackLooks':

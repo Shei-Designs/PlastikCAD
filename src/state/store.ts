@@ -99,6 +99,7 @@ export {
 } from './store/tools';
 export {
   groupSelected,
+  setOverlap,
   ungroupSelected,
   setHighlight,
   editInside,

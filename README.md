@@ -126,6 +126,11 @@ turned into a hole that cuts into the others:
   into any panel. A group keeps each part in its own color until a color is
   picked for it, which paints the whole; ungrouping gives the parts their
   colors back. The colors go out with a GLB export.
+- **Intersect** – groups the selected solids and keeps only where all of them
+  overlap, less any holes selected with them. It is a group like any other:
+  *Merge* and *Intersect* in its panel change it from one to the other, and it
+  can be taken apart or edited inside. Objects that do not overlap are left as
+  they are.
 - **Array** – copies of the selection in a row, a grid or a stack at a set
   spacing, or around a ring. Select a hole together with the plate it goes in and
   *Fit* spreads the copies over the plate, a set distance in from its edges:

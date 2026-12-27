@@ -19,6 +19,8 @@ and every catalog entry that uses it together.
 | panel | panneau | |
 | selection / select | sélection / sélectionner | |
 | group / ungroup | grouper / dégrouper | noun: groupe |
+| merge / intersect (how a group combines) | fusionner / intersecter | noun: intersection |
+| overlap | se recouvrir | |
 | solid | solide | |
 | hole (an object that cuts) | perçage | as Tinkercad does |
 | ghost / un-ghost | fantôme / rendre fantôme, ne plus rendre fantôme | |

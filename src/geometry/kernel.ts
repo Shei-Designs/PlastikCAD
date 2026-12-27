@@ -455,14 +455,14 @@ function placed(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean)
 }
 
 /**
- * The solid nodes merged, minus the holes; null if there are no solid nodes.
+ * The solid nodes merged (or, with `overlap`, only what all of them share), minus the holes; null if there are no solid nodes.
  * Hidden nodes take part too. With `sources`, every node goes in under an id
  * of its own, which the kernel carries through to the faces of the result; a
  * group keeps the ids of its own parts instead, so that they can be told
  * apart all the way down (whoever colors the faces decides where to stop).
  * `used` holds the ids that have gone into the result so far.
  */
-function combine(k: ManifoldToplevel, nodes: SceneNode[], keep: Keep, fine: boolean, sources?: Source[], used = new Set<number>()): Manifold | null {
+function combine(k: ManifoldToplevel, nodes: SceneNode[], overlap: boolean, keep: Keep, fine: boolean, sources?: Source[], used = new Set<number>()): Manifold | null {
   const solids: Manifold[] = [];
   const holes: Manifold[] = [];
   let place = -1;
@@ -494,14 +494,17 @@ function combine(k: ManifoldToplevel, nodes: SceneNode[], keep: Keep, fine: bool
     (node.hole ? holes : solids).push(solid);
   }
   if (solids.length === 0) return null;
-  const body = solids.length === 1 ? solids[0] : keep(k.Manifold.union(solids));
+  const body = solids.length === 1 ? solids[0] : keep(overlap ? k.Manifold.intersection(solids) : k.Manifold.union(solids));
   return holes.length === 0 ? body : keep(k.Manifold.difference([body, ...holes]));
 }
 
+/** Whether a group's solid is nothing to keep. Solids that only touch share a face, which the kernel gives as a sheet of no thickness. */
+const isNothing = (m: Manifold): boolean => checked(m).isEmpty() || m.volume() < 1e-6;
+
 function groupSolid(k: ManifoldToplevel, node: GroupNode, keep: Keep, fine: boolean, sources?: Source[], used?: Set<number>): Manifold {
-  const result = combine(k, node.children, keep, fine, sources, used);
+  const result = combine(k, node.children, Boolean(node.overlap), keep, fine, sources, used);
   if (!result) throw new Error(tr('This group has nothing left: it only contains holes.'));
-  if (checked(result).isEmpty()) throw new Error(tr('This group has nothing left: its holes remove everything.'));
+  if (isNothing(result)) throw new Error(node.overlap ? tr('This group has nothing left: its objects do not overlap.') : tr('This group has nothing left: its holes remove everything.'));
   return result;
 }
 
@@ -818,21 +821,21 @@ export function build(key: string, node: SceneNode): BuildResult {
 }
 
 /**
- * Bounds of what the nodes would make as a group (solids merged, holes cut
- * away), in the nodes' own coordinates. Null if nothing would be left. Hidden
+ * Bounds of what the nodes would make as a group (solids merged, or their
+ * overlap alone, and holes cut away), in the nodes' own coordinates. Null if nothing would be left. Hidden
  * nodes count: a group takes them in and shows them (see `makeGroup`).
  */
-export function measure(nodes: SceneNode[]): Bounds | null {
+export function measure(nodes: SceneNode[], overlap = false): Bounds | null {
   return operation((k) =>
     scoped((keep) => {
       const parts = nodes.filter((n) => n.type !== 'picture');
-      if (!parts.some((n) => n.hole)) {
+      if (!overlap && !parts.some((n) => n.hole)) {
         // Nothing is cut away, so the boxes of the parts say it all; no need to merge them.
         const bounds = unionBounds(parts.map((n) => toBounds(placed(k, n, keep, false).boundingBox())));
         return isEmptyBounds(bounds) ? null : bounds;
       }
-      const result = combine(k, parts, keep, false);
-      if (!result || checked(result).isEmpty()) return null;
+      const result = combine(k, parts, overlap, keep, false);
+      if (!result || isNothing(result)) return null;
       return toBounds(result.boundingBox());
     }),
   );
@@ -1054,6 +1057,11 @@ function partsOf(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean
     const { solid } = builtOf(k, node, fine);
     return solid ? [{ solid: keep(solid.transform(mat4(frame))), frame }] : null;
   }
+  if (node.overlap) {
+    // What its solids share is one solid, or the separate pieces it falls into.
+    const pieces = placed(k, node, keep, fine).decompose().map((solid) => ({ solid: keep(solid), frame }));
+    return pieces.length > MAX_HULLS ? null : pieces;
+  }
   const holes: Manifold[] = [];
   let parts: Part[] = [];
   for (const child of node.children) {
@@ -1099,7 +1107,8 @@ function joined(meshes: MeshData[]): MeshData {
 
 /** A node's solid in its built frame, split by color (see `exportColored`); the solids are the cache's own or kept. */
 function coloredParts(k: ManifoldToplevel, node: SceneNode, keep: Keep, fine: boolean): { color: string; solid: Manifold }[] {
-  if (node.type !== 'group' || !node.mixed) {
+  // All of an overlap lies in every one of its solids, so all of it is the first one's color.
+  if (node.type !== 'group' || !node.mixed || node.overlap) {
     const { solid } = builtOf(k, node, fine);
     if (!solid) throw new Error(tr('"{name}" is not a watertight mesh, so it cannot be combined with other shapes.', { name: node.name }));
     return [{ color: paintOf(node), solid }];

@@ -251,6 +251,58 @@ describe('measure', () => {
   });
 });
 
+describe('groups that keep the overlap', () => {
+  const a = () => shape('box', { id: 'a', pos: [0, 0, 0], color: '#ff0000' });
+  const b = () => shape('box', { id: 'b', pos: [10, 0, 5], color: '#00ff00' });
+  const c = () => shape('box', { id: 'c', pos: [5, 10, 0], color: '#0000ff' });
+
+  it('keeps what all of the solids share, however many they are, less the holes', () => {
+    expectBounds(measure([a(), b()], true), [0, -10, -5], [10, 10, 10]);
+    const two = makeGroup([a(), b()], measure([a(), b()], true)!, 'Two', { overlap: true });
+    expect(make(two).volume).toBeCloseTo(10 * 20 * 15, 6);
+    expect(make(two).watertight).toBe(true);
+    const three = makeGroup([a(), b(), c()], measure([a(), b(), c()], true)!, 'Three', { overlap: true });
+    expect(make(three).volume).toBeCloseTo(10 * 10 * 15, 6);
+    const bore = shape('box', { size: [2, 2, 40], pos: [5, 5, 0], hole: true });
+    const bored = makeGroup([a(), b(), bore], measure([a(), b(), bore], true)!, 'Bored', { overlap: true });
+    expect(make(bored).volume).toBeCloseTo(10 * 20 * 15 - 2 * 2 * 15, 6);
+  });
+
+  it('is built apart from the same objects merged', () => {
+    const merged = group([30, 20, 25], [a(), b()]);
+    expect(geomKey({ ...merged, overlap: true })).not.toBe(geomKey(merged));
+    // And so is a group that holds either.
+    expect(geomKey(group([30, 20, 25], [{ ...merged, overlap: true }]))).not.toBe(geomKey(group([30, 20, 25], [merged])));
+  });
+
+  it('has nothing to show for objects that only touch or stand apart, and says so', () => {
+    const apart = [a(), shape('box', { pos: [50, 0, 0] })];
+    const touching = [a(), shape('box', { pos: [20, 0, 0] })];
+    expect(measure(apart, true)).toBeNull();
+    expect(measure(touching, true)).toBeNull();
+    for (const nodes of [apart, touching]) expect(() => make(group([20, 20, 20], nodes, { overlap: true }))).toThrow(/do not overlap/);
+  });
+
+  it('shows each face in the color of the solid it came from, and goes out by color as one part', () => {
+    const g = makeGroup([a(), b()], measure([a(), b()], true)!, 'Two', { overlap: true });
+    const { source, sources } = make(g).faces!;
+    expect(new Set([...source].map((s) => sourceColor(g, sources[s])))).toEqual(new Set(['#ff0000', '#00ff00']));
+    const { objects } = exportColored([g]);
+    expect(objects[0].parts.map((p) => p.color)).toEqual(['#ff0000']);
+    expect(meshProperties(objects[0].parts[0].mesh).volume).toBeCloseTo(10 * 20 * 15, 3);
+  });
+
+  it('collides as what is left of it, a hull for each piece', async () => {
+    const { robotGeometry } = await import('./kernel');
+    // A U of two posts and a bar, met by a slab across the posts alone: two pieces.
+    const u = group([40, 10, 30], [shape('box', { size: [40, 10, 10], pos: [0, 0, -10] }), shape('box', { size: [10, 10, 20], pos: [-15, 0, 5] }), shape('box', { size: [10, 10, 20], pos: [15, 0, 5] })]);
+    const slab = shape('box', { size: [60, 20, 6], pos: [0, 0, 5] });
+    const g = makeGroup([u, slab], measure([u, slab], true)!, 'Feet', { overlap: true });
+    const [link] = robotGeometry([g], {}, false);
+    expect(link.hulls!.map((m) => Math.round(meshProperties(m).volume))).toEqual([600, 600]);
+  });
+});
+
 describe('hole groups', () => {
   it('cuts as one when a group of holes is itself a hole', () => {
     // A cut-out and two screw holes, kept together as one template.

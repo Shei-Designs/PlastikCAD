@@ -885,7 +885,7 @@ class Builder {
 
   // --- groups ----------------------------------------------------------------------------------------
 
-  /** A group: its solids together, less its holes, as the kernel combines them. */
+  /** A group: its solids together (or what they share), less its holes, as the kernel combines them. */
   group(node: GroupNode): Shape {
     const scale = node.size[0] / node.natural[0];
     if (!node.size.every((s, i) => near(s / node.natural[i], scale))) none();
@@ -895,7 +895,7 @@ class Builder {
       if (child.type === 'picture') continue;
       (child.hole ? holes : solids).push(this.placed(child));
     }
-    const all = this.cut(this.fuse(solids), holes);
+    const all = this.cut(node.overlap ? this.common(solids) : this.fuse(solids), holes);
     return near(scale, 1) ? all : this.moved(all, [scale, 0, 0, 0, scale, 0, 0, 0, scale, 0, 0, 0]);
   }
 

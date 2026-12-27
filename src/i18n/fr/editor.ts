@@ -203,6 +203,12 @@ export const editor: Catalog = {
   'Side [[view]]': 'Côté',
   'Group [[verb]]': 'Grouper',
   Ungroup: 'Dégrouper',
+  Intersect: 'Intersecter',
+  'Intersect: keeps only where the objects overlap': 'Intersecter\u00a0: ne garde que là où les objets se recouvrent',
+  'How the solids combine': 'Comment les solides se combinent',
+  Merge: 'Fusionner',
+  'Joins the solids into one': 'Réunit les solides en un seul',
+  'Keeps only where the solids overlap': 'Ne garde que là où les solides se recouvrent',
   Align: 'Aligner',
   Measure: 'Mesurer',
   'Object axes': 'Axes de l’objet',
@@ -238,6 +244,7 @@ export const editor: Catalog = {
 
   // What kind of thing an object is (nodeKind.ts)
   'Group of {n}': 'Groupe de {n}',
+  'Intersection of {n}': 'Intersection de {n}',
   Imported: 'Importé',
 
   // The typing boxes on a handle (viewer/prompt.ts)
@@ -366,6 +373,7 @@ export const editor: Catalog = {
   'The imported data of "{name}" is missing from this design.': 'Les données importées de «\u00a0{name}\u00a0» sont absentes de cette conception.',
   '"{name}" has no letters that can be drawn.': '«\u00a0{name}\u00a0» ne contient aucune lettre qui puisse être tracée.',
   '"{name}" is not a watertight mesh, so it cannot be combined with other shapes.': '«\u00a0{name}\u00a0» n’est pas un maillage étanche et ne peut donc pas être combiné avec d’autres formes.',
+  'This group has nothing left: its objects do not overlap.': 'Il ne reste rien de ce groupe\u00a0: ses objets ne se recouvrent pas.',
   'This group has nothing left: it only contains holes.': 'Il ne reste rien de ce groupe\u00a0: il ne contient que des perçages.',
   'This group has nothing left: its holes remove everything.': 'Il ne reste rien de ce groupe\u00a0: ses perçages enlèvent tout.',
   '"{name}" came out empty with these settings.': '«\u00a0{name}\u00a0» est vide avec ces paramètres.',

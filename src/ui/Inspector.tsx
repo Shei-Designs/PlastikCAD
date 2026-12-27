@@ -5,11 +5,11 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { PALETTE, paramMax, polygonExtent, shapeDef } from '../geometry/shapes';
 import { marked, plural, tr, trx } from '../i18n';
 import { boundsSize, tidyVec, unionBounds } from '../model/math';
-import { picturesOf } from '../model/ops';
+import { picturesOf, solidsOf } from '../model/ops';
 import { TEXT_FONTS } from '../model/types';
-import type { ImageAsset, PictureMapping, PictureNode, SceneNode, ShapeNode, TextAlign, TextNode } from '../model/types';
+import type { GroupNode, ImageAsset, PictureMapping, PictureNode, SceneNode, ShapeNode, TextAlign, TextNode } from '../model/types';
 import { geometry } from '../state/geometry';
-import { editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
+import { editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
 import { inUnit, lengthText, sizeText } from '../units';
 import { CommitInput, NumberBox, SliderField } from './Fields';
 import { Hint } from './Hint';
@@ -31,6 +31,27 @@ const SWATCHES = TOUCH ? PALETTE.slice(0, 7) : PALETTE;
 
 export function NameField({ node }: { node: SceneNode }) {
   return <CommitInput className="name-input" label={tr('Name')} value={node.name} onCommit={(name) => updateNode(node.id, { name })} />;
+}
+
+/** Whether a group merges its solids or keeps only what they share. */
+function GroupFields({ node }: { node: GroupNode }) {
+  const overlap = Boolean(node.overlap);
+  if (!overlap && solidsOf(node.children).length < 2) return null;
+  return (
+    <fieldset className="group">
+      <legend>{tr('Group')}</legend>
+      <div className="field">
+        <div className="segmented" role="radiogroup" aria-label={tr('How the solids combine')}>
+          <button type="button" role="radio" aria-checked={!overlap} className={overlap ? '' : 'on'} title={tr('Joins the solids into one')} disabled={node.locked} onClick={() => void setOverlap(node.id, false)}>
+            {tr('Merge')}
+          </button>
+          <button type="button" role="radio" aria-checked={overlap} className={overlap ? 'on' : ''} title={tr('Keeps only where the solids overlap')} disabled={node.locked} onClick={() => void setOverlap(node.id, true)}>
+            {tr('Intersect')}
+          </button>
+        </div>
+      </div>
+    </fieldset>
+  );
 }
 
 function Appearance({ nodes }: { nodes: SceneNode[] }) {
@@ -464,6 +485,7 @@ function Design() {
         </button>
       </header>
       {node.type === 'picture' ? <PictureFields node={node} /> : <Appearance nodes={nodes} />}
+      {node.type === 'group' && <GroupFields node={node} />}
       {node.type === 'part' ? <PartFields node={node} /> : <Sections legend={tr('Settings')} reset={node.id} sections={own} />}
     </>
   );

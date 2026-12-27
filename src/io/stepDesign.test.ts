@@ -526,6 +526,13 @@ describe('the design as a STEP file', () => {
     ]);
   });
 
+  it('writes an overlap as a true solid: a cylinder met by a block keeps its round side', () => {
+    const rod: ShapeNode = { ...base, id: 'r', name: 'Rod', type: 'shape', shape: 'cylinder', params: defaultParams('cylinder'), size: [20, 20, 40], pos: [0, 0, 20], rot: [0, 0, 0] };
+    const block: ShapeNode = { ...base, id: 'b', name: 'Block', type: 'shape', shape: 'box', params: defaultParams('box'), size: [20, 40, 10], pos: [-10, 0, 20], rot: [0, 0, 0] };
+    // Half a disc: top, bottom, the flat the block's side cuts, and the rod's round side.
+    expect(roundTrip(makeGroup([rod, block], { min: [-10, -10, 15], max: [0, 10, 25] }, 'Half', { overlap: true }))).toMatchObject({ exact: true, planes: 3, cylinders: 1 });
+  });
+
   it('writes a plate with a hole through it as one solid, and a two-colored group as a solid per color', () => {
     const plate: ShapeNode = { ...base, id: 'p', name: 'Plate', type: 'shape', shape: 'box', params: defaultParams('box'), size: [40, 30, 4], pos: [0, 0, 2], rot: [0, 0, 0] };
     const hole: ShapeNode = { ...base, id: 'h', name: 'Hole', type: 'shape', shape: 'cylinder', params: defaultParams('cylinder'), size: [8, 8, 10], pos: [5, 3, 2], rot: [0, 0, 0], hole: true };

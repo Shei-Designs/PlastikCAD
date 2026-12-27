@@ -39,7 +39,7 @@ export function geomKey(node: SceneNode): string {
       return `p:${partKey(node)}`;
     case 'group':
       // Pictures do not shape the group: moving one must not rebuild it.
-      return `g:${hashString(node.children.filter((c) => c.type !== 'picture').map(placedKey).join('|'))}`;
+      return `${node.overlap ? 'go' : 'g'}:${hashString(node.children.filter((c) => c.type !== 'picture').map(placedKey).join('|'))}`;
     case 'picture':
       return `pic:${node.mapping}:${node.angle}`;
   }

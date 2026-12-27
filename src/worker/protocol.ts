@@ -25,7 +25,7 @@ export type WorkerRequest =
   /** Build the geometry of one node at its built size, centered on the origin (see `builtSize`, `geomKey`). */
   | { type: 'build'; id: number; key: string; node: SceneNode }
   /** Bounds of what the nodes would produce as a group (solids merged, holes cut), in the nodes' own coordinates. */
-  | { type: 'measure'; id: number; nodes: SceneNode[] }
+  | { type: 'measure'; id: number; nodes: SceneNode[]; overlap?: boolean }
   /** Bounds of a part as its generator makes it, before it is centered: where its origin sits in its box. */
   | { type: 'partBox'; id: number; node: PartNode }
   /** A Track part in the pieces that move against each other, for a test drive to show its belt run; null for any other part. */

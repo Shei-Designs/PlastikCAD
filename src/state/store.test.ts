@@ -7,7 +7,8 @@ import { boxBounds, originOf, unionBounds } from '../model/math';
 import { jointInDesign, sensorInDesign } from '../robot/model';
 import { AS_JOINT, figureSources } from '../robot/motors';
 import type { Bounds } from '../model/math';
-import type { GroupNode, PartNode, SceneNode } from '../model/types';
+import { ungroup } from '../model/ops';
+import type { GroupNode, PartNode, SceneNode, Vec3 } from '../model/types';
 import type { PickedFile } from '../platform';
 import type { SyncReport } from '../sync/engine';
 
@@ -30,8 +31,14 @@ vi.mock('./geometry', async () => {
       importHeld: async (held: number, scale: number) => readHeld(held, scale),
     }),
     prepare: async () => ({
-      measure: async (nodes: SceneNode[]) => {
+      measure: async (nodes: SceneNode[], overlap = false) => {
         const solids = nodes.filter((n) => !n.hole && n.type !== 'picture');
+        if (overlap) {
+          const boxes = solids.map((n) => boxBounds(n));
+          const at = (pick: (...v: number[]) => number, end: 'min' | 'max') => [0, 1, 2].map((i) => pick(...boxes.map((b) => b[end][i]))) as Vec3;
+          const shared = { min: at(Math.max, 'min'), max: at(Math.min, 'max') };
+          return shared.min.every((v, i) => v < shared.max[i]) ? shared : null;
+        }
         return solids.length ? unionBounds(solids.map((n) => boxBounds(n))) : null;
       },
       partBox: async () => {
@@ -511,6 +518,86 @@ describe('ghosts', () => {
     expect(selected()).toEqual([a]);
     await store.finishEditing();
     expect((scene()[0] as GroupNode).children.map((c) => c.id).sort()).toEqual([a, b].sort());
+  });
+});
+
+describe('intersecting', () => {
+  /** Two boxes of 20 mm, the second 12 mm along: they share 8 mm. */
+  function crossed(): { a: string; b: string } {
+    const { a, b } = twoBoxes();
+    store.select([a]);
+    store.nudgeSelected([-18, 0, 0]);
+    store.select([a, b]);
+    return { a, b };
+  }
+  const group = () => scene()[0] as GroupNode;
+  /** Where the group's parts are in the design. */
+  const places = () => ungroup(group()).map((c) => c.pos.map((v) => +v.toFixed(4)));
+
+  it('makes one object of what the selected objects share', async () => {
+    crossed();
+    await store.groupSelected(true);
+    expect(scene()).toHaveLength(1);
+    expect(group()).toMatchObject({ type: 'group', overlap: true, name: 'Intersection' });
+    expect(group().size[0]).toBeCloseTo(8, 6);
+    store.undo();
+    expect(scene()).toHaveLength(2);
+  });
+
+  it('leaves the design as it was when the objects share nothing, or only one is solid', async () => {
+    const { b } = twoBoxes();
+    const before = scene();
+    await store.groupSelected(true);
+    expect(scene()).toBe(before);
+    expect(store.getState().notice?.text).toMatch(/do not overlap/);
+    store.select([b]);
+    store.setHole(true);
+    store.selectAll();
+    await store.groupSelected(true);
+    expect(scene()).toHaveLength(2);
+    expect(store.getState().notice?.text).toMatch(/at least two solids/);
+  });
+
+  it('changes a group from one to the other and back, scaled, turned and mirrored, and moves nothing in it', async () => {
+    crossed();
+    await store.groupSelected();
+    const id = group().id;
+    store.updateNode(id, { size: [group().size[0] * 2, group().size[1] * 2, group().size[2] * 2], rot: [0, 0, 90], flip: [true, false, false] });
+    const before = places();
+    const merged = group();
+    await store.setOverlap(id, true);
+    expect(group().overlap).toBe(true);
+    expect(group().id).toBe(id);
+    expect(group().size[0]).toBeCloseTo(16, 6);
+    expect(places()).toEqual(before);
+    await store.setOverlap(id, false);
+    expect(group()).not.toHaveProperty('overlap');
+    expect(places()).toEqual(before);
+    group().size.forEach((v, i) => expect(v).toBeCloseTo(merged.size[i], 6));
+    group().pos.forEach((v, i) => expect(v).toBeCloseTo(merged.pos[i], 6));
+  });
+
+  it('keeps a merged group as it is when its objects share nothing, and a locked one whatever they share', async () => {
+    twoBoxes();
+    await store.groupSelected();
+    const apart = group();
+    await store.setOverlap(apart.id, true);
+    expect(group()).toBe(apart);
+    store.toggleLocked(apart.id);
+    const locked = group();
+    await store.setOverlap(apart.id, true);
+    expect(group()).toBe(locked);
+  });
+
+  it('is still an intersection after a part inside it was edited', async () => {
+    const { a } = crossed();
+    await store.groupSelected(true);
+    store.editInside([group().id, a]);
+    expect(scene()).toHaveLength(2);
+    store.nudgeSelected([-4, 0, 0]);
+    await store.finishEditing();
+    expect(group().overlap).toBe(true);
+    expect(group().size[0]).toBeCloseTo(12, 6);
   });
 });
 
