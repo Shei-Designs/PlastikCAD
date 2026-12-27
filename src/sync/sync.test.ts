@@ -598,6 +598,24 @@ describe('Google Drive remote', () => {
     answers.length = 0;
   });
 
+  it('only reads when told to: no folder is made, and every change is refused', async () => {
+    const methods: string[] = [];
+    const fetch = async (_url: string, init?: RequestInit) => {
+      methods.push(init?.method ?? 'GET');
+      return new Response(JSON.stringify({ files: [] }));
+    };
+    const drive = new DriveRemote(fetch, undefined, null, undefined, 'designs', true);
+    const assets = new DriveRemote(fetch, 'Assets', drive, undefined, 'assets', true);
+    expect(await drive.list()).toEqual([]);
+    expect(await assets.list()).toEqual([]);
+    const file: RemoteFile = { id: 'f', name: 'A.plastikcad', projectId: 'p', revision: 'r', modified: 0 };
+    await expect(drive.upload(file, 'A', '{}', { projectId: 'p', revision: 'r' })).rejects.toThrow('only read');
+    await expect(drive.upload(null, 'A', '{}', { projectId: 'p', revision: 'r' })).rejects.toThrow('only read');
+    await expect(drive.remove(file)).rejects.toThrow('only read');
+    await expect(drive.folder()).rejects.toThrow('only read');
+    expect(new Set(methods)).toEqual(new Set(['GET']));
+  });
+
   it('makes its folder when there is none, lists page by page and keeps only designs', async () => {
     const drive = new DriveRemote(fetch);
     answers.push(() => ({ files: [] }), () => ({ id: 'folder1' }));

@@ -90,7 +90,13 @@ export class DriveRemote implements Remote {
     private readonly parent: DriveRemote | null = null,
     private readonly wait: Wait = (ms) => new Promise((done) => setTimeout(done, ms)),
     private readonly holds: 'designs' | 'assets' = 'designs',
+    /** Only read from: a folder that is not there is not made but holds nothing, and any change is refused. */
+    private readonly readOnly = false,
   ) {}
+
+  private writable(): void {
+    if (this.readOnly) throw new Error('This remote is only read from');
+  }
 
   /** Whether a file of the folder is one of this remote's, by its name. */
   private mine(name: string): boolean {
@@ -119,12 +125,24 @@ export class DriveRemote implements Remote {
 
   /** The remote's folder, made on first use. */
   async folder(): Promise<string> {
+    const found = await this.findFolder();
+    if (found) return found;
+    this.writable();
+    return this.makeFolder(this.parent ? await this.parent.folder() : 'root');
+  }
+
+  /** The folder where there is one; null when it has yet to be made. */
+  private async findFolder(): Promise<string | null> {
     if (this.folderId) return this.folderId;
-    const under = this.parent ? await this.parent.folder() : 'root';
+    const under = this.parent ? await this.parent.findFolder() : 'root';
+    if (!under) return null;
     const q = `name = ${quote(this.folderName)} and mimeType = '${FOLDER_TYPE}' and ${quote(under)} in parents and trashed = false`;
     // The oldest first, so that every device and every pass settles on the same one should there ever be two.
     const found = await body<{ files: DriveFile[] }>(await this.send(`${API}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&orderBy=createdTime&pageSize=10`), (message) => tr('Google Drive could not find its folder: {message}', { message }));
-    if (found.files.length) return (this.folderId = found.files[0].id);
+    return found.files.length ? (this.folderId = found.files[0].id) : null;
+  }
+
+  private async makeFolder(under: string): Promise<string> {
     const made = await body<DriveFile>(
       await this.send(`${API}/files?fields=id`, {
         method: 'POST',
@@ -137,7 +155,8 @@ export class DriveRemote implements Remote {
   }
 
   async list(): Promise<RemoteFile[]> {
-    const folder = await this.folder();
+    const folder = this.readOnly ? await this.findFolder() : await this.folder();
+    if (!folder) return [];
     const q = `${quote(folder)} in parents and trashed = false and mimeType != '${FOLDER_TYPE}'`;
     const out: RemoteFile[] = [];
     let pageToken: string | undefined;
@@ -158,6 +177,7 @@ export class DriveRemote implements Remote {
   }
 
   async upload(existing: RemoteFile | null, name: string, text: string, meta: { projectId: string; revision: string | null }): Promise<RemoteFile> {
+    this.writable();
     const fileName = this.mine(name) ? name : `${name}.${FILE_EXTENSION}`;
     const metadata: Record<string, unknown> = {
       name: fileName,
@@ -247,6 +267,7 @@ export class DriveRemote implements Remote {
   }
 
   async remove(file: RemoteFile): Promise<void> {
+    this.writable();
     await body(
       await this.send(`${API}/files/${encodeURIComponent(file.id)}?fields=id`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trashed: true }) }),
       (message) => tr('Google Drive could not delete {name}: {message}', { name: file.name, message }),

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { emptyDoc } from '../../model/file';
 import type { Bounds, Mat } from '../../model/math';
 import type { Layer } from '../../model/ops';
+import type { Scaling } from '../../model/scale';
 import type { Doc, EdgeSet, Scene, SceneNode, Vec3 } from '../../model/types';
 import { loadPrefs, savePrefs } from '../persist';
 import type { Prefs } from '../persist';
@@ -93,6 +94,8 @@ export interface EditorState {
    * are the edges to pick from, for the object as `key` says it is; null while they are being found.
    */
   edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; key: string; lines: EdgeLine[] | null } | null;
+  /** The phone's viewer: how the design on show is scaled; null as it was opened. Never saved. */
+  scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */
   objectAxes: boolean;
   /**
@@ -149,6 +152,7 @@ let state: EditorState = {
   arraying: false,
   measuring: null,
   edging: null,
+  scaling: null,
   objectAxes: false,
   editing: null,
   highlight: null,

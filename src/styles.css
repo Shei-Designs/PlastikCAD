@@ -4152,3 +4152,456 @@ kbd {
     animation: none;
   }
 }
+
+/* ---------- the phone's viewer ---------- */
+
+/* A finger is what it is used with, and an arm's length what it is read from: a size up from the editor. */
+:root.phone {
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-app {
+  position: relative;
+  height: 100%;
+}
+
+.phone-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.phone-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.phone-body .stage {
+  flex: 1;
+  min-height: 0;
+}
+
+.phone-home {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.phone-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.phone-head h1 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.phone-head > svg {
+  width: 26px;
+  height: 26px;
+}
+
+.phone-app .icon-button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.phone-app .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.phone-app .chip,
+.phone-app .primary,
+.phone-app .menu-item {
+  min-height: 44px;
+}
+
+.phone-app .chip.icon {
+  width: 38px;
+  min-height: 38px;
+}
+
+.phone-drive {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.phone-drive .sync-error {
+  color: var(--error-text);
+}
+
+.phone-drive .primary {
+  flex: none;
+  width: auto;
+  padding: 0 14px;
+}
+
+.phone-search {
+  flex: none;
+  width: auto;
+  height: 44px;
+  margin: 12px 14px 0;
+}
+
+.phone-home .projects-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 14px;
+}
+
+/* A project with no picture yet: the app's mark, small and faint in its place. */
+.phone-home .project-thumb > img[src="/icon.svg"] {
+  width: 44px;
+  height: 44px;
+  opacity: 0.35;
+}
+
+.phone-home .project-name {
+  height: auto;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.phone-home .empty {
+  padding: 40px 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.phone-cloud {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--faint);
+}
+
+.phone-cloud svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* The bar of tools, along the foot of the window. */
+.phone-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.phone-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 58px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.phone-tool svg {
+  width: 22px;
+  height: 22px;
+}
+
+.phone-tool.on {
+  color: var(--accent-text);
+}
+
+.phone-tool:disabled {
+  opacity: 0.4;
+}
+
+/* What lies over the foot of the design: the object picked, or a panel. */
+.phone-foot {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  max-height: 62%;
+  pointer-events: none;
+}
+
+/* Unfolded it takes room of its own, so that the object stays in sight above it. */
+.phone-foot.beside {
+  position: static;
+  flex: none;
+  padding: 8px;
+}
+
+.phone-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  pointer-events: auto;
+}
+
+.phone-sheet.panel {
+  padding: 12px 14px;
+}
+
+.phone-sheet.panel .summary {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.phone-sheet.panel .phone-scale {
+  padding: 0;
+}
+
+.phone-sheet-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+}
+
+.phone-sheet.panel .phone-scale-row:first-child,
+.phone-sheet.panel .export-row {
+  padding-right: 44px;
+}
+
+.phone-sheet-head {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+}
+
+.phone-sheet-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.phone-sheet-name strong,
+.phone-sheet-name small {
+  display: block;
+  font-weight: 600;
+}
+
+.phone-sheet-name small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.phone-sheet-name svg,
+.phone-piece-head svg {
+  flex: none;
+  width: 14px;
+  transition: transform 0.15s;
+}
+
+/* Folded, the arrow points up, the way the sheet will grow; a piece opens downwards. */
+.phone-sheet-name[aria-expanded='false'] svg {
+  transform: rotate(180deg);
+}
+
+.phone-piece-head[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+
+.phone-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.phone-scale {
+  padding: 12px 0;
+}
+
+.phone-scale-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.phone-scale-row h3 {
+  flex: 1;
+}
+
+.phone-scale-row .number-box {
+  width: 120px;
+  height: 44px;
+}
+
+.phone-scale-row.sizes {
+  margin-top: 8px;
+}
+
+.phone-scale-row.sizes .number-box {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.phone-facts {
+  padding: 10px 0 4px;
+}
+
+.phone-app h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.phone-facts .facts > div {
+  padding: 5px 0;
+}
+
+.phone-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.phone-note {
+  padding: 8px 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.phone-warning {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.phone-warning svg {
+  flex: none;
+}
+
+.phone-piece {
+  border-top: 1px solid var(--border);
+}
+
+.phone-piece-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.phone-piece > :not(.phone-piece-head) {
+  margin-left: 12px;
+}
+
+.phone-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The word on what is measured, over the snaps to measure by. */
+.phone-app .hint-bar.measure {
+  bottom: 10px;
+  flex-direction: column;
+  width: calc(100% - 16px);
+  max-width: 420px;
+  border-radius: 14px;
+  padding: 8px;
+  white-space: normal;
+}
+
+.phone-app .measure-kinds {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.phone-app .measure-result {
+  text-align: center;
+}
+
+.phone-app .busy {
+  top: 14px;
+  bottom: auto;
+}
+
+/* Clear of the bar and of the sheet's own row. */
+.phone-app .toast-host {
+  bottom: 74px;
+}
+
+/* Held sideways there is little height: what lies over the design goes to its side, and the bars are slimmer. */
+@media (orientation: landscape) {
+  .phone .phone-body {
+    flex-direction: row;
+  }
+
+  .phone .phone-foot {
+    left: auto;
+    top: 8px;
+    width: min(376px, 48%);
+    max-height: none;
+    justify-content: flex-end;
+  }
+
+  .phone .phone-head {
+    min-height: 46px;
+    padding-block: 0;
+  }
+
+  .phone .phone-tool {
+    flex-direction: row;
+    gap: 8px;
+    height: 46px;
+  }
+}

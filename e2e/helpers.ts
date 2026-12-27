@@ -20,6 +20,7 @@ const INPUT_MODE = '/src/ui/inputMode.ts';
 const BACK = '/src/ui/back.ts';
 const PROJECTS = '/src/state/projects.ts';
 const SIM = '/src/state/sim.ts';
+const FILE = '/src/model/file.ts';
 const APP_INFO = '/src/appInfo.ts';
 const EXPORT = '/src/io/export.ts';
 const THREEMF = '/src/io/threemf.ts';
@@ -82,6 +83,18 @@ export function back(page: Page): Promise<boolean> {
 export function storeAndProjects<R, A = undefined>(page: Page, fn: (m: Store, p: Projects, arg: A) => R | Promise<R>, arg?: A): Promise<Awaited<R>> {
   return withModules(page, [STORE, PROJECTS], fn, arg);
 }
+
+/** Keeps the design on screen as a project, whatever the app itself saves, and starts the app again: for the phone, which saves nothing. */
+export async function keepAsProject(page: Page, name: string): Promise<void> {
+  await withModules(page, [STORE, PROJECTS, FILE], async (m: Store, p: Projects, f: typeof import('../src/model/file'), name: string) => {
+    await p.projectStore().write(null, name, f.serializeDoc({ ...m.getState().doc, name }));
+  }, name);
+  await page.reload();
+  await started(page);
+}
+
+/** What the store holds of every project, as text. */
+export const projectTexts = (page: Page): Promise<string[]> => withModules(page, [PROJECTS], async (p: Projects) => Promise.all((await p.projectStore().list()).map((i) => p.projectStore().read(i.key))));
 
 /** What `viewer` runs in the page: the function it was given, on the viewer the Viewport holds. */
 const VIEWER_CALL = (view: Internals, call: { source: string; arg: unknown }): unknown => (0, eval)(`(${call.source})`)(view.viewerRef.current, call.arg);

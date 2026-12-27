@@ -15,6 +15,9 @@ pub struct InputState {
     pub keypad_visible: bool,
     /// Height of the keypad over the page, in CSS pixels.
     pub keypad_height: u32,
+    /// The shorter side of the whole screen in dp, by which a phone is told from a tablet.
+    #[serde(default)]
+    pub shorter_side: u32,
 }
 
 #[cfg(target_os = "android")]

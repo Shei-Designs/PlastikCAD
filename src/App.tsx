@@ -197,7 +197,7 @@ function onKeyDown(e: KeyboardEvent): void {
 }
 
 /** Word from the app, along the bottom of the window over everything, as a toast on a phone; gone by itself after a moment. */
-function Toast() {
+export function Toast() {
   const notice = useEditor((s) => s.notice);
   if (!notice) return null;
   const error = notice.kind === 'error';

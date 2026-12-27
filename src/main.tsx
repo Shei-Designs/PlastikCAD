@@ -1,6 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App, { crashActions } from './App';
+import { PhoneApp } from './ui/phone/PhoneApp';
+import { phoneScreen } from './platform';
+import { setViewing, viewing } from './viewing';
 import { watchWindow } from './diagnostics';
 import { language } from './i18n';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -21,11 +24,18 @@ watchWindow();
 // The browser tests' way in, in the build made for them and in no other (see e2eHook.ts).
 if (import.meta.env.VITE_E2E) void import('./e2eHook');
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
-  <React.StrictMode>
-    {/* The panels and the view each catch their own failures (see App); this one is for whatever is left. */}
-    <ErrorBoundary frame="window" {...crashActions}>
-      <App />
-    </ErrorBoundary>
-  </React.StrictMode>,
-);
+// A phone gets the viewer, everything else the editor; which it is has to be known before either is drawn.
+async function start(): Promise<void> {
+  setViewing(await phoneScreen());
+  document.documentElement.classList.toggle('phone', viewing());
+  ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+    <React.StrictMode>
+      {/* The panels and the view each catch their own failures (see App); this one is for whatever is left. */}
+      <ErrorBoundary frame="window" {...crashActions}>
+        {viewing() ? <PhoneApp /> : <App />}
+      </ErrorBoundary>
+    </React.StrictMode>,
+  );
+}
+
+void start();

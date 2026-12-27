@@ -69,6 +69,8 @@ export interface ViewerOptions {
   objectAxes: boolean;
   /** A panel is laying the selection out (the Array panel): the view turns and zooms, but nothing in it is picked or moved. */
   frozen: boolean;
+  /** The phone's viewer: a tap picks an object, a long press adds one, every drag is the camera's, and nothing moves. */
+  fixed: boolean;
 }
 
 /**

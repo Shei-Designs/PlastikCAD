@@ -335,3 +335,30 @@ export const SensorIcon = () => (
     <circle cx="12" cy="12" r="2.5" />
   </Icon>
 );
+
+// The phone's viewer.
+export const BackIcon = () => (
+  <Icon>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+);
+
+export const CloudIcon = () => (
+  <Icon>
+    <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 11.1 3.5 3.5 0 0 0 7 18z" />
+  </Icon>
+);
+
+export const ScaleIcon = () => (
+  <Icon>
+    <path d="M4 13h7v7H4z" />
+    <path d="M4 9V4h16v16h-5M13 11l4-4M13.5 7H17v3.5" />
+  </Icon>
+);
+
+export const ViewsIcon = () => (
+  <Icon>
+    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+    <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+  </Icon>
+);

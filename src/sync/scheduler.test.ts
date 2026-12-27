@@ -218,3 +218,22 @@ describe('the sync scheduler', () => {
     expect((await local.list()).length).toBe(3);
   });
 });
+
+describe('for a viewer', () => {
+  it('lists what the Drive holds and sends nothing, whatever is here', async () => {
+    await sync.unlinkAccount();
+    cloud.tokens = { access: 'a', refresh: 'r', expires: Number.MAX_SAFE_INTEGER, email: null };
+    const nothing = (): void => {};
+    await sync.initSync({ device: 'device0a', readOnly: true, flush: async () => true, changed: nothing, partsChanged: nothing, notice: nothing });
+    await local.write(null, 'Only here', serializeDoc(design('project9', 'Only here')));
+    const [gone] = await local.list();
+    await local.remove(gone.key);
+    await sync.syncNow();
+    expect(sync.getSyncStatus().there.map((f) => f.projectId).sort()).toEqual(['project1', 'project2', 'project3']);
+    expect(account().files.size).toBe(3);
+    expect((await local.list()).length).toBe(3);
+    const [file] = sync.getSyncStatus().there;
+    expect(parseDoc(await sync.fetchProject(file)).id).toBe(file.projectId);
+    await expect(sync.cleanUpDrive(async () => true)).rejects.toThrow('not linked');
+  });
+});
