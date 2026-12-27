@@ -6,6 +6,7 @@ import { Group, Vector2, Vector3 } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import type { EdgeLine } from '../geometry/edges';
 import { flipSigns, frameMatrix } from '../model/math';
 import type { SceneSync } from './sceneSync';
 import { THEMES, toMatrix4 } from './stage';
@@ -15,10 +16,26 @@ import type { Stage } from './stage';
 const REACH = 10;
 const TOUCH_REACH = 22;
 
+/** How an edge is drawn: on offer, in another set, in the one being changed, and those under the pointer. */
+const LOOKS = {
+  offered: { linewidth: 1.5, opacity: 0.45 },
+  elsewhere: { linewidth: 2.5, opacity: 0.7 },
+  picked: { linewidth: 4, opacity: 1 },
+  hot: { linewidth: 4, opacity: 1 },
+  // A picked edge stays the color of the picked, so that a click is seen to have done something.
+  hotPicked: { linewidth: 7, opacity: 1 },
+};
+type Look = keyof typeof LOOKS;
+
 export class EdgeOverlay {
   private hot: number | null = null;
   private lines: Line2[] = [];
-  private materials: LineMaterial[] = [];
+  /** The edges `lines` were made for. */
+  private drawn: EdgeLine[] | null = null;
+  /** Made once and kept: with its last material gone a shader is let go, and making it again holds up a frame. */
+  private readonly materials = Object.fromEntries(
+    Object.entries(LOOKS).map(([look, { linewidth, opacity }]) => [look, new LineMaterial({ linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })]),
+  ) as Record<Look, LineMaterial>;
   private readonly holder = new Group();
 
   constructor(
@@ -31,35 +48,28 @@ export class EdgeOverlay {
 
   /** The edges where the object has them now. */
   sync(): void {
-    this.clear();
     const o = this.stage.options.edging;
-    if (!o) {
+    if (this.drawn !== (o?.lines ?? null)) {
+      this.clear();
       this.hot = null;
-      return;
     }
+    if (!o) return;
     this.place();
+    if (!this.drawn) {
+      this.drawn = o.lines;
+      for (const { points } of o.lines) {
+        const line = new Line2(new LineGeometry().setPositions(points), this.materials.offered);
+        this.lines.push(line);
+        this.holder.add(line);
+      }
+    }
     const { theme } = this.stage.options;
-    const canvas = this.stage.renderer.domElement;
-    const material = (color: number, linewidth: number, opacity: number): LineMaterial => {
-      const m = new LineMaterial({ color, linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false });
-      m.resolution.set(canvas.clientWidth, canvas.clientHeight);
-      this.materials.push(m);
-      return m;
-    };
-    const { accent } = THEMES[theme];
-    const offered = material(accent, 1.5, 0.45);
-    const elsewhere = material(accent, 2.5, 0.7);
-    const picked = material(accent, 4, 1);
-    const hot = material(theme === 'dark' ? 0xffffff : 0x1b1f27, 4, 1);
-    // Under the pointer a picked edge stays the color of the picked, so that a click is seen to have done something.
-    const hotPicked = material(accent, 7, 1);
-    o.lines.forEach(({ points }, i) => {
-      const geometry = new LineGeometry();
-      geometry.setPositions(points);
-      const line = new Line2(geometry, i === this.hot ? (o.picked.includes(i) ? hotPicked : hot) : o.picked.includes(i) ? picked : o.others.includes(i) ? elsewhere : offered);
-      line.renderOrder = i === this.hot ? 15 : o.picked.includes(i) ? 14 : 13;
-      this.lines.push(line);
-      this.holder.add(line);
+    for (const look of Object.keys(LOOKS) as Look[]) this.materials[look].color.set(look !== 'hot' ? THEMES[theme].accent : theme === 'dark' ? 0xffffff : 0x1b1f27);
+    const [picked, others] = [new Set(o.picked), new Set(o.others)];
+    this.lines.forEach((line, i) => {
+      const mine = picked.has(i);
+      line.material = this.materials[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : 'offered'];
+      line.renderOrder = i === this.hot ? 15 : mine ? 14 : 13;
     });
   }
 
@@ -131,13 +141,13 @@ export class EdgeOverlay {
       this.holder.remove(line);
       line.geometry.dispose();
     }
-    for (const m of this.materials) m.dispose();
     this.lines = [];
-    this.materials = [];
+    this.drawn = null;
   }
 
   dispose(): void {
     this.clear();
+    for (const m of Object.values(this.materials)) m.dispose();
     this.stage.overlay.remove(this.holder);
   }
 }

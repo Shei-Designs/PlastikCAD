@@ -10,13 +10,13 @@ import { geomKey, isTextAsset, textAssetKey, textThickness } from '../model/geom
 import { paintOf } from '../model/ops';
 import { apply, builtSize, determinant, emptyBounds, expandBounds, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds, withoutEdges } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
-import type { Asset, EdgeSet, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2 } from '../model/types';
+import type { Asset, EdgeSet, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2, Vec3 } from '../model/types';
 import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResult, LinkGeometry, LinkProperties, PieceMesh, TrackLooks } from '../worker/protocol';
 import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
 import { edgeTools, lineAt, linesOf, readEdges } from './edges';
-import type { EdgeLine, EdgeOutcome, FinishedEdges } from './edges';
+import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
 import { splitConvex } from './convex';
 import type { Corner } from './convex';
 import { CREASE_ANGLE, creaseEdges, creasedNormals, NO_SOURCE, samePlace } from './mesh';
@@ -437,8 +437,9 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
     const base = built?.solid ?? keep(groupSolid(k, plain as GroupNode, keep, fine, sources, own?.used));
     const from = builtSize(plain);
     const sized = keep(base.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]]));
-    const mesh = meshOf(sized);
-    const made = edgeTools(readEdges(mesh), edges, node.size, fine);
+    // Read once for all the sizes its edges are tried at.
+    const { mesh, surface } = surfaceOf(base, sized, node.size);
+    const made = edgeTools(surface, edges, node.size, fine);
     outcomes = made.outcomes;
     const bodies = made.tools.map((tool) => {
       const body = keep(checked(keep(new k.Manifold(new k.Mesh({ numProp: 3, vertProperties: tool.mesh.positions, triVerts: tool.mesh.triangles })))).asOriginal());
@@ -457,6 +458,19 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
     return out;
   });
   return { solid, triangles: solid.numTri(), ...(node.type === 'group' ? { sources } : {}), ...(built?.solid && built.box ? { box: built.box } : {}), outcomes };
+}
+
+/** The surface of a sharp object at the size it was last finished at; let go with the object. */
+const surfaces = new WeakMap<Manifold, { size: string; mesh: ReturnType<typeof meshOf>; surface: EdgeSurface }>();
+
+function surfaceOf(base: Manifold, sized: Manifold, size: Vec3): { mesh: ReturnType<typeof meshOf>; surface: EdgeSurface } {
+  const key = size.join('x');
+  let entry = surfaces.get(base);
+  if (entry?.size !== key) {
+    const mesh = meshOf(sized);
+    surfaces.set(base, (entry = { size: key, mesh, surface: readEdges(mesh) }));
+  }
+  return entry!;
 }
 
 /** The part a triangle of a group's mesh came from. */
@@ -488,20 +502,25 @@ function welded(k: ManifoldToplevel, solid: Manifold, keep: Keep): Manifold {
     if (p !== q) parent[Math.max(p, q)] = Math.min(p, q);
   };
   mesh.mergeFromVert.forEach((from, i) => join(from, mesh.mergeToVert[i]));
-  // Corners are looked for in the cell they are in and the ones round it.
-  const cells = new Map<string, number[]>();
-  const cell = (i: number, axis: number): number => Math.floor(v[i * n + axis] / close);
+  // Corners are looked for by the cell they are in. The cells are far larger than the distance, so that few corners lie
+  // near enough to the side of one to be looked for in the next as well. Two cells may share a number: the distance decides.
+  const wide = close * 64;
+  const first = new Map<number, number>();
+  const next = new Int32Array(count).fill(-1);
+  const number = (x: number, y: number, z: number): number => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) | 0;
   for (let i = 0; i < count; i++) {
-    const [x, y, z] = [cell(i, 0), cell(i, 1), cell(i, 2)];
-    for (let d = 0; d < 27; d++) {
-      for (const o of cells.get(`${x + (d % 3) - 1},${y + (Math.floor(d / 3) % 3) - 1},${z + Math.floor(d / 9) - 1}`) ?? []) {
-        if (Math.hypot(v[i * n] - v[o * n], v[i * n + 1] - v[o * n + 1], v[i * n + 2] - v[o * n + 2]) < close) join(i, o);
-      }
-    }
-    const key = `${x},${y},${z}`;
-    const here = cells.get(key);
-    if (here) here.push(i);
-    else cells.set(key, [i]);
+    const [px, py, pz] = [v[i * n], v[i * n + 1], v[i * n + 2]];
+    const [x1, y1, z1] = [Math.floor((px + close) / wide), Math.floor((py + close) / wide), Math.floor((pz + close) / wide)];
+    for (let x = Math.floor((px - close) / wide); x <= x1; x++)
+      for (let y = Math.floor((py - close) / wide); y <= y1; y++)
+        for (let z = Math.floor((pz - close) / wide); z <= z1; z++)
+          for (let o = first.get(number(x, y, z)) ?? -1; o >= 0; o = next[o]) {
+            const [dx, dy, dz] = [px - v[o * n], py - v[o * n + 1], pz - v[o * n + 2]];
+            if (dx * dx + dy * dy + dz * dz < close * close) join(i, o);
+          }
+    const own = number(Math.floor(px / wide), Math.floor(py / wide), Math.floor(pz / wide));
+    next[i] = first.get(own) ?? -1;
+    first.set(own, i);
   }
   const triangles: number[] = [];
   const runIndex: number[] = [];

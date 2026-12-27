@@ -555,18 +555,45 @@ export interface FinishedEdges {
   lines: ArrayLike<number>[];
 }
 
+/** What finding a finish takes that does not depend on its size, kept with the surface it is of: a size is changed many times over while a slider is moved. */
+interface Known {
+  size: string;
+  lines: EdgeLine[];
+  /** The faces beside each run and the most that fits there, by the runs finished alike with it and the style. */
+  work: Map<string, { run: EdgeRun; faces: Faces }[]>;
+  largest: Map<string, number>;
+}
+const known = new WeakMap<EdgeSurface, Known>();
+
+function knownOf(s: EdgeSurface, size: Vec3): Known {
+  const key = size.join('x');
+  let k = known.get(s);
+  if (!k || k.size !== key) known.set(s, (k = { size: key, lines: linesOf(s, size), work: new Map(), largest: new Map() }));
+  return k;
+}
+
+/** The value under `key`, made if it is not there yet. */
+function kept<T>(map: Map<string, T>, key: string, make: () => T): T {
+  let value = map.get(key);
+  if (value === undefined) map.set(key, (value = make()));
+  return value;
+}
+
 /** The bodies that finish an object's edges, and what became of each set. An edge in two sets goes by the later one. */
 export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boolean): { tools: EdgeTool[]; outcomes: EdgeOutcome[] } {
-  const lines = linesOf(s, size);
+  const have = knownOf(s, size);
+  const { lines } = have;
   const found = sets.map((set) => set.spots.map((spot) => lineAt(lines, spot, size)));
   const last = new Map<number, number>();
   found.forEach((runs, i) => runs.forEach((r) => r >= 0 && last.set(r, i)));
   const tools: EdgeTool[] = [];
   const outcomes = sets.map((set, i): EdgeOutcome => {
     const alike = new Set([...last].filter(([, of]) => of === i).map(([r]) => r));
-    const work = [...alike].map((r) => ({ run: s.runs[r], faces: facesAlong(s, s.runs[r], alike) }));
+    const runs = [...alike].sort((a, b) => a - b);
+    const key = runs.join();
+    const work = kept(have.work, key, () => runs.map((r) => ({ run: s.runs[r], faces: facesAlong(s, s.runs[r], alike) })));
     const most = (below: number): number => (work.length ? Math.min(...work.map((w) => largestOf(s, w.run, w.faces, set.style, below))) : 0);
-    let largest = most(s.diagonal);
+    let largest = kept(have.largest, `${set.style}:${key}`, () => most(s.diagonal));
     // Between faces that curve, one size may fit and a smaller one not: what is told is then the most that fits below the one asked for.
     if (set.size < largest && work.some((w) => !rings(s, w.run, w.faces, set.style, set.size, false))) largest = most(set.size);
     const at = Math.min(set.size, largest);

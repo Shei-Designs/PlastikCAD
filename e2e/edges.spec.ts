@@ -84,6 +84,33 @@ test.describe('finishing edges', () => {
     expect(await store(page, (m) => m.getState().selection.length)).toBe(1);
   });
 
+  test('changing the size makes no shader again, which would hold up every step of the slider', { tag: '@mouse' }, async ({ page }) => {
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const link = gl.linkProgram;
+      const w = window as unknown as { linked: number };
+      w.linked = 0;
+      gl.linkProgram = function (program) {
+        w.linked++;
+        link.call(this, program);
+      };
+    });
+    const linked = () => page.evaluate(() => (window as unknown as { linked: number }).linked);
+    const resize = async (size: number) => {
+      await store(page, (m, size) => m.setEdges(m.getState().doc.scene[0].id, 0, { size }), size);
+      await settled(page);
+    };
+    await boss(page);
+    await page.getByRole('button', { name: 'Round edges…' }).click();
+    await page.mouse.click(...(await screenPoint(page, [0, -10, 40])));
+    await expect.poll(() => sets(page)).toEqual([['round', 2, 1]]);
+    await resize(2.5);
+    const before = await linked();
+    expect(before).toBeGreaterThan(0);
+    for (const size of [3, 3.5, 4]) await resize(size);
+    expect(await linked()).toBe(before);
+  });
+
   test('a finger picks an edge from further off', { tag: '@touch' }, async ({ page }) => {
     await boss(page);
     await tap(page.getByRole('button', { name: 'Round edges…' }));
