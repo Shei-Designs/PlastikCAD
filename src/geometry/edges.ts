@@ -35,7 +35,7 @@ interface Segment {
 }
 
 /** Edge segments that carry on from one to the next without a corner, all outside edges or all inside ones. */
-export interface EdgeRun {
+interface EdgeRun {
   segments: Segment[];
   closed: boolean;
   /** An outside edge, to cut away from; else an inside one, to fill. */

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalRobot, emptyDoc, legacyVersions, NewerVersion, parseDoc, parseDocWithout, readHeader, ROBOT_FIELDS, savedTime, serializeDoc } from './file';
 import { geomKey } from './geomKey';
-import { apply, axisRotation, determinant, eulerOf, multiply, nodeMatrix, originOf, rotation } from './math';
+import { boxBounds, apply, axisRotation, determinant, eulerOf, multiply, nodeMatrix, originOf, rotation } from './math';
 import type { Mat } from './math';
-import { alignNodes, arrayNodes, arrayPlaces, boxBoundsOf, cloneNode, dissolve, frameAlong, layerMembers, makeGroup, makeShape, mirrorNodes, nodeAt, picturesOf, regroup, rotateNodes, scaleNodes, sourceColor, ungroup, usedAssets } from './ops';
+import { alignNodes, arrayNodes, arrayPlaces, cloneNode, dissolve, frameAlong, layerMembers, makeGroup, makeShape, mirrorNodes, nodeAt, picturesOf, regroup, rotateNodes, scaleNodes, sourceColor, ungroup, usedAssets } from './ops';
 import type { Doc, GroupNode, PictureNode, SceneNode, ShapeNode, Vec3 } from './types';
 import { defaultJoint, defaultSensor, emptyRobot } from '../robot/types';
 import type { Robot } from '../robot/types';
@@ -177,7 +177,7 @@ describe('arrays', () => {
   const hole = shape('cylinder', { pos: [10, 20, 5], size: [3.2, 3.2, 10], hole: true });
 
   it('spaces a grid by its pitch, the original staying put', () => {
-    const { originals, copies } = arrayNodes([hole], boxBoundsOf, { kind: 'grid', count: [3, 2, 1], pitch: [15, -8, 0] });
+    const { originals, copies } = arrayNodes([hole], boxBounds, { kind: 'grid', count: [3, 2, 1], pitch: [15, -8, 0] });
     expect(originals).toEqual([hole]);
     expect(copies).toHaveLength(5);
     expect(copies.map((c) => c.pos)).toEqual([
@@ -194,7 +194,7 @@ describe('arrays', () => {
 
   it('fits a grid inside a box, centers a set distance in from its edges', () => {
     const plate = { min: [0, 0, 0] as Vec3, max: [80, 50, 4] as Vec3 };
-    const { originals, copies } = arrayNodes([hole], boxBoundsOf, { kind: 'grid', count: [2, 2, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 5 } });
+    const { originals, copies } = arrayNodes([hole], boxBounds, { kind: 'grid', count: [2, 2, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 5 } });
     // The original moves to the first corner and keeps its height.
     expect(originals[0].pos).toEqual([5, 5, 5]);
     expect(originals[0].id).toBe(hole.id);
@@ -204,47 +204,47 @@ describe('arrays', () => {
       [75, 45, 5],
     ]);
     // One place along an axis leaves that axis where it was.
-    const row = arrayNodes([hole], boxBoundsOf, { kind: 'grid', count: [3, 1, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 10 } });
+    const row = arrayNodes([hole], boxBounds, { kind: 'grid', count: [3, 1, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 10 } });
     expect(row.originals[0].pos).toEqual([10, 20, 5]);
     expect(row.copies.map((c) => c.pos[0])).toEqual([40, 70]);
     expect(row.copies.every((c) => c.pos[1] === 20)).toBe(true);
     // Several seeds move together, by their common center.
-    const pair = arrayNodes([hole, shape('box', { pos: [14, 20, 5], size: [2, 2, 10] })], boxBoundsOf, { kind: 'grid', count: [2, 1, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 5 } });
+    const pair = arrayNodes([hole, shape('box', { pos: [14, 20, 5], size: [2, 2, 10] })], boxBounds, { kind: 'grid', count: [2, 1, 1], pitch: [1, 1, 1], fit: { bounds: plate, inset: 5 } });
     expect(pair.originals.map((n) => n.pos[0])).toEqual([3.3, 7.3]);
     expect(pair.copies.map((n) => n.pos[0])).toEqual([73.3, 77.3]);
   });
 
   it('rings copies round a center, turned with the ring or not', () => {
     const seed = shape('box', { pos: [30, 0, 5], size: [6, 4, 10] });
-    const { originals, copies } = arrayNodes([seed], boxBoundsOf, { kind: 'ring', count: 4, sweep: 360, center: [0, 0], turn: true });
+    const { originals, copies } = arrayNodes([seed], boxBounds, { kind: 'ring', count: 4, sweep: 360, center: [0, 0], turn: true });
     expect(originals).toEqual([seed]);
     expect(copies).toHaveLength(3);
     close(copies[0].pos, [0, 30, 5]);
     close(copies[1].pos, [-30, 0, 5]);
     close(copies[2].pos, [0, -30, 5]);
     expect(copies.map((c) => c.rot[2])).toEqual([90, 180, -90]);
-    const still = arrayNodes([seed], boxBoundsOf, { kind: 'ring', count: 4, sweep: 360, center: [0, 0], turn: false });
+    const still = arrayNodes([seed], boxBounds, { kind: 'ring', count: 4, sweep: 360, center: [0, 0], turn: false });
     close(still.copies[1].pos, [-30, 0, 5]);
     expect(still.copies.every((c) => c.rot.every((r) => r === 0))).toBe(true);
     // An arc puts a copy at either end.
-    const arc = arrayNodes([seed], boxBoundsOf, { kind: 'ring', count: 3, sweep: 90, center: [0, 0], turn: true });
+    const arc = arrayNodes([seed], boxBounds, { kind: 'ring', count: 3, sweep: 90, center: [0, 0], turn: true });
     expect(arc.copies.map((c) => c.rot[2])).toEqual([45, 90]);
     close(arc.copies[1].pos, [0, 30, 5]);
     // Round another center.
-    const off = arrayNodes([seed], boxBoundsOf, { kind: 'ring', count: 2, sweep: 360, center: [30, 10], turn: false });
+    const off = arrayNodes([seed], boxBounds, { kind: 'ring', count: 2, sweep: 360, center: [30, 10], turn: false });
     close(off.copies[0].pos, [30, 20, 5]);
   });
 
   it('rings round the selection itself, moving it out to the radius first', () => {
     const seed = shape('cylinder', { pos: [40, 25, 5], size: [3, 3, 10], hole: true });
-    const { originals, copies } = arrayNodes([seed], boxBoundsOf, { kind: 'ring', count: 4, sweep: 360, center: [40, 25], radius: 15, turn: false });
+    const { originals, copies } = arrayNodes([seed], boxBounds, { kind: 'ring', count: 4, sweep: 360, center: [40, 25], radius: 15, turn: false });
     expect(originals[0].id).toBe(seed.id);
     expect(originals[0].pos).toEqual([55, 25, 5]);
     close(copies[0].pos, [40, 40, 5]);
     close(copies[1].pos, [25, 25, 5]);
     close(copies[2].pos, [40, 10, 5]);
     // Two seeds keep their offset from each other.
-    const pair = arrayNodes([seed, shape('box', { pos: [40, 29, 5], size: [3, 3, 10] })], boxBoundsOf, { kind: 'ring', count: 2, sweep: 360, center: [40, 25], radius: 15, turn: true });
+    const pair = arrayNodes([seed, shape('box', { pos: [40, 29, 5], size: [3, 3, 10] })], boxBounds, { kind: 'ring', count: 2, sweep: 360, center: [40, 25], radius: 15, turn: true });
     expect(pair.originals.map((n) => n.pos)).toEqual([
       [55, 23, 5],
       [55, 27, 5],
@@ -357,7 +357,7 @@ describe('the colors of a group', () => {
     expect(cloneNode(group)).toMatchObject({ overlap: true });
     expect(parseDoc(serializeDoc({ ...emptyDoc(), scene: [group] })).scene[0]).toMatchObject({ overlap: true });
     const apart = dissolve([group], [group.id, 'r']);
-    expect((regroup(apart.scene, apart.layers, boxBoundsOf)[0] as GroupNode).overlap).toBe(true);
+    expect((regroup(apart.scene, apart.layers, boxBounds)[0] as GroupNode).overlap).toBe(true);
   });
 
   it('remembers through dissolving and regrouping whether a group was mixed', () => {
@@ -367,10 +367,10 @@ describe('the colors of a group', () => {
     const apart = dissolve(scene, [mixed.id, 'r']);
     expect(apart.layers[0].mixed).toBe(true);
     expect(dissolve(scene, [painted.id, 'r2']).layers[0].mixed).toBe(false);
-    const back = regroup(apart.scene, apart.layers, boxBoundsOf);
+    const back = regroup(apart.scene, apart.layers, boxBounds);
     expect((back[0] as GroupNode).mixed).toBe(true);
     const together = dissolve(scene, [painted.id, 'r2']);
-    expect((regroup(together.scene, together.layers, boxBoundsOf)[1] as GroupNode).mixed).toBeUndefined();
+    expect((regroup(together.scene, together.layers, boxBounds)[1] as GroupNode).mixed).toBeUndefined();
   });
 });
 
@@ -473,7 +473,7 @@ describe('taking groups apart and finding parts', () => {
     const { a, b, c, inner, outer, scene } = nested();
     const { scene: apart, layers } = dissolve(scene, [outer.id, inner.id, a.id]);
     const moved = apart.map((n) => (n.id === a.id ? { ...n, pos: [n.pos[0], n.pos[1], n.pos[2] + 5] as Vec3 } : n));
-    const back = regroup(moved, layers, boxBoundsOf);
+    const back = regroup(moved, layers, boxBounds);
     expect(back.map((n) => n.id)).toEqual([outer.id, scene[1].id]);
     const top = back[0] as GroupNode;
     expect(top.hole).toBe(false);
@@ -486,9 +486,9 @@ describe('taking groups apart and finding parts', () => {
     close(place([outer.id, inner.id, a.id]), [a.pos[0], a.pos[1], a.pos[2] + 5]);
     close(place([outer.id, c.id]), c.pos);
     // A layer whose contents are all gone is left out; a hole group's parts come back as they were.
-    expect(regroup(apart.filter((n) => n.id !== a.id && n.id !== b.id), layers, boxBoundsOf).map((n) => n.id)).toEqual([outer.id, scene[1].id]);
+    expect(regroup(apart.filter((n) => n.id !== a.id && n.id !== b.id), layers, boxBounds).map((n) => n.id)).toEqual([outer.id, scene[1].id]);
     const { box, bore, group } = cutter();
-    const whole = regroup(dissolve([group], [group.id, box.id]).scene, dissolve([group], [group.id, box.id]).layers, boxBoundsOf)[0] as GroupNode;
+    const whole = regroup(dissolve([group], [group.id, box.id]).scene, dissolve([group], [group.id, box.id]).layers, boxBounds)[0] as GroupNode;
     expect(whole.hole).toBe(true);
     expect(whole.children.map((n) => [n.id, n.hole])).toEqual([[box.id, false], [bore.id, true], ['pic', false]]);
   });
@@ -498,7 +498,7 @@ describe('alignment and bookkeeping', () => {
   it('aligns to the lowest edge of a target', () => {
     const nodes = [shape('box', { pos: [0, 0, 10] }), shape('box', { pos: [50, 7, 30] })];
     const target = { min: [-10, -10, 0] as Vec3, max: [60, 17, 40] as Vec3 };
-    const out = alignNodes(nodes, boxBoundsOf, 1, 'min', target);
+    const out = alignNodes(nodes, boxBounds, 1, 'min', target);
     expect(out[0]).toBe(nodes[0]);
     close(out[1].pos, [50, 0, 30]);
   });
@@ -905,10 +905,6 @@ describe('file headers', () => {
     expect(text.indexOf('"id": "proj0001"')).toBeLessThan(text.indexOf('"scene"'));
     expect(text.indexOf('"thumb"')).toBeLessThan(text.indexOf('"scene"'));
     expect(readHeader(text)).toEqual({ id: 'proj0001', name: 'Hinge "left"', revision: null, saved: null, thumb: THUMB });
-    // A file from when the app was BashCAD is the same file under another marker.
-    const old = text.replace('"format": "plastikcad"', '"format": "bashcad"');
-    expect(readHeader(old)).toEqual(readHeader(text));
-    expect(parseDoc(old)).toEqual(parseDoc(text));
     expect(() => parseDoc(text.replace('"format": "plastikcad"', '"format": "othercad"'))).toThrow(/not a design made with this app/);
     // Only the start of the file, cut off inside the scene.
     expect(readHeader(text.slice(0, text.indexOf('"scene"') + 40))).toEqual({ id: 'proj0001', name: 'Hinge "left"', revision: null, saved: null, thumb: THUMB });

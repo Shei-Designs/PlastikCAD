@@ -101,7 +101,7 @@ export async function putTogether(text: string, find: (name: string, key: string
 }
 
 /** An asset a design keeps apart is not where it should be, or is not itself. */
-export class MissingAsset extends Error {
+class MissingAsset extends Error {
   constructor() {
     super('missing asset');
     this.name = 'MissingAsset';

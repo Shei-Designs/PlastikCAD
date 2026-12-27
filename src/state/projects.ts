@@ -71,7 +71,7 @@ export interface ProjectStore {
 }
 
 /** One at a time, in the order asked; one that fails does not hold up the next. */
-export class Turns {
+class Turns {
   private last: Promise<unknown> = Promise.resolve();
 
   take<T>(run: () => Promise<T>): Promise<T> {
@@ -95,11 +95,11 @@ const encoder = new TextEncoder();
 /** Where a projects folder keeps what was deleted from it, until the user empties it. */
 export const TRASH_FOLDER = 'Trash';
 /** Where it keeps earlier saves of its projects, a folder to each project's id. */
-export const HISTORY_FOLDER = 'History';
+const HISTORY_FOLDER = 'History';
 /** How many earlier saves are kept of a project, how many of those are simply the latest, and how far apart those made by ordinary saving are. */
 export const KEEP_VERSIONS = 20;
 export const KEEP_LATEST = 12;
-export const KEEP_EVERY_MS = 10 * 60_000;
+const KEEP_EVERY_MS = 10 * 60_000;
 
 /**
  * Which earlier saves to let go of, given when each was made. The latest are
@@ -533,7 +533,7 @@ function transact<T>(name: string, mode: IDBTransactionMode, run: (tx: IDBTransa
 }
 
 /** Projects in the browser's IndexedDB, where they survive reloads but belong to this browser profile alone. */
-export class DbProjects implements ProjectStore {
+class DbProjects implements ProjectStore {
   readonly location = null;
 
   private readonly pairs = new Turns();

@@ -4,7 +4,7 @@
 // node property per line, numbers kept short.
 import { clampAngle } from '../text/curve';
 import type { TextCurve } from '../text/curve';
-import { FILE_FORMAT, FILE_VERSION, LEGACY_FORMAT } from '../appInfo';
+import { FILE_FORMAT, FILE_VERSION } from '../appInfo';
 import { inEveryLanguage, tr } from '../i18n';
 import { SHAPES, clampParams, defaultParams } from '../geometry/shapes';
 import { GENERATORS, RENAMED_PARTS, getGenerator } from '../parts/generators';
@@ -25,7 +25,7 @@ export const isUntitled = (name: string): boolean => inEveryLanguage('Untitled')
 /** Longest note kept on an object. */
 export const MAX_NOTE = 2000;
 /** Longest thumbnail written into a file. */
-export const MAX_THUMB = 200_000;
+const MAX_THUMB = 200_000;
 /** How much of a file holds its header: everything before the scene, the thumbnail included. */
 export const HEAD_BYTES = 256 * 1024;
 
@@ -93,7 +93,7 @@ export function canonical(node: SceneNode): Record<string, unknown> {
 const sortKeys = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
 
 /** Imported data that nothing in the scene refers to any more is not written. */
-export function liveAssets(doc: Doc): Record<string, Asset> {
+function liveAssets(doc: Doc): Record<string, Asset> {
   const used = usedAssets(doc.scene);
   return sortKeys(Object.fromEntries(Object.entries(doc.assets).filter(([key]) => used.has(key))));
 }
@@ -643,7 +643,7 @@ function parseFile(text: string): Record<string, unknown> {
   } catch {
     throw new Error(tr('This file is not a design: it could not be read as JSON.'));
   }
-  if (!isRecord(raw) || (raw.format !== FILE_FORMAT && raw.format !== LEGACY_FORMAT)) throw new Error(tr('This file is not a design made with this app.'));
+  if (!isRecord(raw) || raw.format !== FILE_FORMAT) throw new Error(tr('This file is not a design made with this app.'));
   if (typeof raw.version !== 'number') throw new Error(tr('This file is not a design made with this app: it does not say which version of the format it is in.'));
   // A later version of the format may be laid out in another way: for a copy it is read as far as it can be.
   if (raw.version > FILE_VERSION && !stripping) throw new NewerVersion();
@@ -742,7 +742,7 @@ export interface DocHeader {
 export function readHeader(head: string): DocHeader | null {
   // Spaces and tabs only between the start of a line and its field: with any white space allowed there, every blank
   // line of a padded file was a place to start over from, and a quarter of a megabyte of them took a minute to read.
-  if (!/^\{[ \t\r]*\n[ \t]*"format": "(?:plastikcad|bashcad)",/.test(head)) return null;
+  if (!/^\{[ \t\r]*\n[ \t]*"format": "plastikcad",/.test(head)) return null;
   // Only what comes before the scene is the header: the objects in it have ids and names of their own.
   const sceneAt = head.search(/^[ \t]*"scene":/m);
   const header = sceneAt < 0 ? head : head.slice(0, sceneAt);

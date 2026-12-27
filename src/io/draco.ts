@@ -5,7 +5,7 @@
 // by the bundler, a test reads it from disk), so that is handed in.
 
 /** One attribute of a decoded mesh: `size` numbers a corner. */
-export interface DracoAttribute {
+interface DracoAttribute {
   data: Float32Array;
   size: number;
 }

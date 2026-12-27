@@ -38,7 +38,7 @@ import { DRIVE_KINDS, driveJoints, withRole } from './types';
 import { APP_NAME } from '../appInfo';
 import type { DriveKind, DriveRole, Robot, RobotJoint, World } from './types';
 import type { MecanumWheel } from './wheels';
-export interface PackageFile {
+interface PackageFile {
   /** Path inside the package folder. */
   name: string;
   bytes: Uint8Array;
@@ -73,7 +73,7 @@ const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3)
 export const packageName = (designName: string): string => urdfName(designName, 'robot').toLowerCase();
 
 /** The drive measured off the design: joint names by part, and its geometry in meters (the steering reach in radians). Null until every part it needs is filled. */
-export interface PreparedDrive {
+interface PreparedDrive {
   kind: DriveKind;
   /** The way the robot faces, read off its wheel labels: a unit vector along ±X or ±Y of the base. */
   forward: Vec3;
@@ -168,7 +168,7 @@ interface Prepared {
  * A mecanum wheel's roller as the files get it: a link on a free hinge to its wheel, its frame parallel to the
  * design's axes like every link's, colliding as a row of balls. Meters, kilograms.
  */
-export interface PreparedRoller {
+interface PreparedRoller {
   name: string;
   joint: string;
   /** The wheel link it turns on, and where its middle is in that link's frame. */
@@ -1082,7 +1082,7 @@ const ROLLER_RIM = 4;
 const ROLLER_DAMPING = 1e-5;
 
 /** A lidar's rays in MuJoCo, at most: each is a ray cast every step, and a policy wants a coarse scan anyway. */
-export const MAX_LIDAR_RAYS = 90;
+const MAX_LIDAR_RAYS = 90;
 
 /**
  * `world` is the floor the model stands on. An export gets the flat one: a

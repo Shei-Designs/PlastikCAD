@@ -13,7 +13,7 @@ import type { MeshAsset, OutlineAsset, Vec2, Vec3 } from '../model/types';
 import { asOne } from '../io/oneObject';
 
 /** One solid of a model as the design keeps it: the mesh centered on its box, where the box's middle was and how big it is. */
-export interface ImportedMesh {
+interface ImportedMesh {
   name: string;
   /** The name the asset goes under: made from its contents, so the same mesh twice is kept once. */
   key: string;
@@ -25,7 +25,7 @@ export interface ImportedMesh {
 }
 
 /** The filled shapes of one color of a drawing, centered likewise. */
-export interface ImportedDrawing {
+interface ImportedDrawing {
   key: string;
   asset: OutlineAsset;
   size: Vec2;
@@ -50,7 +50,7 @@ const UNITLESS = ['stl', 'obj', 'ply'];
  * about: nothing printable is, while a robot's part written in meters or a
  * bracket written in inches is.
  */
-export const TINY = 5;
+const TINY = 5;
 
 /** What was read of a file whose unit is being asked, and the request it came with. */
 let held: { id: number; data: Imported } | null = null;

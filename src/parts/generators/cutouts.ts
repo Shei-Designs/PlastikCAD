@@ -18,7 +18,7 @@ import type { Unit } from '../../units';
 // --- 2D -------------------------------------------------------------------------------
 
 /** A rectangular-ish opening: width across, height up, with its corners rounded. */
-export interface Opening {
+interface Opening {
   w: number;
   h: number;
   /** Corner radius; half the smaller side makes a stadium, and a round hole is a square with that radius. */

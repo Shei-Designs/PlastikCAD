@@ -67,7 +67,7 @@ const corners = (s: number): Vec2[] => [
 // drawing at all. Body lengths are the common ones; a motor's own may differ.
 const ring = (n: number, d: number): Vec2[] => Array.from({ length: n }, (_, i) => [(d / 2) * Math.cos((2 * Math.PI * i) / n), (d / 2) * Math.sin((2 * Math.PI * i) / n)]);
 
-export const STEPPERS: Motor[] = [
+const STEPPERS: Motor[] = [
   { id: 'nema17', label: 'NEMA 17 (42 mm)', face: square(42.3, 5), holes: corners(31), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 42.3, h: 42.3, r: 5, below: 40 }, lengths: '34, 40 or 48', bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(31, unit), b: lengthText(22, unit) })) },
   { id: 'nema23', label: 'NEMA 23 (57 mm)', face: square(57.3, 5), holes: corners(47.14), screw: 'M5', pilot: { d: 38.1, h: 1.6 }, shaft: { d: 6.35, len: 21, flat: 5.85 }, body: { w: 57.3, h: 57.3, r: 5, below: 56 }, lengths: '42, 56 or 76', bracket: true, note: noted((unit) => tr('Four M5 through holes on a {a} square, {b} pilot boss.', { a: lengthText(47.1, unit), b: lengthText(38.1, unit) })) },
   { id: 'nema14', label: 'NEMA 14 (35 mm)', face: square(35.2, 4), holes: corners(26), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 35.2, h: 35.2, r: 4, below: 34 }, lengths: '28 or 34', bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(26, unit), b: lengthText(22, unit) })) },
@@ -91,7 +91,7 @@ export const STEPPERS: Motor[] = [
   },
 ];
 
-export const GEARMOTORS: Motor[] = [
+const GEARMOTORS: Motor[] = [
   {
     id: 'n20',
     label: tr('N20 micro gearmotor (12 × 10)'),
@@ -152,7 +152,7 @@ export const GEARMOTORS: Motor[] = [
   },
 ];
 
-export const SERVOS: Motor[] = [
+const SERVOS: Motor[] = [
   {
     id: 'sg90',
     label: tr('SG90 micro servo'),
@@ -187,7 +187,7 @@ export const SERVOS: Motor[] = [
   },
 ];
 
-export const DC_MOTORS: Motor[] = [
+const DC_MOTORS: Motor[] = [
   {
     id: '775',
     label: tr('775 brushed motor (Ø42)'),

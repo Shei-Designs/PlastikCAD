@@ -190,8 +190,8 @@ export function showAll(): void {
   set({ doc: { ...doc, scene: doc.scene.map((n) => (n.hidden || n.ghost ? { ...n, hidden: undefined, ghost: undefined } : n)) } });
 }
 
-export const MIN_SCALE = 0.001;
-export const MAX_SCALE = 1000;
+const MIN_SCALE = 0.001;
+const MAX_SCALE = 1000;
 
 /** Scales one object, or with null the whole design, to `factor` times what was opened. */
 export function setScale(id: string | null, factor: number): void {

@@ -103,7 +103,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number): Polygon => [
 ];
 
 /** The fan frame's outline: a square of side `s` about the origin, grown by `grow` all round. */
-export function roundedSquare(s: number, r: number, q: Quality, grow = 0): Polygon {
+function roundedSquare(s: number, r: number, q: Quality, grow = 0): Polygon {
   const side = 2 * (s / 2 + grow);
   return roundedRect(0, 0, side, side, r + grow, q);
 }

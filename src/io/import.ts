@@ -44,7 +44,7 @@ export interface ImportedModel {
 }
 
 /** Filled 2D shapes in millimeters, Y up, in groups of one fill color. */
-export interface ImportedOutline {
+interface ImportedOutline {
   kind: 'outline';
   parts: { shapes: OutlineShape[]; color?: string }[];
   /** What the drawing holds that was left out, each in a sentence fit to show the user. */

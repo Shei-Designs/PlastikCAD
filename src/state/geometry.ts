@@ -9,7 +9,7 @@ import { fontReady, loadFont, outlineOf } from '../text/fonts';
 import { Cancelled, GeometryClient } from '../worker/client';
 import type { BuildResult } from '../worker/protocol';
 
-export type GeomEntry = { state: 'pending' } | { state: 'ready'; result: BuildResult } | { state: 'error'; message: string };
+type GeomEntry = { state: 'pending' } | { state: 'ready'; result: BuildResult } | { state: 'error'; message: string };
 
 const KEEP = 400;
 /** How many outlines of lettering that no node shows any more the worker may hold on to. */

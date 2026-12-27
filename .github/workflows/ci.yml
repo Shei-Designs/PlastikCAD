@@ -117,8 +117,8 @@ jobs:
 
   # The app in a browser: fingers and the mouse on the plate, the panels and menus, and the core flows.
   e2e:
-    # The tests with a mouse and keyboard and the tests with fingers run side by side, each on a runner of its own:
-    # together on one they came to take 15 to 23 minutes as the suite grew, too near the limit below for a slow runner.
+    # The tests with a mouse and keyboard, those with fingers and those of the phone's viewer run side by side, each on
+    # a runner of its own: the first two together on one they came to take 15 to 23 minutes as the suite grew, too near the limit below for a slow runner.
     strategy:
       fail-fast: false
       matrix:

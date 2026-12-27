@@ -156,7 +156,7 @@ const piHoles = (width: number): Vec2[] => [
   [61.5, width - 3.5],
 ];
 
-export const RASPBERRY_PI: Board[] = [
+const RASPBERRY_PI: Board[] = [
   { id: 'pi5', label: 'Raspberry Pi 5', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power and HDMI along the bottom.', sockets: PI5_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
   { id: 'pi4', label: 'Raspberry Pi 4 Model B', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.7, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power, HDMI and audio along the bottom.', sockets: PI4_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
   { id: 'pi3', label: 'Raspberry Pi 3 Model B / B+', length: 85, width: 56, corner: 3, holes: piHoles(56), holeDiameter: 2.75, screw: 'M2.5', layout: 'USB and Ethernet on the right, SD card slot on the left, GPIO header along the top, power, HDMI and audio along the bottom.', sockets: PI3_SOCKETS, note: noted((unit) => tr('Four M2.5 holes, {a}. USB and Ethernet on the right, GPIO header along the top.', { a: sizeText([58, 49], unit) })) },
@@ -212,7 +212,7 @@ function arduinoOutline(length: number, q: Quality): Polygon {
   ];
 }
 
-export const ARDUINO: Board[] = [
+const ARDUINO: Board[] = [
   { id: 'uno', label: 'Arduino Uno (R3 / R4)', length: 68.58, width: 53.34, corner: 1, holes: unoHoles, holeDiameter: 3.2, screw: 'M3', layout: 'USB and power jack on the left, the notched end on the right.', outline: (q) => arduinoOutline(68.58, q), sockets: UNO_SOCKETS, note: tr('Four M3 holes in the Uno pattern, which shields share. USB and power jack on the left.') },
   {
     id: 'mega',
@@ -250,7 +250,7 @@ export const ARDUINO: Board[] = [
   },
 ];
 
-export const ESP32: Board[] = [
+const ESP32: Board[] = [
   {
     id: 'esp32-devkitc',
     label: tr('ESP32-DevKitC V4 (38 pin)'),
@@ -323,7 +323,7 @@ const HDMI_DP: EdgeSocket = { name: tr('HDMI and DisplayPort'), socket: 'hdmi-dp
 const JETSON_MICRO_USB: EdgeSocket = { name: 'Micro USB', socket: 'micro-usb', edge: 'bottom', at: 92, w: 7.5, h: 2.9, out: 1 };
 const JETSON_LAYOUT = 'Ports along the bottom long edge, left to right: power jack, display, two USB pairs, Ethernet and the small USB. Camera connectors on the left end, the 40-pin header along the right end. The module and its heatsink stand on the far half of the board.';
 
-export const JETSON: Board[] = [
+const JETSON: Board[] = [
   {
     id: 'jetson-nano',
     label: 'Jetson Nano Developer Kit (A02 / B01)',

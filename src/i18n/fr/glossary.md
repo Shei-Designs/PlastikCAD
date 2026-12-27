@@ -20,7 +20,7 @@ and every catalog entry that uses it together.
 | selection / select | sélection / sélectionner | |
 | group / ungroup | grouper / dégrouper | noun: groupe |
 | merge / intersect (how a group combines) | fusionner / intersecter | noun: intersection |
-| overlap | se recouvrir | |
+| overlap | se recouvrir (Intersect) ; se chevaucher (gorges, roues) | |
 | solid | solide | |
 | hole (an object that cuts) | perçage | as Tinkercad does |
 | ghost / un-ghost | fantôme / rendre fantôme, ne plus rendre fantôme | |
@@ -66,7 +66,6 @@ and every catalog entry that uses it together.
 | align | aligner | |
 | mirror, flip | miroir | "Miroir X" |
 | array, pattern | réseau | grid: en grille; ring: en cercle |
-| mate (bring two faces together) | accoler | |
 | measure / ruler | mesurer / règle | |
 | snap | accrochage | grid snap: accrochage à la grille |
 | grid | grille | |
@@ -150,7 +149,7 @@ and every catalog entry that uses it together.
 | torque / speed / range | couple / vitesse / course | |
 | test drive | essai | |
 | fixed / revolute / continuous / prismatic | fixe / pivot / continue / glissière | |
-| mimic | suiveur | |
+| mimic | mimic (mot d’URDF, gardé) | |
 
 ## More of the app
 
@@ -172,7 +171,6 @@ and every catalog entry that uses it together.
 | mesh | maillage | |
 | drawing | dessin | |
 | outline (2D) | contour | |
-| slicer | trancheur | |
 | CAD | CAO | |
 | damaged (file) | endommagé | |
 | not supported | non pris en charge | |
@@ -252,7 +250,6 @@ and every catalog entry that uses it together.
 | post (of a standoff) / corner stop | plot / butée d’angle |
 | board blank / pocket / margin | gabarit de carte / poche / marge |
 | plug / socket / header / pin | fiche / prise / connecteur / broche |
-| heatsink | dissipateur |
 | duct / run / branch / wye | conduit / conduite / dérivation / Y |
 | bend radius / taper / offset / wall | rayon de courbure / transition / décalage / paroi |
 | frame (of a fan) / blades / spokes / rings / honeycomb | cadre / pales / bras / anneaux / nid d’abeilles |

@@ -26,7 +26,7 @@ import { lengthInfo, num } from './types';
 import type { BuildResult, GeneratorDef, Params } from './types';
 
 /** A wheel of a track, in its side view: along the track from the sprocket's axle, and up. */
-export interface TrackWheel {
+interface TrackWheel {
   kind: 'sprocket' | 'road' | 'idler';
   center: Vec2;
   radius: number;
@@ -39,7 +39,7 @@ export interface TrackWheel {
  * how far along the belt the stretch begins, `normal` the angle of the way out of the belt there (for an arc,
  * where it begins: it turns by `sweep` along it).
  */
-export type TrackRun =
+type TrackRun =
   | { kind: 'arc'; wheel: number; center: Vec2; radius: number; normal: number; sweep: number; start: number; length: number }
   | { kind: 'line'; from: Vec2; to: Vec2; normal: number; start: number; length: number };
 
@@ -172,7 +172,6 @@ const TRACK = {
   belt: { min: 0.5, max: 20 },
   rise: { min: 0, max: 300 },
 };
-export const TRACK_LIMITS: Readonly<typeof TRACK> = TRACK;
 
 /** The figures of a track part, from its settings: all a simulator needs to stand in for it. */
 export function trackFigures(p: Params): TrackFigures {

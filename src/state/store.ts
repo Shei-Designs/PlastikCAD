@@ -4,7 +4,7 @@
 //
 // The code is in ./store/, one module per kind of action; this file is what
 // the rest of the app imports.
-export type { Notice, EditorState } from './store/core';
+export type { EditorState } from './store/core';
 export {
   getState,
   subscribe,
@@ -26,7 +26,6 @@ export {
   select,
   toggleSelected,
   selectAll,
-  selectionBounds,
   updateSelected,
   replaceNodes,
   updateNode,
@@ -80,7 +79,6 @@ export {
   startAligning,
   stopAligning,
   toggleAligning,
-  startMeasuring,
   stopMeasuring,
   toggleMeasuring,
   toggleObjectAxes,
@@ -176,7 +174,6 @@ export {
   fixLooseLinks,
   deleteJoint,
   exportRobot,
-  askLoopMotors,
   toggleLoopMotor,
   loopMotorsFault,
   confirmLoopMotors,
@@ -201,7 +198,6 @@ export {
   importModel,
 } from './store/importing';
 export {
-  reportSaved,
   exportDesign,
 } from './store/exporting';
 export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, setEdges, removeEdges } from './store/edges';

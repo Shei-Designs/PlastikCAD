@@ -19,9 +19,9 @@ import { loadBinding, openSyncState, saveBinding, STORES } from './state';
 import type { RecordStore } from './state';
 
 /** The Drive folder the custom parts go in, inside the app's folder. */
-export const PARTS_FOLDER = 'Parts';
+const PARTS_FOLDER = 'Parts';
 /** The Drive folder for the large meshes and pictures the designs keep apart (see apart.ts), inside the app's folder. */
-export const ASSETS_FOLDER = 'Assets';
+const ASSETS_FOLDER = 'Assets';
 
 export interface SyncStatus {
   /** Whether this build knows a Google client at all. */

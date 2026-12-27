@@ -9,7 +9,7 @@ import { escapeXml, fmt } from './format';
 import { collisionShapes, GZ_NAMESPACE, namesGz, surfaceXml } from './gazebo';
 import type { Skid } from './gazebo';
 
-export interface UrdfInertial {
+interface UrdfInertial {
   /** kg. */
   mass: number;
   /** Center of mass in the link's frame, m. */

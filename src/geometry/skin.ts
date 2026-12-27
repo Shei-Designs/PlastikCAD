@@ -10,7 +10,7 @@ import type { RenderMesh } from './mesh';
 import { clipPictures, coverSurface, projectPictures, sheetUVs } from './uv';
 import type { Projector, SkinMesh } from './uv';
 
-export interface Sticker {
+interface Sticker {
   asset: string;
   mapping: PictureMapping;
   angle: number;
@@ -52,9 +52,9 @@ export const skinKey = (skin: Skin): string => JSON.stringify(skin);
 export const skinAssets = (skin: Skin): string[] => (skin.kind === 'stickers' ? skin.stickers.map((s) => s.asset) : [skin.asset]);
 
 /** Pixels of fill color around and between the pictures in an atlas, so that clamping finds plain color. */
-export const ATLAS_PAD = 8;
+const ATLAS_PAD = 8;
 /** Longest side of an atlas; larger ones are scaled down. */
-export const ATLAS_MAX = 4096;
+const ATLAS_MAX = 4096;
 
 export interface AtlasCell {
   x: number;
@@ -87,7 +87,7 @@ export const cellRect = (cell: AtlasCell, width: number, height: number): [numbe
  * for its skin. `rects` places each sticker in the atlas; `bounds` are the
  * mesh's own, for a wrapped texture's height.
  */
-export function skinUVs(skin: Skin, node: SceneNode, positions: Float32Array, bounds: Bounds, rects: [number, number, number, number][]): Float32Array {
+function skinUVs(skin: Skin, node: SceneNode, positions: Float32Array, bounds: Bounds, rects: [number, number, number, number][]): Float32Array {
   switch (skin.kind) {
     case 'picture':
       return sheetUVs(positions, skin.mapping, skin.angle);

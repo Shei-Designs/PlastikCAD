@@ -161,7 +161,7 @@ const stopped = new WeakSet<Page>();
  * that stalls between two steps of a gesture would otherwise change what the gesture is. With the
  * clock stopped, a gesture takes the time the test gives it, however long the machine takes.
  */
-export async function stopClock(page: Page): Promise<void> {
+async function stopClock(page: Page): Promise<void> {
   if (stopped.has(page)) return;
   // The clock is stopped at a time a little ahead of its own. If it has passed that time before it
   // hears of it, it refuses: it is then asked again, with more to spare.
@@ -274,7 +274,7 @@ export function dropFiles(page: Page, files: { name: string; bytes: number[] }[]
 // --- pointers -------------------------------------------------------------------
 
 /** One finger: where it is, and which finger it is. */
-export type Finger = [x: number, y: number, id: number];
+type Finger = [x: number, y: number, id: number];
 
 export interface Fingers {
   /** A finger goes down; `down` lists every finger then on the screen. */

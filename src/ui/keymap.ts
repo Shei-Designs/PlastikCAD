@@ -116,7 +116,7 @@ const SPECS = [
 export type CommandId = (typeof SPECS)[number]['id'];
 
 /** Whether a modifier must be held, must not be, or makes no difference. */
-export type Need = boolean | 'any';
+type Need = boolean | 'any';
 
 export interface Chord {
   /** `KeyboardEvent.key`, a letter in lower case. */

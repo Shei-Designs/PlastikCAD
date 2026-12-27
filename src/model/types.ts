@@ -180,7 +180,6 @@ export type SceneNode = ShapeNode | GroupNode | ImportNode | TextNode | PartNode
 import { tr } from '../i18n';
 import type { TextCurve } from '../text/curve';
 import type { Robot } from '../robot/types';
-export type { Robot };
 
 /** The fonts lettering can be set in. All are bold or heavy cuts: thin strokes do not print. */
 export const TEXT_FONTS: { id: string; name: string }[] = [

@@ -294,7 +294,7 @@ function entityColor(entity: Entity, layers: Map<string, number>, inherited: str
 }
 
 /** AutoCAD's color index as `#rrggbb`; undefined for 7, the foreground color. */
-export function aciColor(index: number): string | undefined {
+function aciColor(index: number): string | undefined {
   const hex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
   const basic: Record<number, string> = { 1: '#ff0000', 2: '#ffff00', 3: '#00ff00', 4: '#00ffff', 5: '#0000ff', 6: '#ff00ff', 8: '#808080', 9: '#c0c0c0' };
   if (index === 7 || !Number.isInteger(index) || index < 1 || index > 255) return undefined;
@@ -519,7 +519,7 @@ function catmullRom(points: Vec2[], closed: boolean, tolerance: number): Polygon
  * ones whose ends meet. Open chains that lead nowhere (construction lines,
  * dimension leaders) are dropped, and counted in `left.open`.
  */
-export function chain(paths: Path[], left: { open: number } = { open: 0 }): Polygon[] {
+function chain(paths: Path[], left: { open: number } = { open: 0 }): Polygon[] {
   const out: Polygon[] = [];
   const open: Polygon[] = [];
   for (const path of paths) {

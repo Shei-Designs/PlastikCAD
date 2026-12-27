@@ -7,7 +7,7 @@ import { newId } from '../model/ops';
 import { nearestSnap, snapSteps } from '../units';
 import type { Unit } from '../units';
 
-export type Theme = 'dark' | 'light';
+type Theme = 'dark' | 'light';
 
 export interface Prefs {
   theme: Theme;
@@ -44,7 +44,7 @@ export interface Prefs {
 }
 
 /** Below this width the side panels lie over the plate instead of beside it (see `.app` in styles.css). */
-export const NARROW_WIDTH = 900;
+const NARROW_WIDTH = 900;
 export const narrowWindow = (): boolean => typeof window !== 'undefined' && window.innerWidth <= NARROW_WIDTH;
 
 const PREFS_KEY = `${FILE_FORMAT}:prefs:v1`;

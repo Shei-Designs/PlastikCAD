@@ -9,7 +9,7 @@ const load = (p) => { const b = fs.readFileSync(p); return opentype.parse(b.buff
 const F = (name) => path.join(root, 'node_modules/@fontsource', name);
 const inter800 = load(F('inter/files/inter-latin-800-normal.woff'));
 const inter400 = load(F('inter/files/inter-latin-400-normal.woff'));
-const grotesk = load('/home/andrew/.local/share/fonts/freqverb/SpaceGrotesk-Medium.ttf');
+const grotesk = load(F('space-grotesk/files/space-grotesk-latin-500-normal.woff'));
 const mono = load(F('jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff'));
 const CARBON = '#0A0907', TAPE = '#FF6B1A', LINEN = '#E8E4D8', DUST = '#8A8580';
 // PlastikCAD's own colour from the product register, and the one shade the mark may add: Carbon with a quarter of the tile in it.

@@ -7,7 +7,7 @@ import { mark, tr, trx } from '../i18n';
 import { builtSize } from '../model/math';
 import type { Polygon, ShapeKind, ShapeNode, Vec2, Vec3 } from '../model/types';
 
-export interface ShapeParamDef {
+interface ShapeParamDef {
   key: string;
   label: string;
   min: number;
@@ -591,7 +591,7 @@ function fit(m: Manifold, size: Vec3, keep: Keep): Manifold {
 export const ROUND: Partial<Record<ShapeKind, number>> = { cylinder: 16, cone: 16, sphere: 8, dome: 8, torus: 8, roundroof: 8, fillet: 4 };
 
 /** The parameters with twice the facets on every curve (up to 256), for an export at fine detail. */
-export function refineParams(kind: ShapeKind, p: Record<string, number>): Record<string, number> {
+function refineParams(kind: ShapeKind, p: Record<string, number>): Record<string, number> {
   const least = ROUND[kind];
   if (least === undefined || p.sides < least) return p;
   return { ...p, sides: Math.min(256, p.sides * 2) };

@@ -62,7 +62,7 @@ const sideAlong = (joint: RobotJoint): number => [0, 1, 2].reduce((a, b) => (Mat
  * along its joint's axis, its axle on that axis, its middle where the old wheel's was along it, and of the hand
  * its corner wants. It keeps the old object's id, name and color, so everything that named the object still does.
  */
-export function mecanumFor(old: SceneNode, joint: RobotJoint, role: DriveRole, forward: Vec3): PartNode {
+function mecanumFor(old: SceneNode, joint: RobotJoint, role: DriveRole, forward: Vec3): PartNode {
   const { origin, axis } = jointInDesign(joint, old);
   const along = sideAlong(joint);
   const across = [0, 1, 2].filter((i) => i !== along);

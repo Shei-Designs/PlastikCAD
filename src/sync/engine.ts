@@ -128,7 +128,7 @@ function stableId(text: string): string {
 /** Why a project is left alone this pass: it was saved while the pass ran. */
 class Busy extends Error {}
 
-const stem = (fileName: string): string => fileName.replace(/\.(plastikcad|bashcad)$/i, '');
+const stem = (fileName: string): string => fileName.replace(/\.plastikcad$/i, '');
 
 /** A design read for syncing. What is wrong with it is said with its name, since the pass goes on and reports at its end. */
 function read(text: string, name: string): Doc {

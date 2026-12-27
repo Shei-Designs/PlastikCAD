@@ -113,17 +113,16 @@ fn file_path(path: &str) -> FilePath {
     parsed
 }
 
-/// The extension of a design file, and the one from before the app was PlastikCAD.
+/// The extension of a design file.
 const DESIGN_EXTENSION: &str = "plastikcad";
-const OLD_DESIGN_EXTENSION: &str = "bashcad";
 /// What the app opens: designs, the models, drawings and pictures it imports, and what those name beside them
 /// (a material library, the data of a glTF file), or an archive of them. Kept in step with the app's own lists by `src/nativeKinds.test.ts`.
 const READABLE: &[&str] = &[
-    DESIGN_EXTENSION, OLD_DESIGN_EXTENSION, "stl", "obj", "mtl", "3mf", "glb", "gltf", "bin", "dae", "ply", "step", "stp", "svg", "dxf", "urdf", "xacro", "yaml", "yml", "png", "jpg", "jpeg", "zip",
+    DESIGN_EXTENSION, "stl", "obj", "mtl", "3mf", "glb", "gltf", "bin", "dae", "ply", "step", "stp", "svg", "dxf", "urdf", "xacro", "yaml", "yml", "png", "jpg", "jpeg", "zip",
 ];
 /// What the app saves: designs and exports.
 const WRITABLE: &[&str] = &[DESIGN_EXTENSION, "stl", "3mf", "obj", "mtl", "ply", "glb", "step", "svg", "dxf", "zip"];
-const DESIGNS: &[&str] = &[DESIGN_EXTENSION, OLD_DESIGN_EXTENSION];
+const DESIGNS: &[&str] = &[DESIGN_EXTENSION];
 
 /// Whether a path names a file of one of `kinds`, by its extension, whatever its case. A hidden file is none of them.
 fn is_kind(path: &Path, kinds: &[&str]) -> bool {
@@ -498,29 +497,6 @@ struct ProjectsHome {
     fixed: bool,
 }
 
-/// Renames the projects folder of the app's old name to its new one, and the
-/// `.bashcad` files in it to `.plastikcad`, when the new folder does not exist
-/// yet. Anything that cannot be renamed is left where it is: the old names
-/// still open.
-#[cfg(not(mobile))]
-fn adopt_old_folder(old: &Path, new: &Path) {
-    if new.exists() || !old.is_dir() || fs::rename(old, new).is_err() {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(new) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let is_old = path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case(OLD_DESIGN_EXTENSION));
-        if !is_old || !path.is_file() {
-            continue;
-        }
-        let renamed = path.with_extension(DESIGN_EXTENSION);
-        if !renamed.exists() {
-            let _ = fs::rename(&path, &renamed);
-        }
-    }
-}
-
 #[tauri::command]
 async fn default_projects_dir(app: AppHandle) -> Result<ProjectsHome, String> {
     let paths = app.path();
@@ -530,11 +506,7 @@ async fn default_projects_dir(app: AppHandle) -> Result<ProjectsHome, String> {
     let (dir, fixed) = (
         paths
             .document_dir()
-            .map(|dir| {
-                // Projects kept by the app under its old name move over, once.
-                adopt_old_folder(&dir.join("BashCAD"), &dir.join("PlastikCAD"));
-                dir.join("PlastikCAD")
-            })
+            .map(|dir| dir.join("PlastikCAD"))
             .or_else(|_| paths.app_data_dir().map(|dir| dir.join("projects"))),
         false,
     );
@@ -660,9 +632,8 @@ fn answer_browser(mut stream: TcpStream) -> io::Result<Option<String>> {
     Ok(if ours { query } else { None })
 }
 
-/// Only a design may be opened from the command line: a `.plastikcad` (or an
-/// old `.bashcad`) file, whatever its case. Anything else on the command line (a flag, a stray
-/// document) is ignored.
+/// Only a design may be opened from the command line: a `.plastikcad` file,
+/// whatever its case. Anything else on the command line (a flag, a stray document) is ignored.
 fn is_design_path(path: &Path) -> bool {
     is_kind(path, DESIGNS)
 }
@@ -1329,30 +1300,5 @@ mod tests {
         assert_eq!(startup_file_from(std::iter::empty()), None);
         assert!(!is_design_path(Path::new("design.plastikcad.txt")));
         assert!(is_design_path(Path::new("Design.PlastikCad")));
-        assert!(is_design_path(Path::new("Old.BashCAD")));
-    }
-
-    #[test]
-    fn old_projects_folder_is_adopted_once() {
-        let dir = TempDir::new();
-        let old = dir.path("BashCAD");
-        let new = dir.path("PlastikCAD");
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("Box.bashcad"), b"{}").unwrap();
-        fs::write(old.join("Lid.plastikcad"), b"{}").unwrap();
-        fs::write(old.join("notes.txt"), b"").unwrap();
-        fs::create_dir(old.join("sub.bashcad")).unwrap();
-        adopt_old_folder(&old, &new);
-        assert!(!old.exists());
-        let mut names: Vec<String> = fs::read_dir(&new).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-        names.sort();
-        assert_eq!(names, vec!["Box.plastikcad", "Lid.plastikcad", "notes.txt", "sub.bashcad"]);
-
-        // With the new folder in place the old one is left alone.
-        fs::create_dir(&old).unwrap();
-        fs::write(old.join("Later.bashcad"), b"{}").unwrap();
-        adopt_old_folder(&old, &new);
-        assert!(old.join("Later.bashcad").is_file());
-        assert!(!new.join("Later.plastikcad").exists());
     }
 }

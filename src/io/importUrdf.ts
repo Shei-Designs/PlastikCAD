@@ -133,7 +133,7 @@ const rotationOf = (m: Mat): Mat => [m[0], m[1], m[2], m[3], m[4], m[5], m[6], m
 const translationOf = (m: Mat): Vec3 => [m[9], m[10], m[11]];
 
 /** A name as the file has it, made readable: underscores become spaces. */
-export const readable = (raw: string): string => raw.replace(/_+/g, ' ').trim() || raw;
+const readable = (raw: string): string => raw.replace(/_+/g, ' ').trim() || raw;
 
 const hexOf = (rgba: string | undefined): string | undefined => {
   const v = numbers(rgba);

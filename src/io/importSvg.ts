@@ -183,7 +183,7 @@ const NAMED_COLORS: Record<string, string> = {
 };
 
 /** `#rrggbb` from a CSS fill (`#rgb`, `#rrggbb`, `rgb(...)` or a common name); undefined for none, or anything else. */
-export function cssColor(fill: string | undefined): string | undefined {
+function cssColor(fill: string | undefined): string | undefined {
   if (!fill || fill === 'none' || fill === 'transparent') return undefined;
   const s = fill.trim().toLowerCase();
   let m = /^#([0-9a-f]{3})$/.exec(s);

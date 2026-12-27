@@ -13,7 +13,7 @@ import { arcSegments, polar, TAU } from '../math2d';
 import { difference, union } from '../types';
 import type { Quality, Solid, Vec2, Vec3 } from '../types';
 import { lengthInfo, num, str, unitInfo } from './types';
-import type { BuildResult, GeneratorDef, InfoItem, ParamDef, ParamGroup, Params } from './types';
+import type { BuildResult, GeneratorDef, InfoItem, ParamGroup, Params } from './types';
 
 /** A cross-section in its own plane, CCW. */
 type Ring = Vec2[];
@@ -397,6 +397,3 @@ export const tee: GeneratorDef = {
 };
 
 export const DUCTS: GeneratorDef[] = [pipe, elbow, reducer, tee];
-
-/** For the tests: the parameters that give a section. */
-export const sectionParams: ParamDef[] = sectionGroup().params;

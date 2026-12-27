@@ -3,7 +3,7 @@
 // between two, the distance (with how far apart they are along each axis),
 // the angle between edges or faces, or the gap between parallel ones. The
 // line drawn on the plate runs between the two nearest points.
-import { closestOnCircle, closestOnSegment } from './features';
+import { closestOnSegment } from './features';
 import type { Feature, PointKind } from './features';
 import { tr } from '../i18n';
 import { add, dot, length, normalize, scale, sub } from '../model/math';
@@ -24,7 +24,7 @@ export interface Measurement {
 /** A length in `unit`, with it after. Under five thousandths of a millimeter is nothing. */
 const reading = (v: number, unit: Unit): string => lengthText(Math.abs(v) < 5e-3 ? 0 : v, unit);
 /** Degrees to one decimal. */
-export const deg = (v: number): string => `${Number(v.toFixed(1))}°`;
+const deg = (v: number): string => `${Number(v.toFixed(1))}°`;
 /** Where a point is, in `unit`. */
 const place = (p: Vec3, unit: Unit): string => `(${p.map((v) => lengthFigure(v, unit)).join(', ')})`;
 /** A direction, which has no unit. */
@@ -65,7 +65,7 @@ export function describe(f: Feature, unit: Unit = 'mm'): Measurement {
 }
 
 /** The point a feature stands for when it is measured to as a point. */
-export function pointOf(f: Feature): Vec3 {
+function pointOf(f: Feature): Vec3 {
   switch (f.kind) {
     case 'edge':
       return scale(add(f.a, f.b), 0.5);
@@ -188,18 +188,3 @@ export function closestBetweenSegments(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3): 
   }
   return { p: add(p1, scale(d1, s)), q: add(p2, scale(d2, t)) };
 }
-
-/** The nearest point of a feature to a point, for drawing the measuring line to it. */
-export function nearestOn(f: Feature, p: Vec3): Vec3 {
-  switch (f.kind) {
-    case 'edge':
-      return closestOnSegment(f.a, f.b, p);
-    case 'circle':
-      return closestOnCircle(f, p);
-    case 'face':
-      return foot(p, f.at, f.normal);
-    default:
-      return f.at;
-  }
-}
-
