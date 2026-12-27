@@ -24,7 +24,7 @@ class Account {
 const cloud = vi.hoisted(() => ({ account: null as unknown, tokens: null as unknown, bindings: new Map<string, string>(), states: new Map<string, unknown>() }));
 const account = (): Account => cloud.account as Account;
 
-vi.mock('../platform', () => ({ isDesktop: () => false, isAndroid: () => false }));
+vi.mock('../platform', () => ({ isApp: () => false, isAndroid: () => false }));
 vi.mock('./google', () => {
   class NeedsSignIn extends Error {}
   return {

@@ -13,7 +13,7 @@ const peeked: string[] = [];
 
 vi.mock('../platform', () => ({
   hasKeychain: () => false,
-  isDesktop: () => true,
+  isApp: () => true,
   listDesigns: async (dir: string, create = true): Promise<DesignEntry[]> =>
     (create ? [] : (peeked.push(dir), [])) &&
     Array.from(files, ([path, bytes]) => ({ path, name: path.slice(dir.length + 1), size: bytes.length, modified: clock }))
@@ -110,7 +110,7 @@ describe('the projects folder', () => {
     files.set(`${DIR}/other.txt`, encoder.encode('x'));
     const store = new DiskProjects(DIR);
     const listed = await store.list();
-    expect(listed).toEqual([{ key: `${DIR}/Bracket.plastikcad`, id: 'bracket1', name: 'Bracket', revision: null, modified: 1000, size: files.get(`${DIR}/Bracket.plastikcad`)!.length, thumb: null }]);
+    expect(listed).toEqual([{ key: `${DIR}/Bracket.plastikcad`, id: 'bracket1', name: 'Bracket', revision: null, modified: 1000, thumb: null }]);
   });
 
   it('reads a whole file whose header is laid out some other way', async () => {

@@ -143,7 +143,6 @@ export interface PressureAngleOptions {
   pressureAngle: number;
   /** Axial tooth thickness on the pitch cylinder; defaults to half the pitch. */
   thickness?: number;
-  offset?: number;
 }
 
 /** Rack-like tooth defined gear-style (worms). */
@@ -155,7 +154,6 @@ export function pressureAngleProfile(o: PressureAngleOptions): AxialProfile {
     rootRadius: o.pitchRadius - o.dedendum,
     crestHalfWidth: thickness / 2 - o.addendum * Math.tan(o.pressureAngle),
     flankAngle: o.pressureAngle,
-    offset: o.offset,
   });
 }
 

@@ -1,6 +1,7 @@
 import { plural, tr } from '../i18n';
 import type { OutlineShape, Polygon } from '../model/types';
-import { applyTo, maxStretch, mul, signedArea, TOLERANCE, turnSegments } from './outline';
+import { signedArea } from '../parts/math2d';
+import { applyTo, maxStretch, mul, TOLERANCE, turnSegments } from './outline';
 import type { Matrix } from './outline';
 import { XmlScanner, xmlTree } from './xml';
 import type { XmlElement } from './xml';

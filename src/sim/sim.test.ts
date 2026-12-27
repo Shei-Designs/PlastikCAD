@@ -125,7 +125,7 @@ describe('a link grouped from several parts', () => {
       return (after - before) * 1000;
     };
     expect(Math.abs(rise(false))).toBeLessThan(1);
-    // As one hull round the whole arch, which is what it used to collide as, it rides up on the post.
+    // As one hull round the whole arch it rides up on the post.
     expect(rise(true)).toBeGreaterThan(15);
   });
 });

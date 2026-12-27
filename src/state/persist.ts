@@ -65,7 +65,7 @@ export function loadPrefs(): Prefs {
     grid: saved.grid ?? true,
     units,
     snap: snapSteps(units).includes(saved.snap as number) ? (saved.snap as number) : nearestSnap(1, units),
-    // Any format the app exports: a list of its own here once forgot the newest of them.
+    // Any format the app exports, from the one list of them.
     format: FORMATS.find((f) => f.id === saved.format)?.id ?? 'stl',
     robotFormat: saved.robotFormat === 'sdf' || saved.robotFormat === 'mjcf' || saved.robotFormat === 'usd' ? saved.robotFormat : 'urdf',
     inertiaUnit: saved.inertiaUnit === 'kgm2' ? 'kgm2' : 'gcm2',

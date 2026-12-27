@@ -235,7 +235,7 @@ function buildWheel(p: Params, q: Quality): BuildResult {
 
   const root = r2 - 1.25 * m;
   if (boreRadius(p) > root - 1) warnings.push(tr('The bore leaves very little material below the teeth.'));
-  const { solid, height } = addHubAndBore(body, 0, b, p, q, warnings, root);
+  const { solid, height } = addHubAndBore(body, b, p, q, warnings, root);
   const round: Polygon = Array.from({ length: q.circle }, (_, i) => [rim * Math.cos((2 * Math.PI * i) / q.circle), rim * Math.sin((2 * Math.PI * i) / q.circle)]);
   return {
     solid,

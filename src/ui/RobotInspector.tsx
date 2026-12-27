@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { marked, plural, tr, trx } from '../i18n';
 import { rich } from '../i18n/rich';
-import { eulerOf } from '../model/math';
+import { cross, dot, eulerOf } from '../model/math';
 import type { Mat } from '../model/math';
 import type { SceneNode, Vec3 } from '../model/types';
 import { inertialInOwn, inertialOf, massOf, principalMoments } from '../robot/inertia';
@@ -990,8 +990,6 @@ const DIRECTIONS: { label: string; vector: Vec3 }[] = [
   { label: '−Z', vector: [0, 0, -1] },
 ];
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** `frame` tipped about its own Y by `tilt` degrees: a camera's look (X) goes down, a lidar's sweep axis (Z) leans forward so the sweep's front goes down. */
 function tilted(frame: Mat, tilt: number): Mat {

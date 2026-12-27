@@ -3,6 +3,7 @@
 // mesh of the scene, placed by its nodes, one part per primitive with the
 // color and picture of its material and the texture coordinates it carries.
 // glTF is Y up in meters; parts come out Z up in millimeters.
+import { isRecord } from '../model/record';
 import type { MeshWithUV } from '../geometry/mesh';
 import { tr } from '../i18n';
 import { apply, determinant, IDENTITY, multiply } from '../model/math';
@@ -53,7 +54,6 @@ interface Gltf {
 
 const bad = (message: string) => new Error(message);
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Absent, or a whole number that could be a place in a list or a count. */
 const isIndex = (v: unknown): boolean => v === undefined || (Number.isInteger(v) && (v as number) >= 0);
 const isIndices = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.every((x) => x !== undefined && isIndex(x)));
@@ -66,14 +66,14 @@ const isText = (v: unknown): boolean => v === undefined || typeof v === 'string'
  * are counted with. The JSON of a file is whatever its writer put there.
  */
 function checkedShape(json: unknown): Gltf {
-  if (!isObject(json)) throw new Error(tr('This is not a glTF file.'));
+  if (!isRecord(json)) throw new Error(tr('This is not a glTF file.'));
   const need = (ok: boolean, message: string) => {
     if (!ok) throw bad(message);
   };
   const list = (key: string): Record<string, unknown>[] => {
     const v = json[key];
     if (v === undefined) return [];
-    need(Array.isArray(v) && v.every(isObject), tr('This glTF file is damaged: its {key} are not a list.', { key }));
+    need(Array.isArray(v) && v.every(isRecord), tr('This glTF file is damaged: its {key} are not a list.', { key }));
     return v as Record<string, unknown>[];
   };
   need(json.extensionsRequired === undefined || Array.isArray(json.extensionsRequired), tr('This glTF file is damaged: its list of extensions is not one.'));
@@ -84,21 +84,21 @@ function checkedShape(json: unknown): Gltf {
     need(isNumbers(node.matrix) && isNumbers(node.translation) && isNumbers(node.rotation) && isNumbers(node.scale), tr('This glTF file is damaged: a node is placed by something other than numbers.'));
   }
   for (const mesh of list('meshes')) {
-    need(isText(mesh.name) && Array.isArray(mesh.primitives) && mesh.primitives.every(isObject), tr('This glTF file is damaged: a mesh has no primitives.'));
+    need(isText(mesh.name) && Array.isArray(mesh.primitives) && mesh.primitives.every(isRecord), tr('This glTF file is damaged: a mesh has no primitives.'));
     for (const primitive of mesh.primitives as Record<string, unknown>[]) {
-      need(isObject(primitive.attributes) && Object.values(primitive.attributes).every(isIndex), tr('This glTF file is damaged: a primitive has no attributes.'));
+      need(isRecord(primitive.attributes) && Object.values(primitive.attributes).every(isIndex), tr('This glTF file is damaged: a primitive has no attributes.'));
       need(isIndex(primitive.indices) && isIndex(primitive.material) && isIndex(primitive.mode), tr('This glTF file is damaged: a primitive is not as it should be.'));
     }
   }
   for (const material of list('materials')) {
-    need(isText(material.name) && (material.extensions === undefined || isObject(material.extensions)), tr('This glTF file is damaged: a material is not as it should be.'));
+    need(isText(material.name) && (material.extensions === undefined || isRecord(material.extensions)), tr('This glTF file is damaged: a material is not as it should be.'));
     const extensions = material.extensions as Record<string, unknown> | undefined;
     for (const group of [material.pbrMetallicRoughness, extensions?.KHR_materials_pbrSpecularGlossiness]) {
       if (group === undefined) continue;
-      need(isObject(group), tr('This glTF file is damaged: a material is not as it should be.'));
+      need(isRecord(group), tr('This glTF file is damaged: a material is not as it should be.'));
       const { baseColorFactor, diffuseFactor, baseColorTexture, diffuseTexture } = group as Record<string, unknown>;
       need(isNumbers(baseColorFactor) && isNumbers(diffuseFactor), tr('This glTF file is damaged: a material has a color that is not numbers.'));
-      for (const texture of [baseColorTexture, diffuseTexture]) need(texture === undefined || (isObject(texture) && isIndex(texture.index)), tr('This glTF file is damaged: a material names its texture wrongly.'));
+      for (const texture of [baseColorTexture, diffuseTexture]) need(texture === undefined || (isRecord(texture) && isIndex(texture.index)), tr('This glTF file is damaged: a material names its texture wrongly.'));
     }
   }
   for (const texture of list('textures')) need(isIndex(texture.source), tr('This glTF file is damaged: a texture names its image wrongly.'));
@@ -391,7 +391,7 @@ function unpack(bytes: Uint8Array): { json: unknown; bin: Uint8Array | null } {
     return { json, bin };
   }
   const json = text(bytes);
-  if (!isObject(json) || !json.asset) throw new Error(tr('This is not a glTF file.'));
+  if (!isRecord(json) || !json.asset) throw new Error(tr('This is not a glTF file.'));
   return { json, bin: null };
 }
 

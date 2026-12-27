@@ -49,8 +49,6 @@ interface FaceFeature {
   at: Vec3;
   /** The face's normal; on a curved surface, the normal where it was picked. */
   normal: Vec3;
-  /** The area-weighted centre of the face. */
-  center: Vec3;
   area: number;
   flat: boolean;
   /** Which region of the index, for drawing it. */
@@ -532,7 +530,7 @@ export function nearestFeature(index: FeatureIndex, node: string, hit: Vec3, tri
     const region = index.regions[id];
     if (!region) return null;
     const normal: Vec3 = region.flat ? region.normal : [index.normals[triangle * 3], index.normals[triangle * 3 + 1], index.normals[triangle * 3 + 2]];
-    return { kind: 'face', node, at: hit, normal, center: region.center, area: region.area, flat: region.flat, region: id };
+    return { kind: 'face', node, at: hit, normal, area: region.area, flat: region.flat, region: id };
   }
   return null;
 }

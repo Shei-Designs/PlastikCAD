@@ -9,7 +9,7 @@ import { APART_FROM, apartRemote, contentName, inParts, putTogether, takeApart, 
 import { MemorySyncState, synchronize } from './engine';
 import type { Remote, RemoteFile } from './engine';
 
-vi.mock('../platform', () => ({ isDesktop: () => false, isAndroid: () => false }));
+vi.mock('../platform', () => ({ isApp: () => false, isAndroid: () => false }));
 
 /** A remote that keeps files in memory and counts what it was asked to do. */
 class FakeRemote implements Remote {

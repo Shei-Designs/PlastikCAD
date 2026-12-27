@@ -229,7 +229,8 @@ export function checkedMesh<T extends { positions: Float32Array; triangles: Uint
   return mesh;
 }
 
-function checkedModel(model: ImportedModel): ImportedModel {
+/** A model whose every mesh has been checked for the numbers the kernel cannot take (see `checkedMesh`). */
+export function checkedModel(model: ImportedModel): ImportedModel {
   for (const part of model.parts) checkedMesh(part.mesh);
   return model;
 }

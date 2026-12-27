@@ -2,7 +2,7 @@
 // Bluetooth keyboard) and whether the on-screen keypad is showing, both read
 // from the system (no permissions needed) and reported again the moment they
 // change, so the page can switch between typing in place and the entry sheet
-// without guessing. Also writes the documents the system pickers hand out, and
+// without guessing. Also picks and shares files, writes exports to Downloads, and
 // asks Google Play services for the Drive authorization (Google takes no
 // redirect URL from an Android app; its own sheet asks and hands back a token).
 package com.sheidesigns.plastikcad.device
@@ -51,21 +51,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 @InvokeArg
-internal class CreateDocumentArgs {
-  /** A document URI from `pickFolder` or an earlier `createDocument`. */
-  lateinit var parent: String
-  lateinit var name: String
-  /** The document's type; `vnd.android.document/directory` makes a folder. */
-  lateinit var mime: String
-}
-
-@InvokeArg
-internal class MimeForArgs {
-  lateinit var name: String
-  lateinit var mime: String
-}
-
-@InvokeArg
 internal class ExportArgs {
   /** Folder under the app's own folder in Downloads; empty for the app's folder itself. */
   lateinit var folder: String
@@ -110,14 +95,6 @@ internal class AuthorizeArgs {
 internal class ClearTokenArgs {
   lateinit var token: String
 }
-
-@InvokeArg
-internal class WriteDocumentArgs {
-  lateinit var uri: String
-  /** A file holding the bytes, copied in and then deleted. */
-  lateinit var source: String
-}
-
 
 /** The one access the app asks of Google: the files it made itself in the user's Drive. */
 private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
@@ -177,27 +154,6 @@ class DevicePlugin(activity: Activity) : Plugin(activity), InputManager.InputDev
       keypadVisible = visible
       keypadHeight = height
       announce()
-    }
-  }
-
-  /**
-   * Copies a file into a document picked through the system dialog, by way of the document's
-   * provider: closing the provider's own stream is what tells it the document's new size, which a
-   * raw descriptor never does (the Files app then shows the export as 0 B).
-   */
-  @Command
-  fun writeDocument(invoke: Invoke) {
-    val args = invoke.parseArgs(WriteDocumentArgs::class.java)
-    val source = File(args.source)
-    try {
-      val out = host.contentResolver.openOutputStream(Uri.parse(args.uri), "wt")
-        ?: throw IllegalStateException("The document could not be opened for writing")
-      out.use { sink -> source.inputStream().use { it.copyTo(sink) } }
-      invoke.resolve()
-    } catch (e: Exception) {
-      invoke.reject(e.message ?: "Could not write the document")
-    } finally {
-      source.delete()
     }
   }
 
@@ -362,27 +318,6 @@ class DevicePlugin(activity: Activity) : Plugin(activity), InputManager.InputDev
     }
   }
 
-  /** Asks for a folder; resolves with its document URI, or null if the picker was dismissed. */
-  @Command
-  fun pickFolder(invoke: Invoke) {
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-    startActivityForResult(invoke, intent, "folderPicked")
-  }
-
-  @ActivityCallback
-  fun folderPicked(invoke: Invoke, result: ActivityResult) {
-    val out = JSObject()
-    val tree = if (result.resultCode == Activity.RESULT_OK) result.data?.data else null
-    if (tree == null) {
-      out.put("uri", null)
-    } else {
-      // Granted for as long as the app runs, which is as long as the export takes.
-      host.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-      out.put("uri", DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)).toString())
-    }
-    invoke.resolve(out)
-  }
-
   /**
    * A type to create a document of the given name as, such that the name is kept: a provider
    * appends the extension it knows for the type when the name's own does not fit it (so a
@@ -396,31 +331,6 @@ class DevicePlugin(activity: Activity) : Plugin(activity), InputManager.InputDev
     val forWanted = map.getExtensionFromMimeType(wanted)
     if (forWanted == null || forWanted.equals(extension, ignoreCase = true)) return wanted
     return map.getMimeTypeFromExtension(extension) ?: "application/x-$extension"
-  }
-
-  /** The type the system save dialog should create a document of this name as, for the name to be kept. */
-  @Command
-  fun mimeFor(invoke: Invoke) {
-    val args = invoke.parseArgs(MimeForArgs::class.java)
-    val out = JSObject()
-    out.put("mime", mimeFor(args.name, args.mime))
-    invoke.resolve(out)
-  }
-
-  /** Makes a document (or a folder) inside another; resolves with its URI. The provider may vary the name to keep it unique. */
-  @Command
-  fun createDocument(invoke: Invoke) {
-    val args = invoke.parseArgs(CreateDocumentArgs::class.java)
-    try {
-      val mime = if (args.mime == DocumentsContract.Document.MIME_TYPE_DIR) args.mime else mimeFor(args.name, args.mime)
-      val made = DocumentsContract.createDocument(host.contentResolver, Uri.parse(args.parent), mime, args.name)
-        ?: throw IllegalStateException("The folder did not accept a new document")
-      val out = JSObject()
-      out.put("uri", made.toString())
-      invoke.resolve(out)
-    } catch (e: Exception) {
-      invoke.reject(e.message ?: "Could not create the document")
-    }
   }
 
   /**
@@ -495,7 +405,7 @@ class DevicePlugin(activity: Activity) : Plugin(activity), InputManager.InputDev
   /**
    * Opens the system share sheet with the given files: documents by URI, or
    * files staged in the cache by path, which go out through the app's own
-   * FileProvider (the one Tauri declares, whose paths cover the cache folder).
+   * FileProvider (whose paths cover `share/` in the cache folder).
    */
   @Command
   fun share(invoke: Invoke) {

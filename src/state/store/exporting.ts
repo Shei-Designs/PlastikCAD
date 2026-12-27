@@ -71,7 +71,7 @@ export async function exportDesign(formatId: FormatId, selectionOnly: boolean): 
     const result = await made(async () => (await geometry.prepare(nodes, getState().doc.assets)).exportColored(nodes, true));
     // The two go side by side, the library named after the file.
     const bundle = { name, files: [] as { name: string; bytes: Uint8Array }[] };
-    const where = await platform.saveBundle(`${name}.obj`, filters, format.mime, (base) => {
+    const where = await platform.saveBundle(`${name}.obj`, filters, (base) => {
       const written = writeObj(result.objects, base);
       const files = [{ name: `${base}.obj`, bytes: written.obj, mime: format.mime }];
       if (written.mtl) files.push({ name: written.mtlName, bytes: written.mtl, mime: 'text/plain' });

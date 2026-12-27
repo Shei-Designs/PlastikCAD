@@ -7,7 +7,7 @@
 import type { MeshData } from '../geometry/mesh';
 import { apply, multiply, translation } from '../model/math';
 import type { Mat } from '../model/math';
-import type { PartNode, SceneNode, Vec3 } from '../model/types';
+import type { SceneNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
 import { sanitizeParams } from '../parts/generators/types';
 import { trackFigures, trackInPart, trackPoint } from '../parts/generators/track';
@@ -20,7 +20,6 @@ const TRACK = 'track';
 export type TrackFault = 'not-a-part' | 'several' | 'stretched';
 
 export interface Track {
-  part: PartNode;
   figures: TrackFigures;
   /** From the part's frame as it is built (X along the track from the sprocket's axle, Z up, the rail's face at y = 0) to the design, mm. */
   toDesign: Mat;
@@ -40,7 +39,7 @@ export function trackOf(node: SceneNode): Track | TrackFault {
   // The part is built in its own frame and then centered on its box.
   const { min, max } = figures.box;
   const toDesign = multiply(to, translation([-(min[0] + max[0]) / 2, -(min[1] + max[1]) / 2, -(min[2] + max[2]) / 2]));
-  return { part, figures, toDesign, scale };
+  return { figures, toDesign, scale };
 }
 
 /** Whether an object is a track a simulator can be given. */

@@ -179,7 +179,7 @@ describe('shapes', () => {
   });
 
   it('keeps the rounded cylinder whole when the radius takes up a whole side', () => {
-    // Radius worth the whole box: a ball, not the nothing that a tube around a point used to be.
+    // Radius worth the whole box: a ball, and not nothing.
     const ball = volumeOf(shape('cylinder', { size: [20, 20, 20], params: { sides: 64, radius: 10 } }));
     expect(Math.abs(ball / ((4 / 3) * Math.PI * 1000) - 1)).toBeLessThan(0.02);
     // Worth the width only: a bar with round ends, its rims rounded. That is a flat 10 by 20 plate

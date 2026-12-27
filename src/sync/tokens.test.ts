@@ -12,7 +12,7 @@ vi.mock('../platform', () => {
   };
   return {
     isAndroid: () => false,
-    isDesktop: () => true,
+    isApp: () => true,
     hasKeychain: () => keychain.there,
     secretRead: ask(() => keychain.secret),
     secretWrite: async (secret: string) => ask(() => void ((keychain.secret = secret), keychain.writes++))(),

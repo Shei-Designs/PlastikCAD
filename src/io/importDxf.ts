@@ -7,7 +7,8 @@
 // Not read: text, dimensions, hatches, 3D entities, and the paper space.
 import { plural, tr } from '../i18n';
 import type { OutlineShape, Polygon, Vec2 } from '../model/types';
-import { applyTo, maxStretch, mul, signedArea, TOLERANCE, turnSegments } from './outline';
+import { signedArea } from '../parts/math2d';
+import { applyTo, maxStretch, mul, TOLERANCE, turnSegments } from './outline';
 import type { Matrix } from './outline';
 
 /** Endpoints closer than this (mm) are joined. */

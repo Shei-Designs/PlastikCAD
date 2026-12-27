@@ -2,6 +2,7 @@
 // holds the scene and any imported data. It is laid out to diff well, so
 // designs can also live in a git repository: keys come in a fixed order, one
 // node property per line, numbers kept short.
+import { isRecord } from './record';
 import { clampAngle } from '../text/curve';
 import type { TextCurve } from '../text/curve';
 import { FILE_FORMAT, FILE_VERSION } from '../appInfo';
@@ -180,7 +181,6 @@ export function canonicalRobot(robot: Robot): Record<string, unknown> {
 
 // --- reading -------------------------------------------------------------
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const hasOwn = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
 const KINDS = new Set<string>(SHAPES.map((s) => s.kind));
 /** Groups within groups, past which a design is refused rather than read recursively. */

@@ -3,7 +3,7 @@
 // them in IndexedDB. Autosave writes here and the projects browser lists it.
 // A project is addressed by its key: the file's path on disk, a record key in
 // the browser. The id inside the file identifies the project across copies
-// and devices (that is what sync will use); the key says where it is now.
+// and devices (sync goes by it); the key says where it is now.
 import { FILE_EXTENSION, FILE_FORMAT } from '../appInfo';
 import { tr } from '../i18n';
 import { HEAD_BYTES, parseDoc, readHeader, savedTime, serializeDoc } from '../model/file';
@@ -21,7 +21,6 @@ export interface ProjectInfo {
   revision: string | null;
   /** Milliseconds since the epoch. */
   modified: number;
-  size: number;
   thumb: string | null;
 }
 
@@ -86,7 +85,6 @@ export interface VersionInfo {
   key: string;
   /** When it was saved, in ms since the epoch. */
   saved: number;
-  size: number;
 }
 
 const decoder = new TextDecoder();
@@ -220,7 +218,7 @@ export class DiskProjects implements ProjectStore {
       }
       // Dated by the design's own word of when it was saved, where it has one. The file's date says when the file was
       // written here: the moment of a sync or a copy, and after a device restore it has been seen to read 1970.
-      out.push({ key: entry.path, id: cached.header.id, name: cached.header.name, revision: cached.header.revision, modified: cached.header.saved ?? entry.modified, size: entry.size, thumb: cached.header.thumb });
+      out.push({ key: entry.path, id: cached.header.id, name: cached.header.name, revision: cached.header.revision, modified: cached.header.saved ?? entry.modified, thumb: cached.header.thumb });
     }
     // What is gone from this folder is forgotten; headers of the other folders are left alone.
     for (const path of this.heads.keys()) if (folderOf(path) === folderOf(join(dir, 'x')) && !entries.some((e) => e.path === path)) this.heads.delete(path);
@@ -365,7 +363,7 @@ export class DiskProjects implements ProjectStore {
     // Not made by being looked into: a project with no earlier save has no folder for them.
     const entries = await platform.listDesigns(join(join(this.location, HISTORY_FOLDER), id), false);
     return entries
-      .map((e) => ({ key: e.path, saved: stampTime(e.name), size: e.size }))
+      .map((e) => ({ key: e.path, saved: stampTime(e.name) }))
       .filter((v): v is VersionInfo => v.saved !== null)
       .sort((a, b) => b.saved - a.saved);
   }
@@ -394,7 +392,7 @@ export class MemoryProjects implements ProjectStore {
   private infos(records: Map<string, { name: string; text: string; modified: number }>): ProjectInfo[] {
     return Array.from(records, ([key, r]) => {
       const header = headerOf(r.text);
-      return { key, id: header.id, name: r.name, revision: header.revision, modified: r.modified, size: r.text.length, thumb: header.thumb };
+      return { key, id: header.id, name: r.name, revision: header.revision, modified: r.modified, thumb: header.thumb };
     });
   }
 
@@ -457,7 +455,7 @@ export class MemoryProjects implements ProjectStore {
   }
 
   async versions(id: string): Promise<VersionInfo[]> {
-    return (this.history.get(id) ?? []).map((v) => ({ key: v.key, saved: v.saved, size: v.text.length }));
+    return (this.history.get(id) ?? []).map((v) => ({ key: v.key, saved: v.saved }));
   }
 }
 
@@ -547,7 +545,7 @@ class DbProjects implements ProjectStore {
 
   async list(): Promise<ProjectInfo[]> {
     const rows = await transact<MetaRecord[]>(this.name, 'readonly', (tx) => tx.objectStore(META).getAll());
-    return rows.map((r) => ({ key: r.key, id: r.id, name: r.name, revision: r.revision ?? null, modified: r.modified, size: r.size, thumb: r.thumb }));
+    return rows.map((r) => ({ key: r.key, id: r.id, name: r.name, revision: r.revision ?? null, modified: r.modified, thumb: r.thumb }));
   }
 
   async read(key: string): Promise<string> {
@@ -625,7 +623,7 @@ export const hasPartStore = (): boolean => parts !== null;
  * settings can say whether it can be changed.
  */
 export async function openProjectStore(chosenDir: string | null): Promise<{ fixed: boolean; defaultDir: string | null }> {
-  if (platform.isDesktop()) {
+  if (platform.isApp()) {
     const home = await platform.defaultProjectsDir();
     const dir = home.fixed ? home.path : (chosenDir ?? home.path);
     setProjectStore(new DiskProjects(dir));

@@ -12,16 +12,14 @@ interface FormatPickerProps<Id extends string> {
   formats: readonly Format<Id>[];
   value: Id;
   onPick: (id: Id) => void;
-  /** The button's tooltip. */
+  /** The button's tooltip, and what a screen reader calls the list. */
   title: string;
-  /** What a screen reader calls the list; the tooltip when left out. */
-  label?: string;
   /** The formats that cannot be had just now, each with why: shown in the list, and not to be picked. */
   unavailable?: Partial<Record<Id, string>>;
 }
 
 /** A button showing the format in use; its list opens upwards: the panel sits at the bottom of the window, where a native select's list would run off the screen. */
-export function FormatPicker<Id extends string>({ formats, value, onPick, title, label = title, unavailable = {} }: FormatPickerProps<Id>) {
+export function FormatPicker<Id extends string>({ formats, value, onPick, title, unavailable = {} }: FormatPickerProps<Id>) {
   const active = formats.find((f) => f.id === value)!;
   return (
     <Popover
@@ -38,7 +36,7 @@ export function FormatPicker<Id extends string>({ formats, value, onPick, title,
       }
     >
       {(close) => (
-        <div className="menu" role="listbox" aria-label={label}>
+        <div className="menu" role="listbox" aria-label={title}>
           {formats.map((f) => (
             <button
               key={f.id}

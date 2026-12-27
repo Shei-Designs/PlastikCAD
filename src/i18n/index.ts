@@ -144,4 +144,4 @@ export const inEveryLanguage = (text: string): string[] => [text, ...Object.valu
  */
 export const mark = <T extends string>(text: T): T => text;
 /** The translation of a text that `mark` named. */
-export const marked = (text: string, params?: Params): string => own.tr(text, params);
+export const marked = (text: string): string => own.tr(text);

@@ -1,7 +1,6 @@
 // A file's parts as one object. A model file gives a part for every material (a robot's trunk in five), and the
 // design keeps several parts together as a group, which is made of solids: parts that are open shells cannot be
-// grouped, and used to come in loose, each set down on the plate by itself. Such a file comes in as one mesh
-// instead, which wears its parts' colors as a picture, the way a PLY file's colors do.
+// grouped, and loose each would be set down on the plate by itself. Such a file comes in as one mesh, which wears its parts' colors as a picture, the way a PLY file's colors do.
 import type { MeshData, MeshWithUV } from '../geometry/mesh';
 import type { ImportedPart } from './import';
 import { paint } from './importPly';

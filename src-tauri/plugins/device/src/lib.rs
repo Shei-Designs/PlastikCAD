@@ -1,8 +1,8 @@
 //! What the app runs on. On Android the Kotlin side reports whether a hardware
 //! keyboard is attached and whether the on-screen keypad is showing (and how
-//! tall it is), sends a `change` event whenever either changes, and writes
-//! the documents the system pickers hand out, and asks Google Play services
-//! for the Drive authorization. Everywhere else there is a keyboard, no
+//! tall it is), sends a `change` event whenever either changes, picks
+//! and shares files, writes exports to Downloads, and asks Google Play
+//! services for the Drive authorization. Everywhere else there is a keyboard, no
 //! keypad, and documents are plain files.
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder, TauriPlugin};
@@ -38,29 +38,6 @@ async fn state<R: Runtime>(app: AppHandle<R>) -> Result<InputState, String> {
         let _ = app;
         Ok(InputState { hardware_keyboard: true, ..Default::default() })
     }
-}
-
-#[cfg(target_os = "android")]
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WriteDocument<'a> {
-    uri: &'a str,
-    /// A file holding the bytes, which the Kotlin side copies in and then deletes.
-    source: &'a str,
-}
-
-/// Android only: copies the file at `source` into the document at `uri`
-/// through its provider, which then learns the document's new size. (Writing
-/// through a raw descriptor leaves the Files app showing 0 B.) The source
-/// file is deleted afterwards.
-#[cfg(target_os = "android")]
-pub fn write_document<R: Runtime>(app: &AppHandle<R>, uri: &str, source: &std::path::Path) -> Result<(), String> {
-    use tauri::Manager;
-    let source = source.to_string_lossy();
-    app.state::<Handle<R>>()
-        .0
-        .run_mobile_plugin::<()>("writeDocument", WriteDocument { uri, source: &source })
-        .map_err(|err| err.to_string())
 }
 
 /// An export written into the app's folder in Downloads: its content URI (for sharing) and its path as the Files app shows it.

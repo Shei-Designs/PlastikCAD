@@ -73,6 +73,14 @@ export function regularPolygon(sides: number, apothem: number): Polygon {
   return pts;
 }
 
+/** A rectangle between two corners, CCW from the lower left. */
+export const rect = (x0: number, y0: number, x1: number, y1: number): Polygon => [
+  [x0, y0],
+  [x1, y0],
+  [x1, y1],
+  [x0, y1],
+];
+
 export function signedArea(poly: Polygon): number {
   let a = 0;
   for (let i = 0; i < poly.length; i++) {

@@ -70,7 +70,7 @@ function store(tokens: Tokens | null): void {
 /**
  * Whether the sign-in is kept in the system's keychain: null until it has been tried, false once
  * it has failed (a Linux session with no keychain running), after which the app's own storage is
- * used as it was before there was any other place.
+ * used.
  */
 let keychain: boolean | null = null;
 

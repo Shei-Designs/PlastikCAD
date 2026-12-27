@@ -45,8 +45,6 @@ export interface Motor {
   body: { w: number; h: number; round?: boolean; r?: number; below: number; above?: number };
   /** Tabs or ears in the plane of the face: their span across, depth, thickness along the axis, and where their middle is. */
   tabs?: { w: number; h: number; t: number; at?: Vec2 };
-  /** Usual body lengths, for the help text. */
-  lengths?: string;
   /** A line or two for the dropdown: the hole pattern and what to watch. */
   note: string;
   /** An L-bracket makes sense for this motor. */
@@ -68,11 +66,11 @@ const corners = (s: number): Vec2[] => [
 const ring = (n: number, d: number): Vec2[] => Array.from({ length: n }, (_, i) => [(d / 2) * Math.cos((2 * Math.PI * i) / n), (d / 2) * Math.sin((2 * Math.PI * i) / n)]);
 
 const STEPPERS: Motor[] = [
-  { id: 'nema17', label: 'NEMA 17 (42 mm)', face: square(42.3, 5), holes: corners(31), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 42.3, h: 42.3, r: 5, below: 40 }, lengths: '34, 40 or 48', bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(31, unit), b: lengthText(22, unit) })) },
-  { id: 'nema23', label: 'NEMA 23 (57 mm)', face: square(57.3, 5), holes: corners(47.14), screw: 'M5', pilot: { d: 38.1, h: 1.6 }, shaft: { d: 6.35, len: 21, flat: 5.85 }, body: { w: 57.3, h: 57.3, r: 5, below: 56 }, lengths: '42, 56 or 76', bracket: true, note: noted((unit) => tr('Four M5 through holes on a {a} square, {b} pilot boss.', { a: lengthText(47.1, unit), b: lengthText(38.1, unit) })) },
-  { id: 'nema14', label: 'NEMA 14 (35 mm)', face: square(35.2, 4), holes: corners(26), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 35.2, h: 35.2, r: 4, below: 34 }, lengths: '28 or 34', bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(26, unit), b: lengthText(22, unit) })) },
-  { id: 'nema11', label: 'NEMA 11 (28 mm)', face: square(28.2, 3), holes: corners(23), screw: 'M2.5', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 20 }, body: { w: 28.2, h: 28.2, r: 3, below: 33 }, lengths: '33, 45 or 51', bracket: true, note: noted((unit) => tr('Four M2.5 holes on a {a} square, {b} pilot boss.', { a: lengthText(23, unit), b: lengthText(22, unit) })) },
-  { id: 'nema8', label: 'NEMA 8 (20 mm)', face: square(20.3, 2), holes: corners(15.4), screw: 'M2', pilot: { d: 16, h: 1.5 }, shaft: { d: 4, len: 10, flat: 3.5 }, body: { w: 20.3, h: 20.3, r: 2, below: 27.3 }, lengths: '27 to 38', bracket: true, note: noted((unit) => tr('Four M2 holes on a {a} square, {b} pilot boss.', { a: lengthText(15.4, unit), b: lengthText(16, unit) })) },
+  { id: 'nema17', label: 'NEMA 17 (42 mm)', face: square(42.3, 5), holes: corners(31), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 42.3, h: 42.3, r: 5, below: 40 }, bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(31, unit), b: lengthText(22, unit) })) },
+  { id: 'nema23', label: 'NEMA 23 (57 mm)', face: square(57.3, 5), holes: corners(47.14), screw: 'M5', pilot: { d: 38.1, h: 1.6 }, shaft: { d: 6.35, len: 21, flat: 5.85 }, body: { w: 57.3, h: 57.3, r: 5, below: 56 }, bracket: true, note: noted((unit) => tr('Four M5 through holes on a {a} square, {b} pilot boss.', { a: lengthText(47.1, unit), b: lengthText(38.1, unit) })) },
+  { id: 'nema14', label: 'NEMA 14 (35 mm)', face: square(35.2, 4), holes: corners(26), screw: 'M3', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 24, flat: 4.5 }, body: { w: 35.2, h: 35.2, r: 4, below: 34 }, bracket: true, note: noted((unit) => tr('Four M3 holes on a {a} square, {b} pilot boss.', { a: lengthText(26, unit), b: lengthText(22, unit) })) },
+  { id: 'nema11', label: 'NEMA 11 (28 mm)', face: square(28.2, 3), holes: corners(23), screw: 'M2.5', pilot: { d: 22, h: 2 }, shaft: { d: 5, len: 20 }, body: { w: 28.2, h: 28.2, r: 3, below: 33 }, bracket: true, note: noted((unit) => tr('Four M2.5 holes on a {a} square, {b} pilot boss.', { a: lengthText(23, unit), b: lengthText(22, unit) })) },
+  { id: 'nema8', label: 'NEMA 8 (20 mm)', face: square(20.3, 2), holes: corners(15.4), screw: 'M2', pilot: { d: 16, h: 1.5 }, shaft: { d: 4, len: 10, flat: 3.5 }, body: { w: 20.3, h: 20.3, r: 2, below: 27.3 }, bracket: true, note: noted((unit) => tr('Four M2 holes on a {a} square, {b} pilot boss.', { a: lengthText(15.4, unit), b: lengthText(16, unit) })) },
   {
     id: '28byj48',
     label: tr('28BYJ-48 geared stepper'),
@@ -103,7 +101,6 @@ const GEARMOTORS: Motor[] = [
     screw: 'M1.6',
     shaft: { d: 3, len: 10, flat: 2.5 },
     body: { w: 12, h: 10, r: 0.5, below: 32.5 },
-    lengths: '32.5 with a 9 mm gearbox, 36 with 12.5',
     bracket: true,
     note: noted((unit) => tr('Screws reach {a} into the gearbox.', { a: lengthText(1.3, unit) })),
   },
@@ -133,7 +130,6 @@ const GEARMOTORS: Motor[] = [
     pilot: { d: 7, h: 2.5 },
     shaft: { d: 4, len: 12.5, flat: 3.5 },
     body: { w: 25, h: 25, round: true, below: 52 },
-    lengths: '48 to 58 by gear ratio',
     bracket: true,
     note: noted((unit) => tr('Two M3 holes {a} apart either side of a {b} boss. Length runs {c} to {d} by gear ratio.', { a: lengthText(17, unit), b: lengthText(7, unit), c: lengthFigure(48, unit), d: lengthText(58, unit) })),
   },
@@ -146,7 +142,6 @@ const GEARMOTORS: Motor[] = [
     pilot: { d: 12, h: 6 },
     shaft: { d: 6, len: 22, flat: 5.4 },
     body: { w: 36.8, h: 36.8, round: true, below: 55 },
-    lengths: '52 to 62 by gear ratio',
     bracket: true,
     note: noted((unit) => tr('Six M3 holes on a {a} circle. JGB37 shaft on the gearbox axis; Pololu 37D {b} off it.', { a: lengthText(31, unit), b: lengthText(7, unit) })),
   },

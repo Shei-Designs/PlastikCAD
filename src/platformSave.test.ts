@@ -36,23 +36,23 @@ beforeEach(() => {
 describe('a name typed into the save dialog without its ending', () => {
   it('gets the ending, with no question when no file of that name is there', async () => {
     picked = '/home/me/part';
-    expect(await chooseSave('part.stl', stl, 'model/stl')).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
+    expect(await chooseSave('part.stl', stl)).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
     expect(asked).toEqual([]);
   });
 
   it('is asked about when a file of that name is there, and is not written when the answer is no', async () => {
     picked = '/home/me/part';
     there.add('/home/me/part.stl');
-    expect(await chooseSave('part.stl', stl, 'model/stl')).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
+    expect(await chooseSave('part.stl', stl)).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
     expect(asked).toEqual(['"part.stl" is already there. Replace it?']);
     answer = false;
-    expect(await chooseSave('part.stl', stl, 'model/stl')).toBeNull();
+    expect(await chooseSave('part.stl', stl)).toBeNull();
   });
 
   it('is not asked about twice when the name was typed whole: the dialog has asked already', async () => {
     picked = '/home/me/part.stl';
     there.add('/home/me/part.stl');
-    expect(await chooseSave('part.stl', stl, 'model/stl')).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
+    expect(await chooseSave('part.stl', stl)).toEqual({ path: '/home/me/part.stl', name: 'part.stl' });
     expect(asked).toEqual([]);
   });
 });

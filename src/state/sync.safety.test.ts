@@ -65,7 +65,7 @@ vi.mock('../platform', () => ({
   keepsExports: () => false,
   realPath: async (path: string) => path,
   isAndroid: () => false,
-  isDesktop: () => false,
+  isApp: () => false,
   hasKeychain: () => false,
   updatesItself: () => false,
 }));

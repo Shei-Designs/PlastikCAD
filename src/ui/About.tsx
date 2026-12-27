@@ -5,7 +5,7 @@ import { APP_NAME, APP_URL, APP_VERSION, AUTHOR, AUTHOR_URL, PUBLISHER, PUBLISHE
 import { diagnosticsReport } from '../diagnostics';
 import { tr } from '../i18n';
 import { rich } from '../i18n/rich';
-import { isAndroid, isDesktop, updatesItself } from '../platform';
+import { isAndroid, isApp, updatesItself } from '../platform';
 import { getState, lookForUpdate, setPrefs, updateApp, useEditor } from '../state/store';
 import { signInKeptIn } from '../sync/google';
 import { getSyncStatus } from '../sync/sync';
@@ -14,7 +14,7 @@ import { Modal } from './Modal';
 
 /** A link that opens in the browser; on desktop, where the webview cannot leave the app, the address is shown instead. */
 function Link({ href, children }: { href: string; children: React.ReactNode }) {
-  if (isDesktop()) return <span>{children}</span>;
+  if (isApp()) return <span>{children}</span>;
   return (
     <a href={href} target="_blank" rel="noreferrer">
       {children}
@@ -35,7 +35,7 @@ export function About({ open, onClose }: { open: boolean; onClose: () => void })
   const [licenses, setLicenses] = useState<string | null>(null);
   const showLicenses = async () => {
     // In a browser only the page runs; the desktop and Android apps have their native side as well.
-    const files = ['THIRD-PARTY-NOTICES.txt', ...(isDesktop() ? ['THIRD-PARTY-NOTICES-NATIVE.txt'] : [])];
+    const files = ['THIRD-PARTY-NOTICES.txt', ...(isApp() ? ['THIRD-PARTY-NOTICES-NATIVE.txt'] : [])];
     try {
       const texts = await Promise.all(
         files.map(async (file) => {
@@ -64,7 +64,7 @@ export function About({ open, onClose }: { open: boolean; onClose: () => void })
     const { storage, projectKey } = getState();
     const sync = getSyncStatus();
     return diagnosticsReport([
-      `Platform: ${isAndroid() ? 'Android app' : isDesktop() ? 'desktop app' : 'browser'}`,
+      `Platform: ${isAndroid() ? 'Android app' : isApp() ? 'desktop app' : 'browser'}`,
       `Projects: ${storage?.location ?? 'kept by the browser'}${projectKey ? '' : ' (no project open)'}`,
       `Google Drive: ${!sync.configured ? 'not set up in this build' : sync.linked ? `linked, the sign-in kept in ${signInKeptIn() === 'keychain' ? 'the system keychain' : "the app's own storage"}${sync.error ? `, ${sync.error}` : ''}` : 'not linked'}`,
     ]);

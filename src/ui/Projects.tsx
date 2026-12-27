@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_NAME } from '../appInfo';
 import { locale, tr, trx } from '../i18n';
-import { isDesktop } from '../platform';
+import { isApp } from '../platform';
 import type { ProjectInfo, VersionInfo } from '../state/projects';
 import {
   chooseProjectsFolder,
@@ -139,7 +139,7 @@ function Versions({ item }: { item: ProjectInfo }) {
 function DriveRow() {
   const sync = useSyncStatus();
   if (!sync.configured) return <span className="clip">{tr('Google Drive sync is not set up in this build.')}</span>;
-  if (!isDesktop()) return <span className="clip">{tr('Google Drive sync works in the desktop and Android apps.')}</span>;
+  if (!isApp()) return <span className="clip">{tr('Google Drive sync works in the desktop and Android apps.')}</span>;
   if (!sync.linked) {
     return (
       <>

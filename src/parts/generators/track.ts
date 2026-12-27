@@ -326,7 +326,7 @@ function buildTrack(p: Params, q: Quality): BuildResult {
   else if (f.wheels.some((w, i) => w.kind !== 'road' && !f.path.some((r) => r.kind === 'arc' && r.wheel === i))) warnings.push(tr('The belt does not reach every wheel. Make the road wheels smaller.'));
 
   const sprocket = f.wheels[0].radius;
-  const { solid: lying, height } = addHubAndBore(body, 0, W, p, q, warnings, sprocket);
+  const { solid: lying, height } = addHubAndBore(body, W, p, q, warnings, sprocket);
   // Stood up: the side view's up is the part's Z, and across runs toward -Y.
   const solid = rotate(lying, [90, 0, 0]);
   const drive = sprocket + t / 2;
@@ -369,8 +369,8 @@ export function trackPieces(p: Params, q: Quality): TrackPieces {
   const stand = (lying: Solid): Solid => rotate(lying, [90, 0, 0]);
   const road = f.wheels.find((w) => w.kind === 'road');
   return {
-    still: stand(addHubAndBore(union(belt, ...rail), 0, W, { ...p, hubHeight: 0, ...(bored ? {} : { boreType: 'none' }) }, q, []).solid),
-    sprocket: stand(addHubAndBore(wheel(f.wheels[0], 0), 0, W, p, q, [], sprocket).solid),
+    still: stand(addHubAndBore(union(belt, ...rail), W, { ...p, hubHeight: 0, ...(bored ? {} : { boreType: 'none' }) }, q, []).solid),
+    sprocket: stand(addHubAndBore(wheel(f.wheels[0], 0), W, p, q, [], sprocket).solid),
     road: road ? stand(wheel(road, 0)) : null,
     idler: stand(wheel(f.wheels[f.wheels.length - 1], 0)),
   };

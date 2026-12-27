@@ -46,7 +46,6 @@ export interface Remote {
 /** What both sides last agreed on for one project. */
 export interface SyncRecord {
   projectId: string;
-  fileId: string;
   /** The revision at the last sync, null for files from before revisions. */
   revision: string | null;
   /** The text at the last sync, the base of a three-way merge. */
@@ -95,8 +94,6 @@ export interface DeletePlan {
 export interface SyncOptions {
   /** This device's id, stamped into merged saves. */
   device: string;
-  /** Name for the remote version kept beside a local one in a conflict. */
-  copyName?: (name: string) => string;
   /**
    * Asked before a pass deletes most of the projects on one side: true deletes
    * them, false brings them back from the other side instead. Left out, such
@@ -175,7 +172,8 @@ export async function bindRecords(state: SyncState, was: string | null, now: str
  */
 export async function synchronize(local: ProjectStore, remote: Remote, state: SyncState, options: SyncOptions): Promise<SyncReport> {
   const report: SyncReport = { uploaded: [], downloaded: [], merged: [], kept: [], deletedLocally: [], deletedRemotely: [], changedKeys: [], removedKeys: [], movedKeys: [], busy: [], held: [], errors: [] };
-  const copyName = options.copyName ?? ((name: string) => tr('{name} (other device)', { name }));
+  /** Name for the remote version kept beside a local one in a conflict. */
+  const copyName = (name: string): string => tr('{name} (other device)', { name });
 
   const locals = new Map<string, ProjectInfo>();
   for (const info of await local.list()) {
@@ -232,7 +230,7 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
     await unreplaced(file, name);
     return remote.upload(file, name, text, meta);
   };
-  const record = (projectId: string, file: RemoteFile, revision: string | null, baseText: string) => state.put({ projectId, fileId: file.id, revision, baseText });
+  const record = (projectId: string, revision: string | null, baseText: string) => state.put({ projectId, revision, baseText });
 
   // What the pass would delete is worked out first: a pass about to delete most of the projects on one side is far
   // more often a remote folder that was replaced, or a projects folder that was, than somebody's wish.
@@ -305,14 +303,14 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
         const text = await localText(info);
         const remoteText = await remote.download(file);
         if (text === remoteText || (info.revision !== null && info.revision === file.revision)) {
-          await record(projectId, file, info.revision, text);
+          await record(projectId, info.revision, text);
         } else {
           await reconcile(info, file, null, text, remoteText);
         }
       } else if (info && file && known) {
         if (info.revision !== null && info.revision === file.revision) {
           // Both sides hold the same save. The record can lag behind it when the app quit between an upload and noting it.
-          if (known.revision !== info.revision) await record(projectId, file, info.revision, await localText(info));
+          if (known.revision !== info.revision) await record(projectId, info.revision, await localText(info));
           continue;
         }
         const changedHere = await localChanged(info, known);
@@ -320,14 +318,14 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
         if (!changedHere && !changedThere) continue;
         const text = await localText(info);
         if (changedHere && !changedThere) {
-          const uploaded = await uploadOver(file, info.name, text, { projectId, revision: info.revision });
-          await record(projectId, uploaded, info.revision, text);
+          await uploadOver(file, info.name, text, { projectId, revision: info.revision });
+          await record(projectId, info.revision, text);
           report.uploaded.push(info.name);
         } else if (!changedHere && changedThere) {
           const remoteText = await remote.download(file);
           const doc = read(remoteText, info.name);
           await writeLocal(info, doc.name, remoteText);
-          await record(projectId, file, file.revision ?? doc.revision ?? null, remoteText);
+          await record(projectId, file.revision ?? doc.revision ?? null, remoteText);
           report.downloaded.push(doc.name);
         } else {
           await reconcile(info, file, known.baseText, text, await remote.download(file));
@@ -342,8 +340,8 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
 
   async function uploadNew(info: ProjectInfo): Promise<void> {
     const text = await localText(info);
-    const uploaded = await remote.upload(null, info.name, text, { projectId: info.id!, revision: info.revision });
-    await record(info.id!, uploaded, info.revision, text);
+    await remote.upload(null, info.name, text, { projectId: info.id!, revision: info.revision });
+    await record(info.id!, info.revision, text);
     report.uploaded.push(info.name);
   }
 
@@ -351,7 +349,7 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
     const text = await remote.download(file);
     const doc = read(text, stem(file.name));
     await writeLocal(undefined, doc.name, text);
-    await record(file.projectId!, file, file.revision ?? doc.revision ?? null, text);
+    await record(file.projectId!, file.revision ?? doc.revision ?? null, text);
     report.downloaded.push(doc.name);
   }
 
@@ -366,8 +364,8 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
       const mergedText = serializeDoc(merged);
       await unreplaced(file, info.name);
       await writeLocal(info, merged.name, mergedText);
-      const uploaded = await remote.upload(file, merged.name, mergedText, { projectId: merged.id, revision: merged.revision });
-      await record(merged.id, uploaded, merged.revision, mergedText);
+      await remote.upload(file, merged.name, mergedText, { projectId: merged.id, revision: merged.revision });
+      await record(merged.id, merged.revision, mergedText);
       report.merged.push(merged.name);
       return;
     }
@@ -379,12 +377,12 @@ export async function synchronize(local: ProjectStore, remote: Remote, state: Sy
       const copy = { ...remoteDoc, id: copyId, name: copyName(remoteDoc.name), revision: newId(), parent: remoteDoc.revision, device: options.device, saved: new Date().toISOString() };
       const copyText = serializeDoc(copy);
       const key = await writeLocal(undefined, copy.name, copyText);
-      locals.set(copyId, { key, id: copyId, name: copy.name, revision: copy.revision, modified: Date.now(), size: copyText.length, thumb: null });
-      const copyFile = await remote.upload(null, copy.name, copyText, { projectId: copy.id, revision: copy.revision });
-      await record(copy.id, copyFile, copy.revision, copyText);
+      locals.set(copyId, { key, id: copyId, name: copy.name, revision: copy.revision, modified: Date.now(), thumb: null });
+      await remote.upload(null, copy.name, copyText, { projectId: copy.id, revision: copy.revision });
+      await record(copy.id, copy.revision, copyText);
     }
-    const uploaded = await uploadOver(file, info.name, text, { projectId: info.id!, revision: info.revision });
-    await record(info.id!, uploaded, info.revision, text);
+    await uploadOver(file, info.name, text, { projectId: info.id!, revision: info.revision });
+    await record(info.id!, info.revision, text);
     report.kept.push(remoteDoc.name);
   }
 }

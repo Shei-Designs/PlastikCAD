@@ -20,7 +20,7 @@ export type SimRequest =
   | { type: 'target'; actuator: string; value: number };
 
 export type SimResponse =
-  | { type: 'loaded'; id: number; bodies: string[]; actuators: SimActuator[]; timestep: number; floating: boolean }
+  | { type: 'loaded'; id: number; bodies: string[]; actuators: SimActuator[]; floating: boolean }
   /**
    * Where every body is: 7 numbers each in `bodies` order, position xyz (m) then quaternion wxyz; every lidar's rays in `lidars`
    * order, meters, -1 where a ray hits nothing; and every touch sensor's force in `touches` order, newtons, -1 where the model lacks it;

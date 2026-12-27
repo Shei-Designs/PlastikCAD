@@ -10,6 +10,7 @@
 // one file each, and the sync engine never sees a design in parts: this wraps
 // the remote it talks to, taking a design apart on the way up and putting it
 // back together on the way down.
+import { isRecord } from '../model/record';
 import { tr } from '../i18n';
 import { formatFile } from '../model/file';
 import type { Remote, RemoteFile } from './engine';
@@ -17,7 +18,6 @@ import type { Remote, RemoteFile } from './engine';
 /** An imported mesh or picture this long as text, or longer, is kept apart; a smaller one stays in its design. */
 export const APART_FROM = 100_000;
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The name of what a text holds: the same for the same text on every device. */
 export async function contentName(text: string): Promise<string> {
