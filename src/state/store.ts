@@ -205,3 +205,18 @@ export {
   exportDesign,
 } from './store/exporting';
 export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, setEdges, removeEdges } from './store/edges';
+export {
+  startViewer,
+  listPhoneProjects,
+  viewProject,
+  viewFiles,
+  pickToView,
+  removeFromPhone,
+  linkDriveToView,
+  unlinkDriveFromViewer,
+  hideSelected,
+  hasUnseen,
+  showAll,
+  setScale,
+} from './store/viewing';
+export type { PhoneProject } from './store/viewing';

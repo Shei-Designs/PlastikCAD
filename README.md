@@ -170,6 +170,14 @@ turned into a hole that cuts into the others:
   which are hidden. On a window too narrow for them beside the plate (a
   tablet held upright) the panels start hidden and lie over the plate, one at
   a time, when called for.
+- **On a phone** – the same app shows designs rather than editing them: a
+  list of the projects on the phone and in your Google Drive (those opened are
+  kept on the phone, to be seen with no connection), or any design or model
+  file. Tap an object to read its settings, a gear's module and teeth or
+  what a group is made of; measure, hide or ghost objects; scale one object or
+  the whole design, by a percentage or by the size one side is to have; export
+  and share. It never changes a saved project and never writes to the Drive.
+  A screen less than 600 dp across at its shorter side is a phone's.
 - **Ghosts** – the ghost button (or G) fades the selected objects to faint
   shadows that nothing picks: a click or a drag goes through them to whatever
   is around or inside, so a part nested in another can be adjusted without
@@ -1387,8 +1395,7 @@ waits until someone needs it:
 
 The whole of what is planned, deferred and dropped is in
 [docs/ROADMAP.md](docs/ROADMAP.md). Next are the phases it lists: robot mode
-made dependable, the viewer for phones, AI features, and the release on the
-Play Store.
+made dependable, AI features, and the release on the Play Store.
 
 ## License
 

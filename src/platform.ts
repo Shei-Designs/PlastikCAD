@@ -6,6 +6,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { APP_NAME } from './appInfo';
 import { asError } from './errors';
 import { tr } from './i18n';
+import { TABLET_WIDTH } from './viewing';
 
 export interface FileFilter {
   name: string;
@@ -74,6 +75,20 @@ export const updatesItself = (): boolean => isTauri() && !isAndroid();
 /** The Android app: the Tauri shell in an Android webview. */
 export function isAndroid(): boolean {
   return isTauri() && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+}
+
+/**
+ * Whether the screen is a phone's, by its shorter side: turned sideways a phone is a phone still. On Android the
+ * system is asked about the screen itself, since a tablet showing two apps side by side gives each a phone's width.
+ */
+export async function phoneScreen(): Promise<boolean> {
+  if (isTauri() && !isAndroid()) return false;
+  if (isAndroid()) {
+    const told = await device<{ shorterSide?: number }>('state').catch(() => null);
+    if (told?.shorterSide) return told.shorterSide < TABLET_WIDTH;
+  }
+  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches) return false;
+  return Math.min(window.screen.width, window.screen.height) < TABLET_WIDTH;
 }
 
 function baseName(path: string): string {

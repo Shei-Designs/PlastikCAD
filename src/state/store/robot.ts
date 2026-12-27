@@ -1,5 +1,6 @@
 // Robot mode: links, joints and sensors over the design's objects, the
 // drive, trying a pose, and the export of the robot description.
+import { viewing } from '../../viewing';
 import { zipSync } from 'fflate';
 import { mark, plural, tr } from '../../i18n';
 import { zipTime } from '../../io/format';
@@ -38,6 +39,7 @@ import { inUnit, lengthText } from '../../units';
 
 /** The panels turn to links and joints; whatever was being carried or lined up is let go of. */
 export function enterRobotMode(): void {
+  if (viewing()) return;
   if (getState().mating) cancelMate();
   if (getState().aligning) stopAligning();
   cancelPlacing();

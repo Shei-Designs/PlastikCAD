@@ -12,7 +12,7 @@ import { apartRemote, unusedParts } from './apart';
 import type { ApartRemote } from './apart';
 import { DriveRemote } from './drive';
 import { bindRecords, synchronize } from './engine';
-import type { DeletePlan, Remote, SyncReport, SyncState } from './engine';
+import type { DeletePlan, Remote, RemoteFile, SyncReport, SyncState } from './engine';
 import { authorizedFetch, cancelSignIn, isConfigured, loadTokens, NeedsSignIn, revoke, saveTokens, signIn } from './google';
 import type { Tokens } from './google';
 import { loadBinding, openSyncState, saveBinding, STORES } from './state';
@@ -33,13 +33,17 @@ export interface SyncStatus {
   lastSync: number | null;
   error: string | null;
   offline: boolean;
+  /** For the phone's viewer, which only looks: the projects the Drive holds. */
+  there: RemoteFile[];
 }
 
 /** After a save, how long to wait for more before syncing. */
 const AFTER_SAVE_MS = 5000;
 const EVERY_MS = 3 * 60_000;
 
-let status: SyncStatus = { configured: isConfigured(), linked: false, email: null, busy: false, lastSync: null, error: null, offline: false };
+let status: SyncStatus = { configured: isConfigured(), linked: false, email: null, busy: false, lastSync: null, error: null, offline: false, there: [] };
+/** The Drive is only looked at and read from: no pass runs, and nothing is ever sent (the phone's viewer). */
+let readOnly = false;
 const listeners = new Set<() => void>();
 let tokens: Tokens | null = null;
 let remote: DriveRemote | null = null;
@@ -88,9 +92,9 @@ async function localProject(projectId: string): Promise<string | null> {
 function setTokens(next: Tokens | null, keep = true): void {
   tokens = next;
   if (keep) void saveTokens(next);
-  remote = next ? new DriveRemote(authorizedFetch(() => tokens, setTokens)) : null;
-  partsRemote = remote ? new DriveRemote(authorizedFetch(() => tokens, setTokens), PARTS_FOLDER, remote) : null;
-  assetsRemote = remote ? new DriveRemote(authorizedFetch(() => tokens, setTokens), ASSETS_FOLDER, remote, undefined, 'assets') : null;
+  remote = next ? new DriveRemote(authorizedFetch(() => tokens, setTokens), undefined, null, undefined, 'designs', readOnly) : null;
+  partsRemote = remote ? new DriveRemote(authorizedFetch(() => tokens, setTokens), PARTS_FOLDER, remote, undefined, 'designs', readOnly) : null;
+  assetsRemote = remote ? new DriveRemote(authorizedFetch(() => tokens, setTokens), ASSETS_FOLDER, remote, undefined, 'assets', readOnly) : null;
   projectsRemote = remote && assetsRemote ? apartRemote(remote, assetsRemote, localProject) : null;
   publish({ linked: next !== null, email: next?.email ?? null });
 }
@@ -104,6 +108,8 @@ function setTokens(next: Tokens | null, keep = true): void {
  */
 export function initSync(options: {
   device: string;
+  /** Only look at what the Drive holds (`SyncStatus.there`) and fetch what is asked for: nothing is sent. */
+  readOnly?: boolean;
   changed: (report: SyncReport) => void | Promise<void>;
   partsChanged: (report: SyncReport) => void | Promise<void>;
   notice: (text: string) => void;
@@ -111,6 +117,7 @@ export function initSync(options: {
   confirmDeletes?: (plan: DeletePlan, what: 'projects' | 'parts') => Promise<boolean>;
 }): Promise<void> {
   device = options.device;
+  readOnly = options.readOnly ?? false;
   onChanged = options.changed;
   onPartsChanged = options.partsChanged;
   onNotice = options.notice;
@@ -162,7 +169,7 @@ export async function unlinkAccount(): Promise<boolean> {
   await partsState?.clear();
   saveBinding(STORES.projects, null);
   saveBinding(STORES.parts, null);
-  publish({ lastSync: null, error: null });
+  publish({ lastSync: null, error: null, there: [] });
   return old ? revoke(old) : true;
 }
 
@@ -225,7 +232,7 @@ export async function withSyncPaused<T>(work: () => Promise<T>): Promise<T> {
  * nothing to move), or null when it was called off. No sync runs meanwhile.
  */
 export function cleanUpDrive(confirm: (count: number, bytes: number) => Promise<boolean>): Promise<{ count: number; bytes: number } | null> {
-  if (!remote || !assetsRemote) return Promise.reject(new Error(tr('Google Drive is not linked.')));
+  if (readOnly || !remote || !assetsRemote) return Promise.reject(new Error(tr('Google Drive is not linked.')));
   const [designs, store] = [remote, assetsRemote];
   return withSyncPaused(async () => {
     publish({ busy: true });
@@ -253,6 +260,15 @@ async function syncSet(store: RecordStore, what: 'projects' | 'parts', local: Re
   return synchronize(local, to, records, { device, ...(ask ? { confirmDeletes: (plan: DeletePlan) => ask(plan, what) } : {}) });
 }
 
+/** The text of a project on the Drive, whole, its large meshes and pictures put back. */
+export async function fetchProject(file: RemoteFile): Promise<string> {
+  if (!projectsRemote) throw new Error(tr('Google Drive is not linked.'));
+  return projectsRemote.download(file);
+}
+
+/** Forgets what was agreed about a project, so that its going from this device is not carried over as a deletion. */
+export const forgetProject = async (projectId: string): Promise<void> => state?.remove(projectId);
+
 const touched = (report: SyncReport): boolean => report.changedKeys.length > 0 || report.removedKeys.length > 0 || report.kept.length > 0;
 
 async function pass(): Promise<SyncReport | null> {
@@ -263,6 +279,10 @@ async function pass(): Promise<SyncReport | null> {
   }
   publish({ busy: true, offline: false });
   try {
+    if (readOnly) {
+      publish({ there: await remote.list(), busy: false, lastSync: Date.now(), error: null });
+      return null;
+    }
     await beforeSync?.();
     // What the Assets folder holds is looked at afresh each pass.
     projectsRemote?.forget();

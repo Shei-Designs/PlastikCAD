@@ -6,6 +6,7 @@
 import * as appInfo from './appInfo';
 import * as exporting from './io/export';
 import * as threemf from './io/threemf';
+import * as file from './model/file';
 import * as projects from './state/projects';
 import * as sim from './state/sim';
 import * as store from './state/store';
@@ -18,6 +19,7 @@ const modules: Record<string, unknown> = {
   '/src/appInfo.ts': appInfo,
   '/src/io/export.ts': exporting,
   '/src/io/threemf.ts': threemf,
+  '/src/model/file.ts': file,
   '/src/state/projects.ts': projects,
   '/src/state/sim.ts': sim,
   '/src/state/store.ts': store,

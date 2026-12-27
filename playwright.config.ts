@@ -41,9 +41,12 @@ export default defineConfig({
   },
   projects: [
     // A mouse and a keyboard. Tests tagged @touch need fingers.
-    { name: 'desktop', grepInvert: /@touch/, use: { browserName: 'chromium', viewport: { width: 1400, height: 900 } } },
-    // A tablet held sideways: fingers, so `(pointer: coarse)` matches. Tests tagged @mouse need a mouse.
-    { name: 'tablet', grepInvert: /@mouse/, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 }, hasTouch: true } },
+    { name: 'desktop', grepInvert: /@touch|@phone/, use: { browserName: 'chromium', viewport: { width: 1400, height: 900 } } },
+    // A tablet held sideways: fingers, so `(pointer: coarse)` matches. Its screen stays a tablet's in a test that makes
+    // the window smaller: a small screen gets the phone's viewer. Tests tagged @mouse need a mouse.
+    { name: 'tablet', grepInvert: /@mouse|@phone/, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, hasTouch: true } },
+    // A phone held upright, which gets the viewer: only the tests tagged @phone.
+    { name: 'phone', grep: /@phone/, use: { browserName: 'chromium', viewport: { width: 390, height: 780 }, screen: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } },
   ],
   webServer: {
     // The tests run against the app as it is built, served as plain files: every page of every test loads a few

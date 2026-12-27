@@ -105,6 +105,7 @@ import type { CommandId } from './keymap';
 import { Popover } from './Popover';
 import { LoopMotorsPanel } from './LoopMotorsPanel';
 import { MatePanel } from './MatePanel';
+import { viewing } from '../viewing';
 import { placeReadout } from './readout';
 import { TransformBox } from './TransformBox';
 import { commitTyping } from './typing';
@@ -224,7 +225,7 @@ function MeasureBar({ kinds, picks, result }: { kinds: FeatureKind[]; picks: num
           );
         })}
       </div>
-      <span className="measure-result">{result ? result.join(' · ') : picks === 0 ? tr('Click a point, edge, face or circle, then another · Esc to finish') : tr('Click another feature to measure to it')}</span>
+      <span className="measure-result">{result ? result.join(' · ') : picks === 0 ? (viewing() ? tr('Tap a point, edge, face or circle, then another') : tr('Click a point, edge, face or circle, then another · Esc to finish')) : viewing() ? tr('Tap another feature to measure to it') : tr('Click another feature to measure to it')}</span>
     </div>
   );
 }
@@ -785,6 +786,8 @@ export function Viewport() {
       { theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap },
     );
     viewer.current = viewerRef.current = v;
+    // The axes have no corner of their own on a phone: out of the picture they go.
+    if (viewing()) v.setTriadOrigin(-2 * GIZMO_SIZE, 0);
     provideThumbnail((only) => v.capture(320, 200, only));
     return () => {
       provideThumbnail(null);
@@ -796,7 +799,7 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, frozen: arraying });
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, frozen: arraying, fixed: viewing() });
   }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edges, objectAxes, arraying]);
 
   const carrying = Boolean(placing);
@@ -859,8 +862,8 @@ export function Viewport() {
       />
       <div className="readout" ref={readout} hidden />
       {prompt && <HandleInput key={JSON.stringify(prompt.kind)} prompt={prompt} onClose={() => viewer.current?.dismissPrompt()} />}
-      <Toolbar />
-      <ViewWidget viewer={viewer} />
+      {!viewing() && <Toolbar />}
+      {!viewing() && <ViewWidget viewer={viewer} />}
 
       {editing && (
         <div className="mode-banner" role="status">
@@ -903,7 +906,7 @@ export function Viewport() {
           </div>
         ))}
         </div>
-        <TransformBox />
+        {!viewing() && <TransformBox />}
       </div>
 
       <Busy />

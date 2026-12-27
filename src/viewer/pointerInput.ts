@@ -40,7 +40,7 @@ type Drag =
   /** `select` is the node a finger landed on, selected only once the press turns out to be a tap or a drag (a long press adds it instead). */
   | { mode: 'pending-move'; x: number; y: number; nodes: SceneNode[]; plane: Plane; origin: Vector3; select?: string }
   /** A finger on empty space: the camera has it unless it lifts without moving (clears the selection) or stays put (box selection). */
-  | { mode: 'pending-tap'; x: number; y: number }
+  | { mode: 'pending-tap'; x: number; y: number; select?: string }
   /** Measuring, a finger on a feature (or on an edge, in edge mode): picked once the finger lifts, since a second finger makes it a camera gesture instead. */
   | { mode: 'pending-pick'; x: number; y: number; feature: Feature | null; edge?: number | null }
   | { mode: 'move'; nodes: SceneNode[]; plane: Plane; origin: Vector3 }
@@ -211,6 +211,7 @@ export class PointerInput {
 
   /** Two fingers tapped take the last step back, three bring it again; the middle of the view says which. */
   private history(step: HistoryStep): void {
+    if (this.stage.options.fixed) return;
     const taken = this.stage.events.onHistory(step);
     this.feedback.say(step === 'undo' ? (taken ? tr('Undo') : tr('Nothing to undo')) : taken ? tr('Redo') : tr('Nothing to redo'));
   }
@@ -324,6 +325,18 @@ export class PointerInput {
         if (event.pointerType === 'touch') this.drag = { mode: 'pending-pick', x: event.clientX, y: event.clientY, feature: null, edge: line };
         else this.stage.events.onEdgePick(line);
         claim();
+      }
+      return;
+    }
+    // Nothing can be moved: the press goes to the camera as well, and picks what it is on if it turns out to be a tap.
+    if (this.stage.options.fixed) {
+      const id = this.peers.objects.pick()?.item.node.id;
+      this.drag = { mode: 'pending-tap', x: event.clientX, y: event.clientY, ...(id ? { select: id } : {}) };
+      if (id) {
+        this.holdFor(event, () => {
+          this.drag = null;
+          this.stage.events.onSelect([id], 'toggle');
+        });
       }
       return;
     }
@@ -663,7 +676,7 @@ export class PointerInput {
         if (drag.select && event.type === 'pointerup') this.stage.events.onSelect([drag.select], 'replace');
         return;
       case 'pending-tap':
-        if (event.type === 'pointerup') this.stage.events.onSelect([], 'replace');
+        if (event.type === 'pointerup') this.stage.events.onSelect(drag.select ? [drag.select] : [], 'replace');
         return;
       case 'pending-pick':
         if (event.type === 'pointerup' && drag.feature) this.stage.events.onMeasurePick(drag.feature);

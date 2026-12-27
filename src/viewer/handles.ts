@@ -71,7 +71,7 @@ export class Handles {
   /** One padlock per selected object that is locked (and in reach). */
   syncLockBadges(): void {
     const wanted = new Set<string>();
-    for (const i of this.stage.items) if (i.selected && i.node.locked && !i.node.hidden && !i.ghost) wanted.add(i.node.id);
+    if (!this.stage.options.fixed) for (const i of this.stage.items) if (i.selected && i.node.locked && !i.node.hidden && !i.ghost) wanted.add(i.node.id);
     for (const [id, badge] of this.lockBadges) {
       if (wanted.has(id)) continue;
       this.stage.overlay.remove(badge);
@@ -122,7 +122,8 @@ export class Handles {
     const align = this.stage.options.align;
     // Nothing picked and nothing to line up: no frame. (Lining up a joint or sensor has dots with no selection.)
     // Nor while edges are picked: the grips would lie over them.
-    if ((picked.length === 0 && !align) || this.stage.options.edging) {
+    // Nor where nothing can be moved: the object is lit, and that is all.
+    if ((picked.length === 0 && !align) || this.stage.options.edging || this.stage.options.fixed) {
       this.frame = null;
       this.parts.outline.visible = false;
       if (this.mode !== 'none') this.clear();

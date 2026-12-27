@@ -9,6 +9,7 @@ import type { Doc } from '../../model/types';
 import * as platform from '../../platform';
 import { askName, tell } from '../../ui/ask';
 import type { PickedFile } from '../../platform';
+import { viewing } from '../../viewing';
 import { geometry } from '../geometry';
 import { DiskProjects, fileNameFor, hasProjectStore, partsDirOf, partStore, projectStore, setProjectStore } from '../projects';
 import type { ProjectInfo, VersionInfo } from '../projects';
@@ -17,6 +18,7 @@ import { requestSync, withSyncPaused } from '../../sync/sync';
 import { abortAlignPreview, fail, getState, isDirty, notify, resetHistory, set, setPrefs } from './core';
 import type { EditorState } from './core';
 import { exportName, reportSaved } from './exporting';
+import { viewDesign } from './viewing';
 
 // --- projects -----------------------------------------------------------------
 //
@@ -36,6 +38,7 @@ const RETRY_MS = 30_000;
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function scheduleAutosave(): void {
+  if (viewing()) return;
   clearTimeout(autosaveTimer);
   autosaveTimer = setTimeout(() => void saveProject(), AUTOSAVE_MS);
 }
@@ -106,6 +109,8 @@ const worthSaving = (): boolean => getState().projectKey !== null || getState().
  * changes are then still pending and the next edit tries again.
  */
 export function saveProject(fresh = false): Promise<boolean> {
+  // The viewer writes nothing: what it does to a design goes when the design is closed.
+  if (viewing()) return Promise.resolve(true);
   clearTimeout(autosaveTimer);
   if (writing) return writing.then(() => saveProject(fresh));
   // A fresh save is also owed a fresh picture, when the last one made do with an older shot.
@@ -246,6 +251,7 @@ export function adopt(doc: Doc, key: string | null): void {
     mating: null,
     editing: null,
     aligning: null,
+    scaling: null,
     highlight: null,
     epoch: getState().epoch + 1,
   });
@@ -353,6 +359,7 @@ export const folderOf = (path: string): string => path.slice(0, Math.max(path.la
  * was copied from. A file that is already in the projects folder is just opened.
  */
 export async function importProjectFile(file: PickedFile): Promise<void> {
+  if (viewing()) return viewDesign(file);
   const text = new TextDecoder().decode(file.bytes);
   let doc: Doc;
   try {

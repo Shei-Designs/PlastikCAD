@@ -13,6 +13,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Point
 import android.hardware.input.InputManager
 import android.net.Uri
 import android.os.Build
@@ -46,6 +47,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @InvokeArg
@@ -534,7 +536,22 @@ class DevicePlugin(activity: Activity) : Plugin(activity), InputManager.InputDev
     out.put("hardwareKeyboard", hardwareKeyboard)
     out.put("keypadVisible", keypadVisible)
     out.put("keypadHeight", keypadHeight)
+    out.put("shorterSide", shorterSide())
     return out
+  }
+
+  /** The shorter side of the screen in dp: the screen's own, whatever part of it the app's window has. */
+  private fun shorterSide(): Int {
+    val pixels = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val bounds = host.windowManager.maximumWindowMetrics.bounds
+      min(bounds.width(), bounds.height())
+    } else {
+      val size = Point()
+      @Suppress("DEPRECATION")
+      host.windowManager.defaultDisplay.getRealSize(size)
+      min(size.x, size.y)
+    }
+    return (pixels / host.resources.displayMetrics.density).roundToInt()
   }
 
   private fun announce() {
