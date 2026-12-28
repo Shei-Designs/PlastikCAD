@@ -482,6 +482,27 @@ describe('align mode previews', () => {
     expect(posOf(low)[2]).toBe(level + width);
   });
 
+  it('moves objects towards the bar clicked, never away from it', () => {
+    const { a, b } = twoBoxes();
+    const height = scene().find((n) => n.id === a)!.size[2];
+    const level = posOf(a)[2];
+    expect(posOf(b)[2]).toBe(level);
+    store.startAligning();
+    // Both on the plate: the bottom bar takes one under the other, the top bar one on top.
+    store.commitAlign(2, 'before');
+    expect([posOf(a)[2], posOf(b)[2]]).toEqual([level, level - height]);
+    store.undo();
+    store.commitAlign(2, 'after');
+    expect([posOf(a)[2], posOf(b)[2]]).toEqual([level, level + height]);
+    store.undo();
+    // With an anchor the other goes to the same sides of it.
+    store.setAlignAnchor(b);
+    store.commitAlign(2, 'before');
+    expect([posOf(a)[2], posOf(b)[2]]).toEqual([level - height, level]);
+    store.commitAlign(2, 'after');
+    expect([posOf(a)[2], posOf(b)[2]]).toEqual([level + height, level]);
+  });
+
   it('still previews and keeps an alignment on a click', () => {
     const { a } = twoBoxes();
     store.startAligning();
