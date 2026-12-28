@@ -1,6 +1,6 @@
 // The keyboard: where the focus shows, what the tooltips and the Shortcuts list say the keys
 // are (both read src/ui/keymap.ts), and Ctrl+N from inside the Projects dialog.
-import { expect, openApp, sceneIds, settled, store, test, withoutKeyboard } from './helpers';
+import { expect, openApp, sceneIds, settled, store, test, viewState, withoutKeyboard } from './helpers';
 
 /** The modifier as the app writes it (see src/ui/keys.ts): ⌘ on a Mac, Ctrl+ everywhere else. */
 const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl+';
@@ -66,6 +66,19 @@ test.describe('the keyboard', { tag: '@mouse' }, () => {
     expect(await rows()).toEqual(expect.arrayContaining(['Orbit = Right drag', 'Move = Drag · arrow keys · Shift ×10', 'Measure = M']));
     await withoutKeyboard(page);
     await expect.poll(rows).toEqual(['Orbit = Right drag', 'Pan = Middle drag · Shift+right drag', 'Zoom = Wheel', 'Move = Drag', 'Raise or lower = Arrow handle', 'Resize height = Drag top or bottom grip', 'Type a size = Click a grip']);
+  });
+
+  test('the arrow keys go by the view: from the side, up is away from the eye and right is right', async ({ page }) => {
+    await store(page, (m, id) => m.select([id]), (await sceneIds(page))[0]);
+    const at = () => store(page, (m) => m.getState().doc.scene[0].pos.map((x) => +x.toFixed(3)));
+    const snap = await store(page, (m) => m.getState().prefs.snap || 1);
+    const [x, y, z] = await at();
+    await page.getByRole('button', { name: 'Side', exact: true }).click();
+    await expect.poll(async () => (await viewState(page)).azimuth).toBe(0);
+    await page.keyboard.press('ArrowUp');
+    expect(await at()).toEqual([x - snap, y, z]);
+    await page.keyboard.press('ArrowRight');
+    expect(await at()).toEqual([x - snap, y + snap, z]);
   });
 
   test('the keys run their commands on the selection, and keep out of a text box', async ({ page }) => {
