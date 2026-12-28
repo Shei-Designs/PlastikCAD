@@ -60,6 +60,8 @@ interface NodeBase {
 export interface EdgeSet {
   style: 'round' | 'chamfer';
   size: number;
+  /** Rounded edges that meet do so in a smooth corner, instead of a crease. */
+  smooth?: boolean;
   spots: EdgeSpot[];
 }
 

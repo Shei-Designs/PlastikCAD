@@ -43,7 +43,9 @@ import {
   setMeasureKinds,
   pickMeasure,
   findEdges,
+  allPicked,
   linesOfSets,
+  pickAllEdges,
   pickEdge,
   stopEdging,
   toggleSelected,
@@ -881,7 +883,12 @@ export function Viewport() {
       )}
       {edging && (
         <div className="mode-banner" role="status">
-          <span>{edging.lines ? tr('Click the edges to round or chamfer') : tr('Finding the edges…')}</span>
+          <span>{edging.lines ? tr('Click the edges to fillet or chamfer') : tr('Finding the edges…')}</span>
+          {edging.lines && edged && (
+            <button type="button" className="chip" title={allPicked(edged, edging.lines) ? tr('Lets go of every edge of this set ({keys})', { keys: groupKeys('Select all') }) : tr('Picks every edge that is in no other set ({keys})', { keys: groupKeys('Select all') })} disabled={edging.set === null && allPicked(edged, edging.lines)} onClick={pickAllEdges}>
+              {edging.set !== null && allPicked(edged, edging.lines) ? tr('Select none') : tr('Select all')}
+            </button>
+          )}
           <button type="button" className="chip on" onClick={stopEdging}>
             {tr('Done')}
           </button>

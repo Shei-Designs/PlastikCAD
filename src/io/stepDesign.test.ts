@@ -574,6 +574,15 @@ describe('finished edges', () => {
     expect(roundTrip(edged(drilled, 'chamfer', 1, (p) => Math.abs(p[2] - 6) < 0.01 && Math.hypot(p[0], p[1]) < 11))).toMatchObject({ exact: true, cones: 1 });
   });
 
+  it('have balls for smooth corners, and facets where a smooth corner is no plain surface', () => {
+    const smooth = (n: SceneNode): SceneNode => ({ ...n, edges: n.edges!.map((e) => ({ ...e, smooth: true })) });
+    // Six flats, twelve rounded edges and eight balls.
+    expect(roundTrip(smooth(edged(shape('box', [40, 30, 20]), 'round', 3)))).toMatchObject({ exact: true, faces: 26, cylinders: 12, spheres: 8 });
+    const rim = roundTrip(smooth(edged(shape('box', [40, 30, 20]), 'round', 3, top(10))));
+    expect(rim.solids).toBe(1);
+    expect(rim.faces).toBeGreaterThan(100);
+  });
+
   it('are there in the file when it has facets instead', () => {
     // An oval's rim has no simple surface, and a round run into a straight cut is not tried.
     const oval = edged(shape('cylinder', [40, 20, 30]), 'round', 2, top(15));

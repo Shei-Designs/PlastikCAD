@@ -205,7 +205,7 @@ export {
 export {
   exportDesign,
 } from './store/exporting';
-export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, setEdges, removeEdges } from './store/edges';
+export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, pickAllEdges, allPicked, setEdges, removeEdges } from './store/edges';
 export {
   startViewer,
   listPhoneProjects,

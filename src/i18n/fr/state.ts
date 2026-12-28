@@ -198,7 +198,7 @@ export const state: Catalog = {
   'Grouping…': 'Groupement…',
   Group: 'Groupe',
   Intersection: 'Intersection',
-  'This object has no edges to round.': 'Cet objet n’a pas d’arêtes à arrondir.',
+  'This object has no edges to fillet or chamfer.': 'Cet objet n’a pas d’arêtes à arrondir ou à chanfreiner.',
   '"{name}" is not a watertight mesh, so its edges cannot be finished.': '«\u00a0{name}\u00a0» n’est pas un maillage étanche, ses arêtes ne peuvent donc pas être travaillées.',
   '"{name}" has nothing left: its edges take all of it away.': 'Il ne reste rien de «\u00a0{name}\u00a0»\u00a0: ses arêtes l’enlèvent en entier.',
   'Select at least two solids to intersect.': 'Sélectionnez au moins deux solides à intersecter.',

@@ -80,9 +80,8 @@ is what it asks about.
 A model is built from simple shapes and parametric parts, and any object can be
 turned into a hole that cuts into the others:
 
-- **Shapes** – box and cylinder (both with optional rounded edges), sphere,
-  cone, pyramid, wedge, roof, round roof, polygon prism, torus and dome. Click
-  one, then click on the plate (or on top of another object) to put it down.
+- **Shapes** – box, cylinder, sphere, cone, pyramid, wedge, roof, round roof,
+  polygon prism, torus and dome. Click one, then click on the plate (or on top of another object) to put it down.
 - **Parts** – a tile for each family (gears, pulleys and sprockets, screws
   and threads, bearing seats, rails, pipes and ducts, dev boards, fans, panel
   cutouts, motor mounts) places a parametric part. The panel shows what it is for, a picture
@@ -118,13 +117,16 @@ turned into a hole that cuts into the others:
 - **Fillet** – an edge cutter that comes in as a hole. Line it up with an edge
   (select both, then Align), group, and the edge is rounded; with one step it
   cuts a straight chamfer instead.
-- **Rounded and chamfered edges** – *Round edges…* in an object's panel, then
-  click its edges: they are rounded to a radius or cut straight, inside corners
-  filled as outside ones are taken off. A rim is one edge. The size stays what
-  it is when the object is resized, and the edges stay in the panel to change or
-  make sharp again. A size larger than the faces beside the edges have room for
-  is held to what fits. Where rounded edges meet at a corner they meet in a
-  crease, not in a ball.
+- **Filleted and chamfered edges** – *Fillet / Chamfer…* in an object's panel,
+  then click its edges, or *Select all* (Ctrl+A) for every one: they are rounded
+  to a radius or cut straight, inside corners filled as outside ones are taken
+  off. A rim is one edge. The size stays what it is when the object is resized,
+  and the edges stay in the panel to change or make sharp again. A size larger
+  than the faces beside the edges have room for is held to what fits; an edge
+  with next to no room stays sharp, and the panel says so. *Smooth corners*
+  rounds the corners where filleted edges meet: a ball where every edge there is
+  filleted, a taper into an edge that stays sharp. Without it they meet in a
+  crease, as they do at a corner with a curved face.
 - **Solid or hole** – any object can add material or cut it away.
 - **Group** – merges the selected solids and cuts the holes out of them. Groups
   can be grouped again, turned into holes themselves, and taken apart at any

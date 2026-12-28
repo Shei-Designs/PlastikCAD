@@ -95,10 +95,10 @@ export interface EditorState {
   } | null;
   /**
    * Edge mode: the edges of one object are offered to be rounded or chamfered. `set` is the one of its sets that is
-   * being changed, null until the first edge of a new one is picked, which then takes `style` and `size`. `lines`
+   * being changed, null until the first edge of a new one is picked, which then takes `style`, `size` and `smooth`. `lines`
    * are the edges to pick from, for the object as `key` says it is; null while they are being found.
    */
-  edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; key: string; lines: EdgeLine[] | null } | null;
+  edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; smooth: boolean; key: string; lines: EdgeLine[] | null } | null;
   /** The phone's viewer: how the design on show is scaled; null as it was opened. Never saved. */
   scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */

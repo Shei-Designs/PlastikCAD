@@ -82,7 +82,7 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     hole: node.hole || undefined,
     color: node.color,
     texture: node.texture ? { asset: node.texture.asset, mode: node.texture.mode, scale: node.texture.scale, turn: node.texture.turn || undefined } : undefined,
-    edges: node.edges?.length ? node.edges.map((set) => ({ style: set.style, size: set.size, spots: set.spots.map(({ at, out }) => ({ at, out })) })) : undefined,
+    edges: node.edges?.length ? node.edges.map((set) => ({ style: set.style, size: set.size, ...(set.smooth ? { smooth: true } : {}), spots: set.spots.map(({ at, out }) => ({ at, out })) })) : undefined,
     hidden: node.hidden || undefined,
     locked: node.locked || undefined,
     ghost: node.ghost || undefined,
@@ -241,7 +241,7 @@ function only(record: Record<string, unknown>, known: ReadonlySet<string>): void
 /** The fields this build writes for an object: those of `canonical`, whatever the object. */
 const NODE_FIELDS: ReadonlySet<string> = new Set(Object.keys(canonical({ id: '', name: '', pos: [0, 0, 0], rot: [0, 0, 0], size: [1, 1, 1], hole: false, color: '', type: 'shape', shape: 'box', params: {} })));
 const TEXTURE_FIELDS = new Set(['asset', 'mode', 'scale', 'turn']);
-const EDGE_FIELDS = new Set(['style', 'size', 'spots']);
+const EDGE_FIELDS = new Set(['style', 'size', 'smooth', 'spots']);
 const SPOT_FIELDS = new Set(['at', 'out']);
 const CURVE_FIELDS = new Set(['kind', 'angle', 'flip', 'thickness']);
 /** The fields this build writes for a robot and what is in it (see `canonicalRobot`; a test holds the two together). */
@@ -392,7 +392,7 @@ function readEdgeSets(raw: unknown): { edges: EdgeSet[] } | null {
       const [at, out] = [point(spot.at), point(spot.out)];
       return at && out ? [{ at, out }] : [];
     });
-    return spots.length ? [{ style, size: set.size, spots }] : [];
+    return spots.length ? [{ style, size: set.size, ...(set.smooth === true ? { smooth: true } : {}), spots }] : [];
   });
   return edges.length ? { edges } : null;
 }

@@ -17,6 +17,8 @@ interface ShapeParamDef {
   unit?: string;
   default: number;
   help?: string;
+  /** From before edges were finished one by one: it still shapes a design that has it, and is not offered for a new shape. */
+  earlier?: boolean;
 }
 
 export interface ShapeDef {
@@ -119,7 +121,7 @@ export const SHAPES: ShapeDef[] = [
   {
     kind: 'box',
     name: tr('Box'),
-    summary: tr('Block with optional rounded edges.'),
+    summary: tr('Solid block.'),
     defaultSize: [20, 20, 20],
     params: [
       {
@@ -131,6 +133,7 @@ export const SHAPES: ShapeDef[] = [
         unit: 'mm',
         default: 0,
         help: tr('Rounds every edge and corner. Limited to half the smallest side.'),
+        earlier: true,
       },
     ],
     defaultColor: STEEL,
@@ -138,7 +141,7 @@ export const SHAPES: ShapeDef[] = [
   {
     kind: 'cylinder',
     name: tr('Cylinder'),
-    summary: tr('Round bar or disc with optional rounded rims.'),
+    summary: tr('Round bar or disc.'),
     defaultSize: [20, 20, 20],
     params: [
       sidesParam(3, 128, 64, tr('Sides'), ROUND_HELP),
@@ -151,6 +154,7 @@ export const SHAPES: ShapeDef[] = [
         unit: 'mm',
         default: 0,
         help: tr('Rounds the top and bottom rims. Limited to half the smallest side.'),
+        earlier: true,
       },
     ],
     defaultColor: ORANGE,

@@ -1,7 +1,7 @@
 // The settings of an object put as words, for a place where they are read and not changed: the same
 // ones the inspector offers, those that do not apply to the object left out.
 import { shapeDef } from '../../geometry/shapes';
-import { plural, tr, trx } from '../../i18n';
+import { plural, tr } from '../../i18n';
 import type { Asset, SceneNode } from '../../model/types';
 import { TEXT_FONTS } from '../../model/types';
 import { partFigures } from '../../parts/figures';
@@ -46,7 +46,7 @@ export function factsOf(node: SceneNode, assets: Readonly<Record<string, Asset>>
     for (const group of def.groups) add(group.title, group.params.filter((p) => !p.visible || p.visible(node.params)).map((p) => ({ label: p.label, value: settingText(p, node.params, unit) })));
     add(tr('Dimensions'), partFigures(node).info.map((i) => ({ label: i.label, value: unit === 'in' ? (i.inches ?? i.value) : i.value })));
   } else if (node.type === 'shape') {
-    add(tr('Settings'), shapeDef(node.shape).params.map((p) => ({ label: p.label, value: figure(node.params[p.key] ?? p.default, p.unit, unit) })));
+    add(tr('Settings'), shapeDef(node.shape).params.filter((p) => !p.earlier || node.params[p.key] > 0).map((p) => ({ label: p.label, value: figure(node.params[p.key] ?? p.default, p.unit, unit) })));
   } else if (node.type === 'text') {
     const curve = node.curve && CURVE_KINDS.find((c) => c.id === node.curve?.kind);
     add(tr('Settings'), [
@@ -58,7 +58,7 @@ export function factsOf(node: SceneNode, assets: Readonly<Record<string, Asset>>
     const image = assets[node.asset];
     if (image?.kind === 'image') add(tr('Settings'), [{ label: tr('Image'), value: `${image.name}, ${image.width} × ${image.height} px` }]);
   }
-  add(tr('Edges'), (node.edges ?? []).map((s) => ({ label: s.style === 'round' ? trx('edge', 'Round') : tr('Chamfer'), value: tr('{size}, {edges}', { size: lengthText(s.size, unit), edges: plural(s.spots.length, '{n} edge', '{n} edges') }) })));
+  add(tr('Edges'), (node.edges ?? []).map((s) => ({ label: s.style === 'round' ? tr('Fillet') : tr('Chamfer'), value: tr('{size}, {edges}', { size: lengthText(s.size, unit), edges: plural(s.spots.length, '{n} edge', '{n} edges') }) })));
   return out;
 }
 

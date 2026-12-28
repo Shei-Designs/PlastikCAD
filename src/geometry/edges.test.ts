@@ -139,7 +139,7 @@ describe('finished edges', () => {
     const b = finish(box([20, 30, 10]), (p) => near(p[0], 10) && near(p[2], 5), 3);
     const larger = { ...b, size: [50, 30, 25] as Vec3 };
     expect(make(larger).volume).toBeCloseTo(50 * 30 * 25 - 30 * corner(3), 0);
-    expect(make(larger).outcomes).toEqual([{ missing: 0, largest: 24.99 }]);
+    expect(make(larger).outcomes).toMatchObject([{ missing: 0, largest: 24.99 }]);
     expect(geomKey({ ...b, pos: [5, 5, 5], rot: [0, 0, 30] })).toBe(geomKey(b));
     expect(geomKey(larger)).not.toBe(geomKey(b));
   });
@@ -149,7 +149,7 @@ describe('finished edges', () => {
     expect(make({ ...r, params: { ...r.params, sides: 24 } }).outcomes![0].missing).toBe(0);
     const b = finish(box([20, 30, 10], { params: { radius: 0 } }), (p) => near(p[0], 10) && near(p[1], 15), 1);
     const rounded = make({ ...b, params: { radius: 4 } });
-    expect(rounded.outcomes).toEqual([{ missing: 1, largest: 0 }]);
+    expect(rounded.outcomes).toMatchObject([{ missing: 1, largest: 0 }]);
     expect(rounded.volume).toBeCloseTo(make({ ...b, edges: undefined, params: { radius: 4 } }).volume, 3);
   });
 
@@ -166,7 +166,7 @@ describe('finished edges', () => {
 
   it('meet at a corner, and take in every edge of a box at once', () => {
     const all = make(finish(box([20, 20, 20]), () => true, 3));
-    expect(all.outcomes).toEqual([{ missing: 0, largest: 9.99 }]);
+    expect(all.outcomes).toMatchObject([{ missing: 0, largest: 9.99 }]);
     // Between a box rounded with balls in its corners and one with nothing but its edges cut off square.
     expect(all.volume).toBeLessThan(8000 - 12 * 14 * corner(3));
     expect(all.volume).toBeGreaterThan(8000 - 12 * 20 * corner(3));
@@ -253,6 +253,94 @@ describe('finished edges', () => {
     const [link] = robotGeometry([own], {}, false);
     expect(link.hulls).toHaveLength(2);
     expect(Math.min(...link.hulls!.map((m) => meshProperties(m).volume))).toBeLessThan(8000);
+  });
+});
+
+describe('smooth corners', () => {
+  const smooth = <T extends SceneNode>(node: T, on: (p: Vec3) => boolean, size: number): T => {
+    const n = finish(node, on, size);
+    return { ...n, edges: n.edges!.map((e) => ({ ...e, smooth: true })) };
+  };
+  const all = () => true;
+  const outcome = (node: SceneNode) => make(node).outcomes![0];
+  /** How many pieces the mesh of an object is in. */
+  const pieces = (node: SceneNode): number => {
+    const { positions, triangles } = exportNodes([node], false).mesh;
+    const parent = Array.from({ length: positions.length / 3 }, (_, i) => i);
+    const root = (i: number): number => {
+      while (parent[i] !== i) i = parent[i];
+      return i;
+    };
+    for (let t = 0; t < triangles.length; t += 3) for (const k of [1, 2]) parent[root(triangles[t + k])] = root(triangles[t]);
+    return new Set([...triangles].map(root)).size;
+  };
+
+  it('are balls where every edge of a corner is rounded: a box comes out as one rounded all over', () => {
+    const [a, b, c, r] = [20, 30, 10, 3];
+    const [x, y, z] = [a - 2 * r, b - 2 * r, c - 2 * r];
+    const want = x * y * z + 2 * r * (x * y + y * z + z * x) + Math.PI * r * r * (x + y + z) + (4 / 3) * Math.PI * r ** 3;
+    const n = smooth(box([a, b, c]), all, r);
+    expect(Math.abs(make(n).volume / want - 1)).toBeLessThan(0.001);
+    expect(lineLength(n)).toBe(0);
+    expect(outcome(n)).toMatchObject({ largest: 4.99, creased: 0 });
+    // At most a cube is a ball.
+    expect(Math.abs(make(smooth(box([20, 20, 20]), all, 50)).volume / ((4 / 3) * Math.PI * 1000) - 1)).toBeLessThan(0.005);
+  });
+
+  it('leave no crease on any shape with flat faces, whatever its proportions', () => {
+    for (const size of [[20, 20, 20], [40, 20, 20], [60, 11, 25]] as Vec3[])
+      for (const kind of ['wedge', 'roof', 'pyramid', 'prism'] as ShapeKind[])
+        for (const sides of kind === 'pyramid' || kind === 'prism' ? (size[0] < 60 ? [3, 4, 5] : [3, 4]) : [0])
+          for (const r of [0.4, 60]) {
+            const n = smooth(shape(kind, { size, params: { ...defaultParams(kind), ...(sides ? { sides } : {}) } }), all, r);
+            const what = `${kind} ${size.join('x')} ${sides} ${r}`;
+            expect(make(n).watertight, what).toBe(true);
+            expect(outcome(n).creased, what).toBe(0);
+            expect(lineLength(n), what).toBe(0);
+            expect(pieces(n), what).toBe(1);
+          }
+  }, 60_000);
+
+  it('take the crease off two edges that meet at a sharp one, which stays sharp up to them', () => {
+    const b = box([20, 30, 10]);
+    const top = (p: Vec3) => near(p[2], 5);
+    const [creased, round] = [finish(b, top, 3), smooth(b, top, 3)];
+    expect(make(round).volume).toBeLessThan(make(creased).volume);
+    // The bottom and the four uprights, up to where the round starts; no line across the corners.
+    expect(lineLength(round)).toBeCloseTo(2 * (20 + 30) + 4 * 7, 1);
+    expect(lineLength(creased)).toBeGreaterThan(lineLength(round) + 10);
+  });
+
+  it('carry the foot of a block and the rim of a pocket round their corners, sharp or rounded', () => {
+    const block = group([box([40, 40, 10]), box([20, 20, 20], { pos: [0, 0, 15] })]);
+    const inside = (p: Vec3) => Math.abs(p[0]) < 11 && Math.abs(p[1]) < 11;
+    const foot = (p: Vec3) => near(p[2], -5) && inside(p);
+    const [c, middle] = [corner(3), 0.22339 * 3];
+    // Straight along the four sides and, by Pappus, once round the sharp upright edges.
+    const turned = 80 * c + 2 * Math.PI * middle * c;
+    expect(Math.abs((make(smooth(block, foot, 3)).volume - make(block).volume) / turned - 1)).toBeLessThan(0.01);
+    const pocket = group([box([40, 40, 20]), box([20, 20, 20], { pos: [0, 0, 10], hole: true })]);
+    const rim = (p: Vec3) => near(p[2], 10) && inside(p);
+    expect(Math.abs((make(pocket).volume - make(smooth(pocket, rim, 3)).volume) / turned - 1)).toBeLessThan(0.01);
+    for (const n of [smooth(block, all, 2), smooth(pocket, all, 2)]) {
+      expect(outcome(n).creased).toBe(0);
+      expect(lineLength(n)).toBe(0);
+    }
+  });
+
+  it('keep the crease at a corner with a curved face, and say so', () => {
+    const n = smooth(shape('roundroof'), all, 50);
+    expect(outcome(n).creased).toBe(4);
+    expect(make(n).watertight).toBe(true);
+  });
+
+  it('leave edges with next to no room sharp when others of the set have some', () => {
+    const node = part('inch-bolt');
+    const n = { ...node, edges: [{ style: 'round' as const, size: 0.3, smooth: true, spots: spots(node, all) }] };
+    const { sharp, largest } = outcome(n);
+    expect(sharp.length).toBeGreaterThan(0);
+    expect(largest).toBeGreaterThanOrEqual(0.1);
+    expect(make(n).volume).not.toBe(make(node).volume);
   });
 });
 
