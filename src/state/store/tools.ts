@@ -2,8 +2,8 @@
 // anchor dots, measure, and array patterns.
 import { apply, boundsCenter, boundsSize, invert, ownOrigin, tidyVec, unionBounds, withOrigin } from '../../model/math';
 import { alignNodes, arrayNodes, arrayPlaces, uniqueName } from '../../model/ops';
-import { ALIGN_MODES, alignAt, alignDot } from '../../model/ops';
-import type { AlignMode, ArraySpec, GridArray, RingArray } from '../../model/ops';
+import { ALIGN_MODES, SIDE_MODES, abutNodes, alignAt, alignDot, sideBar } from '../../model/ops';
+import type { AlignMode, SideMode, ArraySpec, GridArray, RingArray } from '../../model/ops';
 import type { SceneNode, Vec2, Vec3 } from '../../model/types';
 import { geometry } from '../geometry';
 import { tr } from '../../i18n';
@@ -17,6 +17,13 @@ import { cancelMate } from './parts';
 import { markerLink, markerOriginIn, placeMarker } from './robot';
 
 // --- align mode ---------------------------------------------------------------
+
+/** The objects as a bar sets them side by side: against the anchor, or a locked one that has to stay, or else closed up in a row. */
+function sideBySide(nodes: SceneNode[], anchor: string | null, axis: 0 | 1 | 2, side: SideMode): SceneNode[] {
+  const still = nodes.find((n) => n.id === anchor) ?? nodes.find((n) => n.locked);
+  const free = nodes.filter((n) => !n.locked && n !== still);
+  return abutNodes(free, (n) => geometry.bounds(n), axis, side, still ? geometry.bounds(still) : null);
+}
 
 /** The box the anchor dots sit on (the anchor object's, or the whole selection's) and which dots have nothing left to do. */
 function alignState(anchor: string | null): EditorState['aligning'] {
@@ -40,6 +47,9 @@ function alignState(anchor: string | null): EditorState['aligning'] {
   for (const axis of [0, 1, 2] as const) {
     for (const mode of ALIGN_MODES) {
       done[alignDot(axis, mode)] = movable.every((b) => Math.abs(alignAt(b, axis, mode) - alignAt(bounds, axis, mode)) < 1e-6);
+    }
+    for (const side of SIDE_MODES) {
+      done[sideBar(axis, side)] = sideBySide(nodes, anchor, axis, side).every((n) => Math.abs(n.pos[axis] - nodes.find((o) => o.id === n.id)!.pos[axis]) < 1e-6);
     }
   }
   return { anchor, bounds, done };
@@ -172,26 +182,27 @@ export function setAlignAnchor(id: string | null): void {
 }
 
 /** The selection as it would be after lining up on a dot; from the scene before any preview. */
-function aligned(axis: 0 | 1 | 2, mode: AlignMode): SceneNode[] | null {
+function aligned(axis: 0 | 1 | 2, mode: AlignMode | SideMode): SceneNode[] | null {
   const aligning = getState().aligning;
   if (!aligning) return null;
   const base = gestureBase()?.scene ?? getState().doc.scene;
   const ids = new Set(getState().selection);
+  if (mode === 'before' || mode === 'after') return sideBySide(base.filter((n) => ids.has(n.id)), aligning.anchor, axis, mode);
   const nodes = base.filter((n) => ids.has(n.id) && !n.locked && n.id !== aligning.anchor);
   return alignNodes(nodes, (n) => geometry.bounds(n), axis, mode, aligning.bounds);
 }
 
 /** Where the picked joint or sensor goes when lined up on a dot: that coordinate taken from the anchor's box; from before any preview. */
-function markerAligned(axis: 0 | 1 | 2, mode: AlignMode): Vec3 | null {
+function markerAligned(axis: 0 | 1 | 2, mode: AlignMode | SideMode): Vec3 | null {
   const aligning = getState().aligning;
-  if (!aligning?.marker) return null;
+  if (!aligning?.marker || mode === 'before' || mode === 'after') return null;
   const held = gestureBase();
   const origin = markerOriginIn(held ? { ...getState().doc, robot: held.robot } : getState().doc);
   return origin && (origin.map((v, i) => (i === axis ? alignAt(aligning.bounds, axis, mode) : v)) as Vec3);
 }
 
 /** Hovering a dot moves the objects there for a look; null puts them back. */
-export function previewAlign(axis: 0 | 1 | 2 | null, mode: AlignMode = 'center'): void {
+export function previewAlign(axis: 0 | 1 | 2 | null, mode: AlignMode | SideMode = 'center'): void {
   const aligning = getState().aligning;
   if (!aligning) return;
   if (axis === null) return abortAlignPreview();
@@ -212,7 +223,7 @@ export function previewAlign(axis: 0 | 1 | 2 | null, mode: AlignMode = 'center')
 }
 
 /** Clicking a dot keeps the objects where the preview put them. */
-export function commitAlign(axis: 0 | 1 | 2, mode: AlignMode): void {
+export function commitAlign(axis: 0 | 1 | 2, mode: AlignMode | SideMode): void {
   if (getState().aligning?.marker) {
     const origin = markerAligned(axis, mode);
     abortAlignPreview();

@@ -23,8 +23,8 @@ export interface ViewerOptions {
   /** Grid step that drags snap to, in mm; 0 = free. */
   snap: number;
   /**
-   * Align mode: anchor dots on this box instead of the usual handles; `done` (one flag per dot, see
-   * `alignDot`) greys out the dots that would change nothing. With `marker` the dots place the picked
+   * Align mode: anchor dots on this box instead of the usual handles; `done` (one flag per dot and bar, see
+   * `alignDot` and `sideBar`) greys out the dots that would change nothing. With `marker` the dots place the picked
    * joint or sensor, there need be no selection, and a click on any object makes it the anchor.
    */
   align: { bounds: Bounds; anchor: string | null; done: boolean[]; marker?: boolean } | null;
@@ -99,6 +99,8 @@ export interface SnapPoint {
 }
 
 export type AlignMode = 'min' | 'center' | 'max';
+/** The bars past the ends of the align lines: side by side, before the box or after it. */
+export type SideMode = 'before' | 'after';
 
 export interface ViewItem {
   node: SceneNode;
@@ -123,8 +125,8 @@ export interface ViewerEvents {
   /** Tight bounds of a node (the viewer only knows its box). */
   boundsOf(node: SceneNode): Bounds;
   /** Align mode: the pointer is over a dot (or has left one: axis null), and a dot was clicked. */
-  onAlignHover(axis: 0 | 1 | 2 | null, mode: AlignMode): void;
-  onAlignPick(axis: 0 | 1 | 2, mode: AlignMode): void;
+  onAlignHover(axis: 0 | 1 | 2 | null, mode: AlignMode | SideMode): void;
+  onAlignPick(axis: 0 | 1 | 2, mode: AlignMode | SideMode): void;
   /** Align mode: one of the selected objects was clicked, to line the others up with it. */
   onAnchor(id: string): void;
   /** A grip was clicked rather than dragged: show boxes to type its values (see `applyTyped`). `null` takes them away again. */
@@ -158,7 +160,7 @@ export type HandleKind =
   /** An arrow along one of the design's axes, from the middle of the selection, to move it along that axis alone. */
   | { type: 'move'; axis: 0 | 1 | 2 }
   | { type: 'rotate'; axis: 0 | 1 | 2 }
-  | { type: 'align'; axis: 0 | 1 | 2; mode: AlignMode };
+  | { type: 'align'; axis: 0 | 1 | 2; mode: AlignMode | SideMode };
 
 export interface HandlePrompt {
   kind: HandleKind;

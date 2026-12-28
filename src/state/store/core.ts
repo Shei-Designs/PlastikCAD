@@ -78,7 +78,7 @@ export interface EditorState {
   /**
    * Align mode: anchor dots sit on `bounds`, the box of the anchor object or,
    * without one, of the whole selection. Frozen while a dot is being previewed.
-   * `done` has one flag per dot (see `alignDot`): true where every object that
+   * `done` has one flag per dot, then one per bar (see `alignDot`, `sideBar`): true where every object that
    * could move already sits on that line, so the dot would change nothing.
    * `marker`: the dots place the picked joint or sensor instead, on the box of
    * the anchor object, which a click on any object changes.

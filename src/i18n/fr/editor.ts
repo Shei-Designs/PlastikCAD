@@ -280,7 +280,8 @@ export const editor: Catalog = {
   'Editing inside {name}': 'Modification dans {name}',
   'Click on the plate to place the {name} · Esc to cancel': 'Cliquez sur le plateau pour placer\u00a0: {name} · Échap pour annuler',
   'Aligning to the anchor · click an object to set the anchor · Esc to finish': 'Alignement sur la référence · cliquez sur un objet pour définir la référence · Échap pour terminer',
-  'Click a dot to align · click an object to set the anchor · Esc to finish': 'Cliquez sur un point pour aligner · cliquez sur un objet pour définir la référence · Échap pour terminer',
+  'Aligning to the anchor · click a dot to align, a bar to set side by side · Esc to finish': 'Alignement sur la référence · cliquez sur un point pour aligner, une barre pour mettre côte à côte · Échap pour terminer',
+  'Click a dot to align, a bar to set side by side · click an object to set the anchor · Esc to finish': 'Cliquez sur un point pour aligner, une barre pour mettre côte à côte · cliquez sur un objet pour définir la référence · Échap pour terminer',
 
   // What kind of thing an object is (nodeKind.ts)
   'Group of {n}': 'Groupe de {n}',
