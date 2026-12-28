@@ -53,6 +53,19 @@ export function dotTexture(fill: string, rim = '#ffffff'): CanvasTexture {
   });
 }
 
+/** An upright bar: the stop past the end of an align line that objects are put against one another by. */
+export function barTexture(fill: string, rim = '#ffffff'): CanvasTexture {
+  return canvasTexture(64, (g, size) => {
+    g.beginPath();
+    g.roundRect(size / 2 - 9, 5, 18, size - 10, 6);
+    g.fillStyle = fill;
+    g.fill();
+    g.lineWidth = 5;
+    g.strokeStyle = rim;
+    g.stroke();
+  });
+}
+
 /** The mark on an object's origin: a ring with a cross through it, dark on a light rim so that it shows on any color. */
 export function originTexture(): CanvasTexture {
   return canvasTexture(64, (g, size) => {

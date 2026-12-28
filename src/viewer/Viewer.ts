@@ -60,7 +60,7 @@ import { EMPTY_RADIUS, SceneSync, extent } from './sceneSync';
 import type { Drawn } from './sceneSync';
 import { AXIS_COLORS, FOV, THEMES, toMatrix4 } from './stage';
 import type { Grips, Stage } from './stage';
-import { LOCK_COLOR, dotTexture, originTexture, gripTexture, labelTexture, lockTexture } from './textures';
+import { LOCK_COLOR, barTexture, dotTexture, originTexture, gripTexture, labelTexture, lockTexture } from './textures';
 import type { HandleKind, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
 export type { HandleKind, HandlePrompt, Marker, SnapPoint, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
@@ -534,10 +534,12 @@ export class Viewer {
       dotHot: grip(dotTexture(LOCK_COLOR)),
       lock: grip(lockTexture()),
       axisDot: AXIS_COLORS.map((color) => ({ idle: grip(dotTexture(color)), hot: grip(dotTexture('#ffffff', color)) })),
+      axisBar: AXIS_COLORS.map((color) => ({ idle: grip(barTexture(color)), hot: grip(barTexture('#ffffff', color)), done: grip(barTexture(DONE_DOT.fill, DONE_DOT.rim)) })),
       dotDone: grip(dotTexture(DONE_DOT.fill, DONE_DOT.rim)),
       origin: grip(originTexture()),
     };
     this.grips.dotDone.opacity = DONE_DOT.opacity;
+    for (const bar of this.grips.axisBar) bar.done.opacity = DONE_DOT.opacity;
     const markerArrows = new Group();
     markerArrows.matrixAutoUpdate = false;
     markerArrows.visible = false;

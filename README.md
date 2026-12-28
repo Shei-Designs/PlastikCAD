@@ -864,6 +864,7 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
 | Flip (mirror) on an axis | X / Y / Z |
 | Turn 90° about an axis | Shift+X / Shift+Y / Shift+Z; add Alt to turn the other way |
 | Align | L shows anchor dots on the selection: hover one to preview, click to apply; click one of the objects to make it the anchor, Esc to finish |
+| Side by side | In Align, the bars past the ends of the lines put objects against one another, touching without overlapping: with an anchor the others go to that side of it, without one the gap closes towards the side clicked. Objects are taken by their boxes, as in all aligning |
 | Measure | M: click a feature, then another, for the distance (with its X, Y and Z parts), the angle between edges or faces, or a circle's diameter; the snap symbols on the bar choose what the pointer takes hold of (points, edge middles, edges, circles, quadrants, face centers, faces, object centers), mixed as in a drafting program; Esc clears, then finishes |
 | Align by key | Alt+← / Alt+→ / Alt+↓ / Alt+↑ (left / right / front / back), Alt+PgDn / Alt+PgUp (bottom / top); add Shift to center on that axis; Alt+C centers on X and Y, Alt+Shift+C on Z as well |
 | Object axes | O puts a single object's handles on its own axes; again for the plate's |

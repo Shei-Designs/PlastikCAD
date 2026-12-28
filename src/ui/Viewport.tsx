@@ -897,7 +897,7 @@ export function Viewport() {
       {placing && <div className="hint-bar">{tr('Click on the plate to place the {name} · Esc to cancel', { name: placing.name.toLowerCase() })}</div>}
       {aligning && !placing && (
         <div className="hint-bar">
-          {aligning.anchor ? tr('Aligning to the anchor · click an object to set the anchor · Esc to finish') : tr('Click a dot to align · click an object to set the anchor · Esc to finish')}
+          {aligning.marker ? tr('Aligning to the anchor · click an object to set the anchor · Esc to finish') : aligning.anchor ? tr('Aligning to the anchor · click a dot to align, a bar to set side by side · Esc to finish') : tr('Click a dot to align, a bar to set side by side · click an object to set the anchor · Esc to finish')}
           {!aligning.marker && (
             <span className="align-origins" role="group" aria-label={tr('Line up origins')}>
               {tr('Origins')}

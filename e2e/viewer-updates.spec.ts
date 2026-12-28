@@ -61,12 +61,12 @@ test.describe('what a change costs the viewer', { tag: '@mouse' }, () => {
     expect((await handles(page)).local).toBe(true);
   });
 
-  test('align mode shows its nine dots in place of the handles', async ({ page }) => {
+  test('align mode shows its nine dots and six bars in place of the handles', async ({ page }) => {
     await store(page, (m) => {
       m.selectAll();
       m.toggleAligning();
     });
-    await expect.poll(() => handles(page)).toMatchObject({ mode: 'align', count: 9 });
+    await expect.poll(() => handles(page)).toMatchObject({ mode: 'align', count: 15 });
   });
 });
 

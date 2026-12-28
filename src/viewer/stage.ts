@@ -40,6 +40,8 @@ export interface Grips {
   lock: SpriteMaterial;
   /** Align anchor dots, one pair per axis in that axis's color: as they sit, and lit under the pointer. */
   axisDot: { idle: SpriteMaterial; hot: SpriteMaterial }[];
+  /** The bars that set objects side by side, likewise; each axis has its own, as they are turned to lie across its line. */
+  axisBar: { idle: SpriteMaterial; hot: SpriteMaterial; done: SpriteMaterial }[];
   /** An anchor dot that would change nothing. */
   dotDone: SpriteMaterial;
   /** The mark on an object's origin. */

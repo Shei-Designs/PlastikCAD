@@ -435,9 +435,9 @@ describe('align mode previews', () => {
     store.startAligning();
     const done = () => store.getState().aligning!.done;
     // The boxes differ only along X: every Y and Z dot is already done, no X dot is.
-    expect(done()).toEqual([false, false, false, true, true, true, true, true, true]);
+    expect(done().slice(0, 9)).toEqual([false, false, false, true, true, true, true, true, true]);
     store.commitAlign(0, 'center');
-    expect(done()).toEqual([true, true, true, true, true, true, true, true, true]);
+    expect(done().slice(0, 9)).toEqual([true, true, true, true, true, true, true, true, true]);
     store.undo();
     expect(done()[0]).toBe(false);
     // With `a` as the anchor the X dots bring `b` over, so they are live again at the anchor's box.
@@ -446,6 +446,40 @@ describe('align mode previews', () => {
     // A locked object sits out: with `b` locked nothing is left to move along X, so the X dots are done.
     store.toggleLocked(b);
     expect(done()[0]).toBe(true);
+  });
+
+  it('sets objects side by side: against the anchor, or closed up towards the side clicked', () => {
+    const { a, b } = twoBoxes();
+    const width = scene().find((n) => n.id === a)!.size[0];
+    const [atA, atB] = [posOf(a)[0], posOf(b)[0]];
+    const [low, high] = atA < atB ? [a, b] : [b, a];
+    const lowest = Math.min(atA, atB);
+    store.startAligning();
+    store.previewAlign(0, 'before');
+    expect([posOf(low)[0], posOf(high)[0]]).toEqual([lowest, lowest + width]);
+    store.previewAlign(null);
+    expect([posOf(a)[0], posOf(b)[0]]).toEqual([atA, atB]);
+    store.commitAlign(0, 'after');
+    const highest = Math.max(atA, atB);
+    expect([posOf(low)[0], posOf(high)[0]]).toEqual([highest - width, highest]);
+    // Closed up already, so neither bar on that line has anything to do.
+    expect(store.getState().aligning!.done.slice(9, 11)).toEqual([true, true]);
+    store.undo();
+    // The anchor stays, and the other goes to the side asked for, over it if need be.
+    store.setAlignAnchor(low);
+    store.commitAlign(0, 'before');
+    expect([posOf(low)[0], posOf(high)[0]]).toEqual([lowest, lowest - width]);
+    // Set on top of one another first, they come out side by side as well.
+    store.commitAlign(0, 'center');
+    store.commitAlign(0, 'after');
+    expect([posOf(low)[0], posOf(high)[0]]).toEqual([lowest, lowest + width]);
+    // A locked object is the one that stays when no anchor is set.
+    store.setAlignAnchor(null);
+    store.toggleLocked(high);
+    const level = posOf(high)[2];
+    store.commitAlign(2, 'after');
+    expect(posOf(high)[2]).toBe(level);
+    expect(posOf(low)[2]).toBe(level + width);
   });
 
   it('still previews and keeps an alignment on a click', () => {

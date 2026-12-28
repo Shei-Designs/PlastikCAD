@@ -6,13 +6,13 @@ import { Group, Mesh, MeshBasicMaterial, Sprite, Vector3 } from 'three';
 import type { BufferAttribute, BufferGeometry, ConeGeometry, LineBasicMaterial, LineSegments, Object3D, SpriteMaterial, TorusGeometry } from 'three';
 import { boundsCenter, boxBounds, frameMatrix, originOf, ownOrigin, unionBounds } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
-import { ALIGN_MODES, alignDot } from '../model/ops';
+import { ALIGN_MODES, SIDE_MODES, alignDot, sideBar } from '../model/ops';
 import type { SceneNode, Vec3 } from '../model/types';
 import { pointOf } from './dragMath';
 import { SLIDE_ARROW, moveArrow } from './markers';
 import { AXIS_COLORS, TOUCH_GRIP_SCALE, UP, pixelSize, toMatrix4 } from './stage';
 import type { Stage } from './stage';
-import type { AlignMode, HandleKind } from './types';
+import type { AlignMode, HandleKind, SideMode } from './types';
 
 /** Distance of the anchor dots from the box, in pixels. */
 const ALIGN_GAP = 22;
@@ -198,6 +198,7 @@ export class Handles {
     };
     if (mode === 'align') {
       for (const axis of [0, 1, 2] as const) for (const m of ALIGN_MODES) add({ type: 'align', axis, mode: m }, new Sprite(this.stage.grips.axisDot[axis].idle), 15, 'pointer');
+      for (const axis of [0, 1, 2] as const) for (const m of SIDE_MODES) add({ type: 'align', axis, mode: m }, new Sprite(this.stage.grips.axisBar[axis].idle), 24, 'pointer');
       this.parts.alignLines.visible = true;
       return;
     }
@@ -319,38 +320,53 @@ export class Handles {
   }
 
   /** Whether an anchor dot has nothing left to do: the objects already line up there. */
-  private alignDone(kind: { axis: 0 | 1 | 2; mode: AlignMode }): boolean {
-    return this.stage.options.align?.done[alignDot(kind.axis, kind.mode)] ?? false;
+  private alignDone({ axis, mode }: { axis: 0 | 1 | 2; mode: AlignMode | SideMode }): boolean {
+    return this.stage.options.align?.done[mode === 'before' || mode === 'after' ? sideBar(axis, mode) : alignDot(axis, mode)] ?? false;
   }
 
   /**
    * The nine anchor dots: three along X in front of the box, three along Y
    * beside it, three along Z up its front-left corner, all a little outside.
+   * Past both ends of each line is a bar across it, which sets objects side by side there.
    */
   private layoutAlignDots(): void {
     const { min, max } = this.frame!.bounds;
     const corner = new Vector3(min[0], min[1], min[2]);
     const gap = ALIGN_GAP * pixelSize(this.stage, corner);
-    const at = (axis: number, mode: AlignMode): Vector3 => {
-      const v = mode === 'min' ? min[axis] : mode === 'max' ? max[axis] : (min[axis] + max[axis]) / 2;
+    const at = (axis: number, mode: AlignMode | SideMode): Vector3 => {
+      // The bars stand clear of the dots of the other two lines, which meet near the corner, and of each other.
+      const v = mode === 'before' ? min[axis] - (axis === 1 ? 3 : 2) * gap : mode === 'after' ? max[axis] + 2 * gap : mode === 'min' ? min[axis] : mode === 'max' ? max[axis] : (min[axis] + max[axis]) / 2;
       if (axis === 0) return new Vector3(v, min[1] - gap, min[2]);
       if (axis === 1) return new Vector3(min[0] - gap, v, min[2]);
       return new Vector3(min[0] - gap, min[1] - gap, v);
     };
+    // How each line leans on the screen: its bars, drawn upright, are turned to lie across it.
+    const { clientWidth, clientHeight } = this.stage.renderer.domElement;
+    const lean = ([0, 1, 2] as const).map((axis) => {
+      const [a, b] = [at(axis, 'before').project(this.stage.camera), at(axis, 'after').project(this.stage.camera)];
+      return Math.atan2((b.y - a.y) * clientHeight, (b.x - a.x) * clientWidth);
+    });
     for (const h of this.list) {
       if (h.kind.type !== 'align') continue;
+      const side = h.kind.mode === 'before' || h.kind.mode === 'after';
+      // A joint or a sensor is a point: there is nothing of it to stand beside anything.
+      h.object.visible = !(side && this.stage.options.align?.marker);
       const p = at(h.kind.axis, h.kind.mode);
       const done = this.alignDone(h.kind);
       const hot = !done && h === this.hovered;
-      const dots = this.stage.grips.axisDot[h.kind.axis];
-      (h.object as Sprite).material = done ? this.stage.grips.dotDone : hot ? dots.hot : dots.idle;
+      const { axisDot, axisBar, dotDone } = this.stage.grips;
+      const looks = side ? axisBar[h.kind.axis] : { ...axisDot[h.kind.axis], done: dotDone };
+      const material = done ? looks.done : hot ? looks.hot : looks.idle;
+      (h.object as Sprite).material = material;
+      if (side) material.rotation = lean[h.kind.axis];
       h.object.position.copy(p);
       h.object.scale.setScalar(h.pixels * pixelSize(this.stage, p) * (done ? DONE_DOT.scale : hot ? 1.3 : 1) * this.stage.gripScale);
     }
+    const marker = this.stage.options.align?.marker;
     const pts = this.parts.alignLines.geometry.getAttribute('position') as BufferAttribute;
     for (const axis of [0, 1, 2]) {
-      at(axis, 'min').toArray(pts.array as Float32Array, axis * 6);
-      at(axis, 'max').toArray(pts.array as Float32Array, axis * 6 + 3);
+      at(axis, marker ? 'min' : 'before').toArray(pts.array as Float32Array, axis * 6);
+      at(axis, marker ? 'max' : 'after').toArray(pts.array as Float32Array, axis * 6 + 3);
     }
     pts.needsUpdate = true;
   }
