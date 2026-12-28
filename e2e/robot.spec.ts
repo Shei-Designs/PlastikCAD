@@ -192,6 +192,38 @@ test.describe('a hull collision shape', { tag: '@mouse' }, () => {
   });
 });
 
+test('a link is attached once to each other link, and a second one closes a loop', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  await store(page, (m) => {
+    for (let i = 0; i < 3; i++) {
+      m.addShape('box');
+      m.nudgeSelected([30 * i, 0, 0]);
+      m.updateSelected((n) => ({ ...n, name: ['Trunk', 'Hip', 'Thigh'][i] }));
+    }
+    m.enterRobotMode();
+    m.setRobotRoot(m.getState().doc.scene[0].id);
+    m.select([m.getState().doc.scene[1].id]);
+  });
+  await settled(page);
+  const offered = (label: string) => page.locator(`.inspector [aria-label="${label}"]`);
+  await expect(offered('Attach to')).toBeVisible();
+  await store(page, (m) => {
+    const [trunk, hip] = m.getState().doc.scene;
+    m.addJoint(trunk.id, hip.id);
+    m.select([hip.id]);
+  });
+  // The thigh is loose: it is attached from its own panel, and there is nothing to close a loop with.
+  await expect(page.locator('.inspector .joint-list')).toContainText('Hip joint');
+  await expect(offered('Attach to')).toHaveCount(0);
+  await expect(offered('Close a loop with')).toHaveCount(0);
+  await store(page, (m) => {
+    const [trunk, hip, thigh] = m.getState().doc.scene;
+    m.addJoint(trunk.id, thigh.id);
+    m.select([hip.id]);
+  });
+  await expect(offered('Close a loop with').locator('option')).toHaveText(['Choose a link…', 'Thigh']);
+});
+
 test.describe("a joint's start", { tag: '@mouse' }, () => {
   test('is typed, or taken from the slider', async ({ page }) => {
     await openApp(page);

@@ -211,6 +211,18 @@ describe('checkRobot', () => {
     expect(errors(fixed)).toEqual([]);
   });
 
+  it('faults a second joint between the same two links, either way round and whatever its type', () => {
+    const first = doc().robot!.joints[0];
+    for (const type of ['revolute', 'fixed'] as const) {
+      for (const [parent, child] of [[first.parent, first.child], [first.child, first.parent]]) {
+        const d = doc();
+        d.robot!.joints.push({ ...defaultJoint('again', 'again', parent, child, [0, 0, 0]), type });
+        const told = checkRobot(d, new Map()).filter((p) => p.level === 'error');
+        expect(told).toEqual([{ level: 'error', text: `"again" joins the same two links as "${first.name}". Delete one of them.`, joint: 'again' }]);
+      }
+    }
+  });
+
   it('lets a hinge close a loop without a word, and warns about an open mesh', () => {
     const d = doc();
     d.robot!.joints.push({ ...defaultJoint('j3', 'closing', arm.id, wheel.id, [0, 0, 0]) });

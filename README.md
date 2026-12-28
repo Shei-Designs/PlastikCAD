@@ -299,7 +299,9 @@ in the design file and synced with it.
   link and everything a chain of joints reaches from it. Objects no chain
   reaches are listed as *Not attached*, noted as a warning and left out of
   the exports and the test drive.
-- **Joints.** Select a link and attach it to another: a joint is made with the
+- **Joints.** Two links have one joint between them at the most; a link that
+  hangs from another already can still be joined to a further one, which closes
+  a loop. Select a link and attach it to another: a joint is made with the
   link as the child, placed on the child's box where it comes nearest the
   parent, and picked, drawn as a rod along its axis on the plate. *Pick a
   point on the plate* puts dots on both links (corners, edge middles, face

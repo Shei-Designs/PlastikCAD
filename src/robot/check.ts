@@ -8,7 +8,7 @@ import type { Doc } from '../model/types';
 import type { LinkProperties } from '../worker/protocol';
 import { inertialOf, plausibleInertia } from './inertia';
 import { boxBounds } from '../model/math';
-import { followFault, isHinge, jointInDesign, linkNodes, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from './model';
+import { followFault, isHinge, jointBetween, jointInDesign, linkNodes, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from './model';
 import type { FollowFault } from './model';
 import { DRIVE_KINDS, JOINT_TYPES, withRole } from './types';
 import { leansRight, mecanumOf } from './wheels';
@@ -61,9 +61,17 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
   if (robot.root && ids.has(robot.root)) {
     for (const id of tree.unreached) warn(tr('{name}: not joined to the base, so it is left out.', { name: nameOf(id) }), { link: id });
   }
+  // Two joints between the same two links can only lock or repeat each other; a third is told of the first as well.
+  const doubled = new Set<string>();
+  for (const j of robot.joints) {
+    const first = jointBetween(robot, j.parent, j.child);
+    if (!first || first.id === j.id || j.parent === j.child) continue;
+    doubled.add(first.id).add(j.id);
+    error(tr('"{name}" joins the same two links as "{other}". Delete one of them.', { name: j.name, other: first.name }), { joint: j.id });
+  }
   // Only a hinge closes a loop: the simulators would be handed a pin where the design has a slider or a weld.
   for (const j of tree.loops) {
-    if (!isHinge(j)) error(tr('{name}: closes a loop as a {type} joint, and only a revolute or continuous joint can. Change its type.', { name: j.name, type: (JOINT_TYPES.find((t) => t.id === j.type)?.name ?? j.type).toLowerCase() }), { joint: j.id });
+    if (!isHinge(j) && !doubled.has(j.id)) error(tr('{name}: closes a loop as a {type} joint, and only a revolute or continuous joint can. Change its type.', { name: j.name, type: (JOINT_TYPES.find((t) => t.id === j.type)?.name ?? j.type).toLowerCase() }), { joint: j.id });
   }
 
   const jointById = new Map(robot.joints.map((j) => [j.id, j]));

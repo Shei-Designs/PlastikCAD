@@ -182,6 +182,9 @@ export const hasMotor = (j: RobotJoint): boolean => j.type !== 'fixed' && !j.pas
 /** How well a joint does as the one that closes a loop: not at all unless a hinge, and a passive hinge before one with a motor, which a loop joint cannot have. */
 const closes = (j: RobotJoint): number => (!isHinge(j) ? 0 : j.passive ? 2 : 1);
 
+/** The joint between two links, whichever of them hangs from the other. There is only ever use for one: a second takes freedom away and adds none. */
+export const jointBetween = (robot: Robot, a: string, b: string): RobotJoint | undefined => robot.joints.find((j) => (j.parent === a && j.child === b) || (j.parent === b && j.child === a));
+
 /**
  * The links as a tree from the base: a breadth-first walk down the joints,
  * taking each link the first time a joint reaches it. Any joint that would
