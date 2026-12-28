@@ -28,15 +28,15 @@ const sets = (page: Page) => store(page, (m) => (m.getState().doc.scene[0].edges
 
 /** Opens the edge mode, and waits until there are edges to pick: a click before that finds none. */
 async function startEdges(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Round edges…' }).click();
-  await expect(page.getByText('Click the edges to round or chamfer')).toBeVisible();
+  await page.getByRole('button', { name: 'Fillet / Chamfer…' }).click();
+  await expect(page.getByText('Click the edges to fillet or chamfer')).toBeVisible();
 }
 
 test.describe('finishing edges', () => {
   test('edges clicked are rounded together, changed in the panel, and stay their size', { tag: '@mouse' }, async ({ page, errors }) => {
     await boss(page);
     await startEdges(page);
-    await expect(page.getByText('Click the edges to round or chamfer')).toBeVisible();
+    await expect(page.getByText('Click the edges to fillet or chamfer')).toBeVisible();
     await shot(page, 'open');
     // The near side of the plate, the rim of the post, and its foot.
     const front = await screenPoint(page, [12, -20, 12]);
@@ -86,8 +86,56 @@ test.describe('finishing edges', () => {
     ]);
     // Escape puts the tool away, and leaves the object selected.
     await page.keyboard.press('Escape');
-    await expect(page.getByText('Click the edges to round or chamfer')).toHaveCount(0);
+    await expect(page.getByText('Click the edges to fillet or chamfer')).toHaveCount(0);
     expect(await store(page, (m) => m.getState().selection.length)).toBe(1);
+  });
+
+  test('all edges at once make a box rounded all over, with a crease at its corners only when asked for', { tag: '@mouse' }, async ({ page, errors }) => {
+    await openApp(page);
+    await store(page, (m) => m.addShape('box'));
+    await settled(page);
+    // The radius a box once had of its own is no longer offered.
+    await expect(page.getByLabel('Edge radius')).toHaveCount(0);
+    await startEdges(page);
+    await page.getByRole('button', { name: 'Select all' }).click();
+    await expect.poll(() => sets(page)).toEqual([['round', 2, 12]]);
+    await settled(page);
+    await shot(page, 'smooth');
+    const smooth = () => store(page, (m) => m.getState().doc.scene[0].edges![0].smooth === true);
+    expect(await smooth()).toBe(true);
+    await page.getByRole('switch', { name: 'Smooth corners' }).click();
+    expect(await smooth()).toBe(false);
+    await settled(page);
+    await shot(page, 'creased');
+    await page.getByRole('switch', { name: 'Smooth corners' }).click();
+    // A straight cut has no corners to round.
+    await page.getByRole('radio', { name: 'Chamfer' }).click();
+    await expect(page.getByRole('switch', { name: 'Smooth corners' })).toHaveCount(0);
+    await page.getByRole('radio', { name: 'Fillet' }).click();
+    await page.getByRole('button', { name: 'Select none' }).click();
+    await expect.poll(() => sets(page)).toEqual([]);
+    await page.keyboard.press('Control+a');
+    await expect.poll(() => sets(page)).toEqual([['round', 2, 12]]);
+    await expect(page.getByText('Click the edges to fillet or chamfer')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('an object with no edges has nothing to finish, and an earlier rounded box keeps its setting', { tag: '@mouse' }, async ({ page }) => {
+    await openApp(page);
+    const button = page.getByRole('button', { name: 'Fillet / Chamfer…' });
+    await store(page, (m) => m.addShape('sphere'));
+    await settled(page);
+    await expect(page.getByLabel('Segments').first()).toBeVisible();
+    await expect(button).toHaveCount(0);
+    await store(page, (m) => m.addShape('box'));
+    await settled(page);
+    await expect(button).toBeVisible();
+    await store(page, (m) => {
+      const node = m.getState().doc.scene[1];
+      if (node.type === 'shape') m.updateNode(node.id, { params: { ...node.params, radius: 3 } });
+    });
+    await settled(page);
+    await expect(page.getByLabel('Edge radius').first()).toBeVisible();
   });
 
   test('changing the size makes no shader again, which would hold up every step of the slider', { tag: '@mouse' }, async ({ page }) => {
@@ -119,8 +167,8 @@ test.describe('finishing edges', () => {
 
   test('a finger picks an edge from further off', { tag: '@touch' }, async ({ page }) => {
     await boss(page);
-    await tap(page.getByRole('button', { name: 'Round edges…' }));
-    await expect(page.getByText('Click the edges to round or chamfer')).toBeVisible();
+    await tap(page.getByRole('button', { name: 'Fillet / Chamfer…' }));
+    await expect(page.getByText('Click the edges to fillet or chamfer')).toBeVisible();
     const [x, y] = await screenPoint(page, [0, -10, 40]);
     await page.touchscreen.tap(x, y + 12);
     await expect.poll(() => sets(page)).toEqual([['round', 2, 1]]);

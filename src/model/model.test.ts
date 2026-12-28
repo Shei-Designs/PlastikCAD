@@ -1034,7 +1034,7 @@ describe('the robot in a file', () => {
 });
 
 describe('finished edges', () => {
-  const edges: SceneNode['edges'] = [{ style: 'round', size: 2, spots: [{ at: [0, -0.5, 0.5], out: [0, -0.7071, 0.7071] }] }];
+  const edges: SceneNode['edges'] = [{ style: 'round', size: 2, smooth: true, spots: [{ at: [0, -0.5, 0.5], out: [0, -0.7071, 0.7071] }] }];
 
   it('are written with the object and read back, and leave a plain object as it was written before', () => {
     const doc: Doc = { ...emptyDoc(), scene: [shape('box', { edges }), shape('cylinder')] };

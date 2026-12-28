@@ -932,7 +932,7 @@ class Builder {
     for (const style of ['round', 'chamfer'] as const) {
       const wanted = sets.filter((s) => s.style === style && s.lines.length > 0);
       if (wanted.length === 0) continue;
-      if (wanted.some((s) => !(s.size > 0))) none();
+      if (wanted.some((s) => !(s.size > 0) || s.own)) none();
       const maker = this.keep(style === 'round' ? new oc.BRepFilletAPI_MakeFillet(shape, oc.ChFi3d_FilletShape.ChFi3d_Rational) : new oc.BRepFilletAPI_MakeChamfer(shape));
       const explorer = this.keep(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
       const seen: Shape[] = [];

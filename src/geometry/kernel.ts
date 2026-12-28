@@ -450,12 +450,17 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
       const beside = sources.length ? sourceAt(mesh.runs, tool.beside, sources) : null;
       if (beside) sources.push({ id: body.originalID(), path: beside.path });
       own?.used.add(body.originalID());
-      return { add: tool.add, body };
+      return { add: tool.add, corner: tool.corner, body };
     });
-    const [fill, cut] = [bodies.filter((b) => b.add).map((b) => b.body), bodies.filter((b) => !b.add).map((b) => b.body)];
+    const those = (corner: boolean, add: boolean): Manifold[] => bodies.filter((b) => b.corner === corner && b.add === add).map((b) => b.body);
     let out = sized;
-    if (fill.length) out = keep(k.Manifold.union([out, ...fill]));
-    if (cut.length) out = keep(k.Manifold.difference([out, ...cut]));
+    const fill = (more: Manifold[]): void => void (more.length && (out = keep(k.Manifold.union([out, ...more]))));
+    const cut = (more: Manifold[]): void => void (more.length && (out = keep(k.Manifold.difference([out, ...more]))));
+    fill(those(false, true));
+    cut(those(false, false));
+    // The corners go by what the edges left.
+    cut(those(true, false));
+    fill(those(true, true));
     // The new surface runs into the old at its corners, missing them by a rounding error, which leaves triangles thin as a hair.
     if (bodies.length) out = welded(k, out, keep);
     if (isNothing(out)) throw new Error(tr('"{name}" has nothing left: its edges take all of it away.', { name: node.name }));
@@ -1026,7 +1031,8 @@ export function finishedEdges(node: SceneNode): FinishedEdges[] {
   return node.edges.map((set, i) => ({
     style: set.style,
     size: Math.min(set.size, outcomes?.[i]?.largest ?? 0),
-    lines: [...last].filter(([line, of]) => line >= 0 && of === i).map(([line]) => lines[line].points),
+    own: (outcomes?.[i]?.own ?? 0) > 0,
+    lines: [...last].filter(([line, of]) => line >= 0 && of === i && !outcomes?.[i]?.sharp.includes(line)).map(([line]) => lines[line].points),
   }));
 }
 

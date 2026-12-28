@@ -38,6 +38,7 @@ import {
   saveProject,
   select,
   selectAll,
+  pickAllEdges,
   selectJoint,
   selectSensor,
   setHole,
@@ -138,7 +139,8 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
     deleteSelected();
   },
   paste: () => paste(),
-  selectAll: () => selectAll(),
+  // While edges are being picked, all is all of them.
+  selectAll: () => (getState().edging ? pickAllEdges() : selectAll()),
   // In Robot mode a picked joint or sensor goes before any object.
   delete: () => {
     const { joint, sensor } = getState();

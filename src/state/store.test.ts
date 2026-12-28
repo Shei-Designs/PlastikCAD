@@ -1782,6 +1782,26 @@ describe('finishing edges', () => {
     store.setEdges(id, 0, { style: 'round', size: 2 });
   });
 
+  it('picks every edge at once but those of another set, and lets go of them again', async () => {
+    const id = await begin();
+    store.pickEdge(4);
+    store.setEdges(id, 0, { style: 'chamfer' });
+    store.stopEdging();
+    await begin();
+    store.pickAllEdges();
+    expect(sets()).toEqual([['chamfer', 2, 1], ['chamfer', 2, 11]]);
+    expect(edging()?.set).toBe(1);
+    store.pickAllEdges();
+    expect(sets()).toEqual([['chamfer', 2, 1]]);
+    store.setEdges(id, null, { style: 'round' });
+    // The next set is made as the last one was, with smooth corners from the first; a set without them says nothing of it.
+    store.pickAllEdges();
+    expect(scene()[0].edges![1].smooth).toBe(true);
+    store.setEdges(id, 1, { smooth: false });
+    expect(scene()[0].edges![1]).not.toHaveProperty('smooth');
+    store.setEdges(id, 1, { smooth: true });
+  });
+
   it('is undone a step at a time, a run of sizes as one', async () => {
     const id = await begin();
     store.pickEdge(3);

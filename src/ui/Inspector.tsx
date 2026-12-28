@@ -128,12 +128,14 @@ function withParam(node: ShapeNode, key: string, value: number): ShapeNode {
   return { ...next, size: tidyVec([node.size[0], (node.size[0] * after[1]) / after[0], node.size[2]]) };
 }
 
+/** The settings a shape has; one that new shapes no longer have, only where an earlier design set it. */
+const shownParams = (node: ShapeNode) => shapeDef(node.shape).params.filter((p) => !p.earlier || node.params[p.key] > 0);
+
 function ShapeParams({ node }: { node: ShapeNode }) {
-  const def = shapeDef(node.shape);
   const locked = Boolean(node.locked);
   return (
     <>
-      {def.params.map((p) => (
+      {shownParams(node).map((p) => (
         <SliderField
           key={p.key}
           label={p.label}
@@ -469,7 +471,7 @@ function Design() {
   }
   const node = nodes[0];
   const own: Section[] =
-    node.type === 'shape' && shapeDef(node.shape).params.length > 0
+    node.type === 'shape' && shownParams(node).length > 0
       ? [{ title: shapeDef(node.shape).name, content: <ShapeParams node={node} /> }]
       : node.type === 'text'
         ? [{ title: tr('Text'), content: <TextFields node={node} /> }]

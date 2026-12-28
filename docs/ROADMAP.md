@@ -39,8 +39,8 @@ Things people would look for and not find:
 - Hollowing a solid to a wall thickness.
 - Drawing a profile in the app.
 - A drawing with dimensions.
-- A ball where rounded edges meet at a corner, as a CAD program makes: they
-  meet in a crease.
+- A smooth corner where filleted edges meet at a curved face: they meet in a
+  crease there.
 
 ## Phases that need a session first
 
