@@ -94,6 +94,12 @@ function step(e: KeyboardEvent): number {
   return (getState().prefs.snap || 1) * (e.shiftKey ? 10 : 1);
 }
 
+/** Moves the selection a step right or away as the view shows it, or the other way. */
+const nudge = (right: number, away: number) => (e: KeyboardEvent) => {
+  const [x, y] = viewerRef.current?.stepOnPlate(right, away) ?? [right, away];
+  nudgeSelected([x * step(e), y * step(e), 0]);
+};
+
 /** A quarter turn about an axis; with Alt, the other way. */
 const turn = (axis: 0 | 1 | 2) => (e: KeyboardEvent) => rotateSelected(axis, e.altKey ? -90 : 90);
 
@@ -152,10 +158,10 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
   group: () => void groupSelected(),
   ungroup: () => ungroupSelected(),
 
-  nudgeLeft: (e) => nudgeSelected([-step(e), 0, 0]),
-  nudgeRight: (e) => nudgeSelected([step(e), 0, 0]),
-  nudgeBack: (e) => nudgeSelected([0, step(e), 0]),
-  nudgeForward: (e) => nudgeSelected([0, -step(e), 0]),
+  nudgeLeft: nudge(-1, 0),
+  nudgeRight: nudge(1, 0),
+  nudgeBack: nudge(0, 1),
+  nudgeForward: nudge(0, -1),
   raise: (e) => nudgeSelected([0, 0, step(e)]),
   lower: (e) => nudgeSelected([0, 0, -step(e)]),
 

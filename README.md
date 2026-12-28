@@ -850,7 +850,7 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
 | Orbit / pan / zoom | Right drag / middle drag (or Shift + right drag) / wheel |
 | Select | Click; Shift-click adds; drag on the plate for a box selection |
 | Touch | One finger orbits, two pan and zoom, wherever they land (on an object too); tap an object to select it, tap the plate to clear; hold an object (on the plate or in the Objects list) to add it to the selection; hold the plate and drag for a box selection; tap with two fingers to undo, with three to redo; a ring fills round a finger held still, to show the hold taking; while the pen is near, a resting hand is ignored |
-| Move | Drag (Shift keeps to one axis); arrow keys nudge by the snap step, Shift ×10 |
+| Move | Drag (Shift keeps to one axis); arrow keys nudge by the snap step, Shift ×10, left, right, back and forward as the view is turned, along the nearest axis |
 | Raise or lower | Arrow handle; Ctrl+↑ / Ctrl+↓ |
 | Resize | Corner and edge grips; the top grip pulls the height up, the bottom grip pulls it down; Shift scales evenly. With several objects selected the grips sit on the box round them all and stretch them together |
 | Type a value | Click any grip instead of dragging it, type the value (two for a corner grip, e.g. `20 x 15`), Enter |

@@ -85,6 +85,16 @@ export function poseBetween(from: Pose, to: Pose, k: number): Pose {
   };
 }
 
+/**
+ * A step on the screen, to the right and away from the eye, as a step along the plate's X and Y for a camera at this
+ * azimuth: each goes along whichever axis is nearest to it as seen, so the step always keeps to an axis.
+ */
+export function stepOnPlate(theta: number, right: number, away: number): [number, number] {
+  // From the front (the camera on -Y) right is +X and away is +Y; each quarter turn of the camera turns both with it.
+  const quarter = ((Math.round((theta + Math.PI / 2) / (Math.PI / 2)) % 4) + 4) % 4;
+  return ([[right, away], [-away, right], [-right, -away], [away, -right]] as [number, number][])[quarter];
+}
+
 /** What the camera is fitted to: the design's middle and radius, and the view's proportions. */
 export interface CameraSubject {
   readonly center: Vector3;

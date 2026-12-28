@@ -1,9 +1,36 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { VIEW_DIRECTIONS, fitDistance, poseBetween, poseOf, posePosition, poseToward } from './camera';
+import { VIEW_DIRECTIONS, fitDistance, poseBetween, poseOf, posePosition, poseToward, stepOnPlate } from './camera';
 import type { Pose } from './camera';
 
 const pose = (theta: number, phi: number, distance = 100, target = new Vector3()): Pose => ({ theta, phi, distance, target });
+
+describe('stepOnPlate', () => {
+  const at = (degrees: number, right: number, away: number) => stepOnPlate((degrees * Math.PI) / 180, right, away).map((v) => v + 0);
+
+  it('goes right and away as seen, from every side', () => {
+    expect([at(-90, 1, 0), at(-90, 0, 1)]).toEqual([[1, 0], [0, 1]]); // from the front
+    expect([at(0, 1, 0), at(0, 0, 1)]).toEqual([[0, 1], [-1, 0]]); // from the right side
+    expect([at(90, 1, 0), at(90, 0, 1)]).toEqual([[-1, 0], [0, -1]]); // from the back
+    expect([at(180, 1, 0), at(180, 0, 1)]).toEqual([[0, -1], [1, 0]]); // from the left side
+    expect(at(-180, 0, 1)).toEqual(at(180, 0, 1));
+  });
+
+  it('is never more than an eighth of a turn from the way pressed', () => {
+    for (let d = -180; d <= 180; d += 7) {
+      const t = (d * Math.PI) / 180;
+      const [x, y] = at(d, 0, 1);
+      expect(-x * Math.cos(t) - y * Math.sin(t)).toBeGreaterThan(0.7);
+      const [rx, ry] = at(d, 1, 0);
+      expect(-rx * Math.sin(t) + ry * Math.cos(t)).toBeGreaterThan(0.7);
+    }
+  });
+
+  it('keeps right on X and away on Y in the view the app opens with', () => {
+    const { x, y } = VIEW_DIRECTIONS.iso;
+    expect(stepOnPlate(Math.atan2(y, x), 1, 0)).toEqual([1, 0]);
+  });
+});
 
 describe('fitDistance', () => {
   it('stands further back for a bigger design', () => {

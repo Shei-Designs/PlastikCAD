@@ -44,7 +44,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Mat } from '../model/math';
 import type { Asset, Vec3 } from '../model/types';
-import { CameraRig, VIEW_DIRECTIONS } from './camera';
+import { CameraRig, VIEW_DIRECTIONS, stepOnPlate } from './camera';
 import { disposeGround, gridLines, groundMesh, plateGrid } from './ground';
 import { DONE_DOT, Handles } from './handles';
 import type { HandleParts } from './handles';
@@ -198,6 +198,11 @@ export class Viewer {
   setTriadOrigin(x: number, y: number): void {
     this.triadOrigin = { x, y };
     this.requestRender();
+  }
+
+  /** A step to the right and away from the eye, along the plate's axes nearest to those as seen (see `stepOnPlate`). */
+  stepOnPlate(right: number, away: number): [number, number] {
+    return this.ok && !this.disposed ? stepOnPlate(this.rig.currentPose().theta, right, away) : [right, away];
   }
 
   setView(preset: ViewPreset): void {
