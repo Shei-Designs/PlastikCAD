@@ -22,7 +22,6 @@ export const GROUPS = [
   mark('Align'),
   mark('Measure'),
   mark('Object axes'),
-  mark('Align to edge'),
   mark('Center on plate'),
   mark('Drop onto the plate'),
   mark('Fit to view'),
@@ -32,7 +31,7 @@ export const GROUPS = [
 export type Group = (typeof GROUPS)[number];
 
 /** What holding Shift or Alt changes; the Shortcuts list says it with the key's name (see HELD). */
-type Held = '×10' | 'reverses' | 'centers';
+type Held = '×10' | 'reverses';
 
 interface Spec {
   id: string;
@@ -78,7 +77,7 @@ const SPECS = [
   { id: 'group', name: trx('verb', 'Group'), keys: ['Mod+Alt?+G'], group: 'Group / ungroup' },
   { id: 'ungroup', name: tr('Ungroup'), keys: ['Mod+Alt?+Shift+G'], group: 'Group / ungroup' },
 
-  // Alt with an arrow aligns, so a nudge is the one plain key that Alt does not let through.
+  // Alt with an arrow is a browser's way back, so a nudge is the one plain key that Alt does not let through.
   { id: 'nudgeLeft', name: tr('Move left'), keys: ['Shift?+ArrowLeft'], group: 'Move', held: { shift: '×10' } },
   { id: 'nudgeRight', name: tr('Move right'), keys: ['Shift?+ArrowRight'], group: 'Move', held: { shift: '×10' } },
   { id: 'nudgeBack', name: tr('Move back'), keys: ['Shift?+ArrowUp'], group: 'Move', held: { shift: '×10' } },
@@ -100,12 +99,6 @@ const SPECS = [
   { id: 'align', name: tr('Align'), keys: ['Alt?+Shift?+L'], group: 'Align' },
   { id: 'measure', name: tr('Measure'), keys: ['Alt?+Shift?+M'], group: 'Measure' },
   { id: 'objectAxes', name: tr('Object axes'), keys: ['Alt?+Shift?+O'], group: 'Object axes' },
-  { id: 'alignLeft', name: tr('Align left'), keys: ['Alt+Shift?+ArrowLeft'], group: 'Align to edge', held: { shift: 'centers' } },
-  { id: 'alignRight', name: tr('Align right'), keys: ['Alt+Shift?+ArrowRight'], group: 'Align to edge', held: { shift: 'centers' } },
-  { id: 'alignFront', name: tr('Align front'), keys: ['Alt+Shift?+ArrowDown'], group: 'Align to edge', held: { shift: 'centers' } },
-  { id: 'alignBack', name: tr('Align back'), keys: ['Alt+Shift?+ArrowUp'], group: 'Align to edge', held: { shift: 'centers' } },
-  { id: 'alignTop', name: tr('Align top'), keys: ['Alt+Shift?+PageUp'], group: 'Align to edge', held: { shift: 'centers' } },
-  { id: 'alignBottom', name: tr('Align bottom'), keys: ['Alt+Shift?+PageDown'], group: 'Align to edge', held: { shift: 'centers' } },
   { id: 'centerOnPlate', name: tr('Center on plate'), keys: ['Alt+C'], group: 'Center on plate' },
   { id: 'centerAll', name: tr('Center on every axis'), keys: ['Alt+Shift+C'] },
 
@@ -195,8 +188,6 @@ const KEY_NAMES: Record<string, string> = {
   ArrowRight: '→',
   ArrowUp: '↑',
   ArrowDown: '↓',
-  PageUp: trx('key', 'PgUp'),
-  PageDown: trx('key', 'PgDn'),
   Escape: trx('key', 'Esc'),
   Delete: trx('key', 'Delete'),
   Backspace: trx('key', 'Backspace'),
@@ -206,7 +197,6 @@ const KEY_NAMES: Record<string, string> = {
 const HELD: Record<Held, (key: string) => string> = {
   '×10': (key) => tr('{key} ×10', { key }),
   reverses: (key) => tr('{key} reverses', { key }),
-  centers: (key) => tr('{key} centers', { key }),
 };
 
 /** The modifiers a chord needs, as they are written before its key. */
@@ -227,13 +217,13 @@ const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 export function groupKeys(group: Group, mac: boolean = MAC): string {
   const members = COMMANDS.filter((c) => c.group === group);
   const shown = members.map((c) => c.chords[0]);
-  // The four arrows with the same modifiers read better as one word than as four keys.
+  // The four plain arrows read better as one word than as four keys.
   const arrows = shown.filter((k) => ARROWS.includes(k.key));
-  const together = arrows.length === ARROWS.length && arrows.every((k) => prefix(k, mac) === prefix(arrows[0], mac));
+  const together = arrows.length === ARROWS.length && arrows.every((k) => !prefix(k, mac));
   const keys: string[] = [];
   for (const k of shown) {
     if (!together || !ARROWS.includes(k.key)) keys.push(written(k, mac));
-    else if (k === arrows[0]) keys.push(prefix(k, mac) ? tr('{modifiers}arrows', { modifiers: prefix(k, mac) }) : tr('arrow keys'));
+    else if (k === arrows[0]) keys.push(tr('arrow keys'));
   }
   const notes = new Set<string>();
   for (const c of members) {

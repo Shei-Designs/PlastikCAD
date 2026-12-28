@@ -3,7 +3,6 @@ import { APP_NAME } from './appInfo';
 import { tr } from './i18n';
 import * as platform from './platform';
 import {
-  alignSelected,
   alignSelectedOn,
   cancelArray,
   cancelLoopMotors,
@@ -103,9 +102,6 @@ const nudge = (right: number, away: number) => (e: KeyboardEvent) => {
 /** A quarter turn about an axis; with Alt, the other way. */
 const turn = (axis: 0 | 1 | 2) => (e: KeyboardEvent) => rotateSelected(axis, e.altKey ? -90 : 90);
 
-/** Lines the selection up on one side of an axis; with Shift, on the center of that axis. */
-const lineUp = (axis: 0 | 1 | 2, side: 'min' | 'max') => (e: KeyboardEvent) => alignSelected(axis, e.shiftKey ? 'center' : side);
-
 /**
  * What each command of the keymap does; which keys ask for it is the keymap's to say (see
  * ui/keymap.ts). Each is called through an arrow, so that none is handed the key press as an
@@ -180,12 +176,6 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
   measure: () => toggleMeasuring(),
   objectAxes: () => toggleObjectAxes(),
   // Left and right along X, front and back along Y, bottom and top along Z.
-  alignLeft: lineUp(0, 'min'),
-  alignRight: lineUp(0, 'max'),
-  alignFront: lineUp(1, 'min'),
-  alignBack: lineUp(1, 'max'),
-  alignBottom: lineUp(2, 'min'),
-  alignTop: lineUp(2, 'max'),
   centerOnPlate: () => alignSelectedOn([[0, 'center'], [1, 'center']]),
   centerAll: () => alignSelectedOn([[0, 'center'], [1, 'center'], [2, 'center']]),
 
@@ -195,6 +185,8 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
 
 function onKeyDown(e: KeyboardEvent): void {
   const command = commandFor(e);
+  // Alt+← and Alt+→ do nothing here, and must not do what a browser does with them: leave the page.
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing(e.target)) e.preventDefault();
   if (!command || (typing(e.target) && !command.typing)) return;
   if (!command.keepsDefault) e.preventDefault();
   // While the Array panel has the selection laid out, only backing out and looking are open.

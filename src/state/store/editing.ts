@@ -234,10 +234,6 @@ export function setNote(path: string[], note: string): void {
   if (scene.some((n, i) => n !== getState().doc.scene[i])) commit(scene, { merge: `note:${path.join('/')}` });
 }
 
-export function alignSelected(axis: 0 | 1 | 2, mode: AlignMode): void {
-  alignSelectedOn([[axis, mode]]);
-}
-
 /** Several alignments as one step (center on X and Y, say). */
 export function alignSelectedOn(steps: [0 | 1 | 2, AlignMode][]): void {
   abortAlignPreview();
