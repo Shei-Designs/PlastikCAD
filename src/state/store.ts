@@ -42,7 +42,6 @@ export {
   setColor,
   setNameAt,
   setNote,
-  alignSelected,
   alignSelectedOn,
   mirrorSelected,
   rotateSelected,

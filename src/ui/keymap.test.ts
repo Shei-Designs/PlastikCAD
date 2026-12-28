@@ -16,7 +16,7 @@ describe('the table', () => {
   it('names every command once', () => {
     const ids = COMMANDS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(46);
+    expect(ids).toHaveLength(40);
   });
 
   it('has a command for every row of the Shortcuts list', () => {
@@ -117,13 +117,7 @@ describe('matching a key press', () => {
     expect(runs('Ctrl+ArrowUp')).toBe('raise');
     expect(runs('Ctrl+ArrowDown')).toBe('lower');
     expect(runs('Ctrl+Shift+ArrowUp')).toBe('raise');
-    expect(runs('Alt+ArrowLeft')).toBe('alignLeft');
-    expect(runs('Alt+ArrowRight')).toBe('alignRight');
-    expect(runs('Alt+ArrowDown')).toBe('alignFront');
-    expect(runs('Alt+ArrowUp')).toBe('alignBack');
-    expect(runs('Alt+PageUp')).toBe('alignTop');
-    expect(runs('Alt+PageDown')).toBe('alignBottom');
-    expect(runs('Alt+Shift+ArrowLeft')).toBe('alignLeft');
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown']) expect(runs(`Alt+${key}`), key).toBeNull();
     expect(runs('PageUp')).toBeNull();
   });
 
@@ -191,8 +185,6 @@ describe('writing a shortcut', () => {
     expect(shortcut('delete', false)).toBe('Delete');
     expect(shortcut('cancel', false)).toBe('Esc');
     expect(shortcut('raise', false)).toBe('Ctrl+↑');
-    expect(shortcut('alignTop', false)).toBe('Alt+PgUp');
-    expect(shortcut('alignBottom', false)).toBe('Alt+PgDn');
   });
 
   it('shows the first key of a command that has two', () => {
@@ -226,7 +218,6 @@ describe('the Shortcuts list', () => {
 
   it('writes the four arrows as one word, and what Shift or Alt changes after the keys', () => {
     expect(groupKeys('Move', false)).toBe('arrow keys · Shift ×10');
-    expect(groupKeys('Align to edge', false)).toBe('Alt+arrows / Alt+PgUp / Alt+PgDn · Shift centers');
     expect(groupKeys('Raise or lower', false)).toBe('Ctrl+↑ / Ctrl+↓ · Shift ×10');
     expect(groupKeys('Rotate 90°', false)).toBe('Shift+X / Shift+Y / Shift+Z · Alt reverses');
   });
@@ -253,7 +244,6 @@ describe('the Shortcuts list', () => {
       ['Align', 'L'],
       ['Measure', 'M'],
       ['Object axes', 'O'],
-      ['Align to edge', 'Alt+arrows / Alt+PgUp / Alt+PgDn · Shift centers'],
       ['Center on plate', 'Alt+C'],
       ['Drop onto the plate', 'D'],
       ['Fit to view', 'F'],

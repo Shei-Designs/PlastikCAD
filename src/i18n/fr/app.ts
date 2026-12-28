@@ -239,8 +239,6 @@ export const app: Catalog = {
   'Ctrl [[key]]': 'Ctrl',
   'Alt [[key]]': 'Alt',
   'Shift [[key]]': 'Maj',
-  'PgUp [[key]]': 'Pg préc',
-  'PgDn [[key]]': 'Pg suiv',
   'Esc [[key]]': 'Échap',
   'Delete [[key]]': 'Suppr',
   'Backspace [[key]]': 'Retour arrière',
@@ -260,7 +258,6 @@ export const app: Catalog = {
   Align: 'Aligner',
   Measure: 'Mesurer',
   'Object axes': 'Axes de l’objet',
-  'Align to edge': 'Aligner sur un bord',
   'Center on plate': 'Centrer sur le plateau',
   'Drop onto the plate': 'Poser sur le plateau',
   'Fit to view': 'Ajuster la vue',
@@ -289,8 +286,6 @@ export const app: Catalog = {
   'Click a grip': 'Cliquer sur une poignée',
   '{key} ×10': '{key} ×10',
   '{key} reverses': '{key} inverse',
-  '{key} centers': '{key} centre',
-  '{modifiers}arrows': '{modifiers}flèches',
   'arrow keys': 'flèches',
 
   // The commands, as tooltips and menus name them (keymap.ts)
@@ -320,11 +315,5 @@ export const app: Catalog = {
   'Rotate 90° about Y': 'Pivoter de 90° autour de Y',
   'Rotate 90° about Z': 'Pivoter de 90° autour de Z',
   'Un-ghost all': 'Ne plus rien rendre fantôme',
-  'Align left': 'Aligner à gauche',
-  'Align right': 'Aligner à droite',
-  'Align front': 'Aligner à l’avant',
-  'Align back': 'Aligner à l’arrière',
-  'Align top': 'Aligner en haut',
-  'Align bottom': 'Aligner en bas',
   'Center on every axis': 'Centrer sur tous les axes',
 };
