@@ -533,24 +533,28 @@ export const sideBar = (axis: 0 | 1 | 2, side: SideMode): number => 9 + axis * 2
 
 /**
  * The nodes moved along one axis until their boxes touch and do not overlap: each against that side of `target`, or,
- * without one, in a row in the order they are in, closed up towards that side, where the outermost stays.
+ * without one, in a row in the order they are in. The row is made by moving towards that side only, and no further than
+ * it takes: a gap closes towards it, and ones that overlap spread out towards it.
  */
 export function abutNodes<T extends SceneNode>(nodes: T[], boundsOf: (node: SceneNode) => Bounds, axis: 0 | 1 | 2, side: SideMode, target: Bounds | null): T[] {
   const to = (node: T, shift: number): T => (shift === 0 ? node : { ...node, pos: node.pos.map((v, i) => (i === axis ? v + shift : v)) as Vec3 });
   if (target) return nodes.map((n) => to(n, side === 'before' ? target.min[axis] - boundsOf(n).max[axis] : target.max[axis] - boundsOf(n).min[axis]));
   const way = side === 'before' ? 1 : -1;
-  // Among ones on the same spot the first stays first; a hair of difference is no order.
-  const row = nodes.map((node) => ({ node, box: boundsOf(node) })).sort((a, b) => {
+  // Among ones on the same spot the first stays and the later ones go to the side; a hair of difference is no order.
+  const row = nodes.map((node) => ({ node, box: boundsOf(node) })).reverse().sort((a, b) => {
     const apart = way * (alignAt(a.box, axis, 'center') - alignAt(b.box, axis, 'center'));
     return Math.abs(apart) < 1e-6 ? 0 : apart;
   });
   const moved = new Map<T, T>();
-  // From the end of them all, wherever the first in the row has it.
-  let edge = way > 0 ? Math.min(...row.map((r) => r.box.min[axis])) : Math.max(...row.map((r) => r.box.max[axis]));
-  for (const { node, box } of row) {
-    moved.set(node, to(node, edge - (way > 0 ? box.min : box.max)[axis]));
-    edge += way * (box.max[axis] - box.min[axis]);
-  }
+  // How far each is from its place in a row that starts at 0; the one with the least to spare is the one that stays.
+  let length = 0;
+  const spare = row.map(({ box }) => {
+    const at = way * (way > 0 ? box.min : box.max)[axis] - length;
+    length += box.max[axis] - box.min[axis];
+    return at;
+  });
+  const least = Math.min(...spare);
+  row.forEach(({ node }, i) => moved.set(node, to(node, way * (least - spare[i]))));
   return nodes.map((n) => moved.get(n)!);
 }
 
