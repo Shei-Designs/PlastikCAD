@@ -15,7 +15,7 @@ import { checkRobot } from '../../robot/check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, EXPORT_FORMATS, packageName } from '../../robot/export';
 import type { ExportFormat } from '../../robot/export';
 import { EXACT_FIT, fitFollowers, solvePose } from '../../robot/kinematics';
-import { jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, withMotors } from '../../robot/model';
+import { jointBetween, jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, withMotors } from '../../robot/model';
 import { withMecanumWheel } from '../../robot/replaceWheel';
 import { trackAxle, trackOf } from '../../robot/tracks';
 import { snapPointsOf } from '../../robot/snaps';
@@ -336,6 +336,12 @@ export function addJoint(parent: string, child: string): string | null {
   const childNode = getState().doc.scene.find((n) => n.id === child);
   const parentNode = getState().doc.scene.find((n) => n.id === parent);
   if (!childNode || !parentNode || parent === child) return null;
+  // Joined already: that joint is the one to work on.
+  const there = jointBetween(robotOf(getState().doc), parent, child);
+  if (there) {
+    selectJoint(there.id);
+    return there.id;
+  }
   const track = trackOf(childNode);
   const axle = typeof track === 'string' ? null : jointInChild(trackAxle(track).origin, trackAxle(track).axis, childNode);
   const origin = axle?.origin ?? jointInChild(originOf(childNode) ?? meetingPoint(geometry.bounds(parentNode), geometry.bounds(childNode)), [0, 0, 1], childNode).origin;

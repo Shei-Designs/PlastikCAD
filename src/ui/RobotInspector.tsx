@@ -11,7 +11,7 @@ import type { SceneNode, Vec3 } from '../model/types';
 import { inertialInOwn, inertialOf, massOf, principalMoments } from '../robot/inertia';
 import type { MeshProperties, Tensor } from '../robot/inertia';
 import { MATERIALS, materialOf } from '../robot/materials';
-import { followFault, hasMotor, jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
+import { followFault, hasMotor, jointBetween, jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
 import { AS_JOINT, figureSources, MOTORS } from '../robot/motors';
 import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, WORLDS } from '../robot/types';
 import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind, World } from '../robot/types';
@@ -538,7 +538,7 @@ function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: Robot
 }
 
 function LinkPanel({ node }: { node: SceneNode }) {
-  const { robot, nodes, props, problems } = useRobot();
+  const { robot, nodes, props, problems, tree } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
   const inertiaUnit = useEditor((s) => s.prefs.inertiaUnit);
   const link = linkOf(robot, node.id, node);
@@ -547,8 +547,10 @@ function LinkPanel({ node }: { node: SceneNode }) {
   const figures = p ? inertialOf(link.mass, node, p) : null;
   const material = link.mass.kind === 'material' ? materialOf(link.mass.material) : null;
   const own = problems.filter((q) => q.link === node.id);
-  const others = nodes.filter((n) => n.id !== node.id);
   const joints = robot.joints.filter((j) => j.parent === node.id || j.child === node.id);
+  // Hanging from a link already, another joint makes a loop of links: with one that is on the robot, as a loose one is attached from its own panel.
+  const hangs = joints.some((j) => j.child === node.id);
+  const others = nodes.filter((n) => n.id !== node.id && !jointBetween(robot, node.id, n.id) && !(hangs && tree.unreached.includes(n.id)));
   const sensors = robot.sensors.filter((x) => x.link === node.id);
   const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? '?';
   const set = (patch: Partial<Omit<RobotLink, 'node'>>, merge?: string) => updateLink(node.id, patch, merge);
@@ -704,13 +706,13 @@ function LinkPanel({ node }: { node: SceneNode }) {
         {others.length > 0 ? (
           <div className="field inline">
             <label>
-              {tr('Attach to')}
-              <Hint text={tr('Hangs this link from another by a new joint.')} />
+              {hangs ? tr('Close a loop with') : tr('Attach to')}
+              <Hint text={hangs ? tr('Joins this link to a second one, as in a parallel linkage.') : tr('Hangs this link from another by a new joint.')} />
             </label>
-            <Select value="" label={tr('Attach to')} placeholder={tr('Choose a link…')} options={others.map((n) => ({ value: n.id, label: n.name }))} onChange={(parent) => addJoint(parent, node.id)} />
+            <Select value="" label={hangs ? tr('Close a loop with') : tr('Attach to')} placeholder={tr('Choose a link…')} options={others.map((n) => ({ value: n.id, label: n.name }))} onChange={(parent) => addJoint(parent, node.id)} />
           </div>
         ) : (
-          <p className="empty">{tr('Add another object to have something to attach to.')}</p>
+          nodes.length < 2 && <p className="empty">{tr('Add another object to have something to attach to.')}</p>
         )}
       </fieldset>
       <fieldset className="group">
@@ -766,6 +768,8 @@ function JointPanel({ joint }: { joint: RobotJoint }) {
   const stuck = !moved && (joint.passive ? spanningTree({ ...robot, joints: robot.joints.map((j) => (j.id === joint.id ? { ...j, passive: undefined } : j)) }, nodes.map((n) => n.id)).loops.some((j) => j.id === joint.id) : loopJoint);
   const child = nodes.find((n) => n.id === joint.child);
   const parent = nodes.find((n) => n.id === joint.parent);
+  /** What this end of the joint can be put on: any link the other end is not joined to already. */
+  const ends = (other: string, now: string) => nodes.filter((n) => n.id === now || (n.id !== other && !jointBetween(robot, other, n.id)));
   const placed = child ? jointInDesign(joint, child) : { origin: joint.origin, axis: joint.axis };
   const own = problems.filter((q) => q.joint === joint.id);
   const angular = joint.type === 'revolute' || joint.type === 'continuous';
@@ -806,8 +810,8 @@ function JointPanel({ joint }: { joint: RobotJoint }) {
             ))}
           </div>
         </div>
-        {row(tr('Parent'), <Select value={joint.parent} label={tr('Parent link')} options={nodes.filter((n) => n.id !== joint.child).map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => updateJoint(joint.id, { parent: id })} />)}
-        {row(tr('Child'), <Select value={joint.child} label={tr('Child link')} options={nodes.filter((n) => n.id !== joint.parent).map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => updateJoint(joint.id, { child: id })} />, tr('The link that moves. The joint is kept with it: move the child and the joint comes along.'))}
+        {row(tr('Parent'), <Select value={joint.parent} label={tr('Parent link')} options={ends(joint.child, joint.parent).map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => updateJoint(joint.id, { parent: id })} />)}
+        {row(tr('Child'), <Select value={joint.child} label={tr('Child link')} options={ends(joint.parent, joint.child).map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => updateJoint(joint.id, { child: id })} />, tr('The link that moves. The joint is kept with it: move the child and the joint comes along.'))}
       </fieldset>
       <fieldset className="group">
         <legend>{trx('where it sits', 'Place')}</legend>

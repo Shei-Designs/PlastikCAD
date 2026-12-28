@@ -269,6 +269,22 @@ describe('copies and mirrors of links', () => {
   });
 });
 
+describe('attaching a link', () => {
+  it('goes to the joint that is there when the two are joined already', () => {
+    const { a, b } = twoBoxes();
+    store.setRobotRoot(a);
+    const first = store.addJoint(a, b)!;
+    store.selectJoint(null);
+    expect(store.addJoint(a, b)).toBe(first);
+    expect(store.addJoint(b, a)).toBe(first);
+    expect(store.getState().doc.robot!.joints).toHaveLength(1);
+    expect(store.getState().joint).toBe(first);
+    // A further link is another matter.
+    store.addShape('box');
+    expect(store.addJoint(a, only())).not.toBe(first);
+  });
+});
+
 describe('a joint\'s motor', () => {
   it('takes its figures from the table and goes custom when one is typed', () => {
     const { a, b } = twoBoxes();
