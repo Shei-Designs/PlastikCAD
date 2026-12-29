@@ -3666,6 +3666,13 @@ kbd {
   min-width: 0;
 }
 
+/* A name from a file can be one long word, which breaks where it must. */
+.problem,
+.params-head p,
+.ask-lines li {
+  overflow-wrap: anywhere;
+}
+
 .problem .chip {
   flex: none;
   color: inherit;
@@ -3826,12 +3833,12 @@ kbd {
   color: var(--warn-text);
 }
 
-/* As a button it lights up like the others under the pointer, and stays lit while the list is open. */
+/* As a button it is as wide as the export under it, lights up like the others under the pointer, and stays lit while the list is open. */
 button.export-note.problems {
-  width: calc(100% + 16px);
-  height: 26px;
-  margin: -2px -8px 4px;
-  padding: 0 8px;
+  height: auto;
+  min-height: 28px;
+  margin: 0 0 6px;
+  padding: 4px 8px;
   border-radius: 6px;
 }
 
@@ -3840,8 +3847,10 @@ button.export-note.problems[aria-expanded='true'] {
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-button.export-note.problems > .clip {
+button.export-note.problems > span {
   flex: 1;
+  /* Both counts are said in full, on a second line where they need one. */
+  white-space: normal;
 }
 
 /* Wide select chips sit on their own in a field row. */

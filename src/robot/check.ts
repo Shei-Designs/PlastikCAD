@@ -34,7 +34,8 @@ export interface Problem {
 /** What a warning says of several at once. */
 const ALIKE = {
   loose: (n: number) => plural(n, '{n} link is not joined to the base, so it is left out.', '{n} links are not joined to the base, so they are left out.'),
-  open: (n: number) => plural(n, '{n} link is not a closed mesh, so its mass and inertia are estimates.', '{n} links are not closed meshes, so their mass and inertia are estimates.'),
+  open: (n: number) => plural(n, '{n} link is not a closed mesh. Its mass and inertia will be estimated from its convex hull.', '{n} links are not closed meshes. Their mass and inertia will be estimated from their convex hulls.'),
+  openWeighed: (n: number) => plural(n, '{n} weighed link is not a closed mesh. Its center of mass and inertia will be estimated from its convex hull.', '{n} weighed links are not closed meshes. Their center of mass and inertia will be estimated from their convex hulls.'),
   still: (n: number) => plural(n, '{n} joint has an Effort or Velocity of 0, so nothing can move it.', '{n} joints have an Effort or Velocity of 0, so nothing can move them.'),
   heavy: (n: number) => plural(n, '{n} link has an exact collision mesh that will be slow. A hull is close.', '{n} links have exact collision meshes that will be slow. A hull is close.'),
 };
@@ -231,7 +232,11 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
     if (!p) continue;
     const { mass, inertia, typed } = inertialOf(link.mass, node, p);
     // Nothing is estimated for a link whose mass, center and inertia were all typed.
-    if (!p.watertight && !(link.mass.kind === 'measured' && typed.center && typed.inertia)) warn(tr('{name}: not a closed mesh, so its mass and inertia are estimates.', { name: node.name }), { link: node.id, alike: { kind: 'open', name: node.name } });
+    if (!p.watertight && !(link.mass.kind === 'measured' && typed.center && typed.inertia)) {
+      // A weighed link has its mass; only how it is spread is taken from the hull.
+      if (link.mass.kind === 'measured') warn(tr('{name}: not a closed mesh. Its center of mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, alike: { kind: 'openWeighed', name: node.name } });
+      else warn(tr('{name}: not a closed mesh. Its mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, alike: { kind: 'open', name: node.name } });
+    }
     if (!(mass > 0)) {
       if (link.mass.kind === 'material' && !(p.volume > 0)) error(tr('"{name}" has no volume to weigh; give it a measured mass.', { name: node.name }), { link: node.id });
       else error(tr('"{name}" has no mass.', { name: node.name }), { link: node.id });

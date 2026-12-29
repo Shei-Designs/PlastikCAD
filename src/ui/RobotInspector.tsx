@@ -257,7 +257,7 @@ function Test() {
             {stopped && (
               <button type="button" className="export-note problems error" title={tr('Shows what the checks found')} onClick={() => showChecks(true)}>
                 <WarningIcon />
-                <span className="clip">{tr('Problems to fix stop the test drive')}</span>
+                <span>{tr('Problems to fix stop the test drive')}</span>
               </button>
             )}
           </div>

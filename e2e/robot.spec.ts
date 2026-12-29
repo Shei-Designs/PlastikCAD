@@ -270,6 +270,41 @@ test('warnings of one kind share a line in a list over the plate, which goes to 
   await expect(panel).toHaveCount(0);
 });
 
+test('a long list of checks with long names stays in its panel, in a low window too', { tag: '@mouse' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 560 });
+  await openApp(page);
+  await store(page, (m) => {
+    for (let i = 0; i < 25; i++) {
+      m.addShape('box');
+      m.updateSelected((n) => ({ ...n, name: `front_left_calf_lower_visual_mesh_with_a_long_name_from_a_file_${i}` }));
+    }
+    m.enterRobotMode();
+    const [trunk, ...rest] = m.getState().doc.scene;
+    m.setRobotRoot(trunk.id);
+    const joints = rest.map((n) => m.addJoint(trunk.id, n.id)!);
+    m.updateJoints(joints, { effort: 0 });
+    m.updateJoints(joints.slice(0, 12), { lower: 90, upper: 0 });
+    m.select([rest[0].id]);
+    m.showChecks(true);
+  });
+  await settled(page);
+  const panel = page.locator('.checks-panel');
+  await panel.locator('.problem-group').click();
+  await expect(panel.locator('.problem-names button')).toHaveCount(24);
+  // Under the toolbar and over the size box, scrolled up and down only.
+  const box = (await panel.boundingBox())!;
+  const bar = (await page.locator('.toolbar').boundingBox())!;
+  const size = (await page.getByRole('group', { name: 'Size, position and rotation' }).boundingBox())!;
+  expect(box.y).toBeGreaterThan(bar.y + bar.height);
+  expect(box.y + box.height).toBeLessThan(size.y);
+  const sideways = (selector: string) => page.locator(selector).evaluate((e) => e.scrollWidth - e.clientWidth);
+  expect(await sideways('.checks-panel > .problems')).toBe(0);
+  await panel.locator('.problem-names button').last().click();
+  await expect(panel.locator('.problem-names button').last()).toHaveClass('on');
+  await panel.getByRole('button', { name: 'Show' }).first().click();
+  expect(await sideways('.inspector .problems.own')).toBe(0);
+});
+
 test('a link is attached once to each other link, and a second one closes a loop', { tag: '@mouse' }, async ({ page }) => {
   await openApp(page);
   await store(page, (m) => {
