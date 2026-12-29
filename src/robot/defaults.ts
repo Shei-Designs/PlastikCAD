@@ -38,6 +38,37 @@ export function jointDefaults(childSide: SceneNode[], parentSide: SceneNode[], g
   return { effort, velocity, damping };
 }
 
+/** The drag a motor's figures come with, for a joint of this type: `jointDefaults`' damping, from its effort. */
+const fittedDamping = (effort: number, type: RobotJoint['type']): number => (type === 'continuous' ? 0.001 : 0.05) * (effort / ((type === 'continuous' ? 360 : 90) * (type === 'prismatic' ? 0.001 : Math.PI / 180)));
+
+/**
+ * Whether the joint's figures are the app's own fit rather than typed by hand or a motor's: the speed is the one a
+ * fit gives and the damping the share of the effort a fit makes it, which typing any of the three undoes. Such a joint
+ * is fitted anew as its robot grows (see `fitted`). Read off the figures, so that it holds for a design of any age.
+ */
+export function isFitted(j: RobotJoint): boolean {
+  if (j.motor || j.passive || j.type === 'fixed' || !(j.effort > 0) || j.velocity !== (j.type === 'continuous' ? 360 : 90)) return false;
+  const damping = fittedDamping(j.effort, j.type);
+  return Math.abs(j.damping - damping) <= 0.006 * damping;
+}
+
+/**
+ * The robot with the figures of every joint the app fitted fitted to the robot as it is now. A joint is fitted when it
+ * is made, and what hangs from it comes later: a hip joined before its thigh and calf was left a tenth as strong as
+ * the hip joined after. The same object when nothing changes.
+ */
+export function fitted(robot: Robot, nodes: SceneNode[], grams: (node: SceneNode) => number | null = () => null): Robot {
+  let changed = false;
+  const joints = robot.joints.map((j) => {
+    if (!isFitted(j)) return j;
+    const fit = jointFit(robot, nodes, j, grams);
+    if (fit.effort === j.effort && fit.damping === j.damping) return j;
+    changed = true;
+    return { ...j, ...fit };
+  });
+  return changed ? { ...robot, joints } : robot;
+}
+
 /**
  * The two sides a joint separates: the links reached from its child, and from
  * its parent, without crossing it. Where a loop joins them both sides hold
@@ -73,7 +104,13 @@ function jointSides(robot: Robot, nodes: SceneNode[], joint: Pick<RobotJoint, 'i
 export function jointFit(robot: Robot, nodes: SceneNode[], joint: RobotJoint, grams: (node: SceneNode) => number | null = () => null): Pick<RobotJoint, 'effort' | 'velocity' | 'damping'> {
   const [childSide, parentSide] = jointSides(robot.joints.some((j) => j.id === joint.id) ? robot : { ...robot, joints: [...robot.joints, joint] }, nodes, joint);
   const fit = jointDefaults(childSide, parentSide, grams, joint.type === 'continuous');
-  if (!joint.passive || joint.type === 'prismatic') return fit;
+  if (joint.type === 'prismatic') {
+    // A slide carries the weight itself, whatever its lever: the heavier side, five times over, N; damping in N·s/m.
+    const weight = (side: SceneNode[]) => side.reduce((sum, n) => sum + ((grams(n) ?? boxMass(n)) / 1000) * 9.81, 0);
+    const effort = round3(Math.max(5 * weight(childSide), 5 * weight(parentSide), 1e-3));
+    return { effort, velocity: 90, damping: round3(fittedDamping(effort, 'prismatic')) };
+  }
+  if (!joint.passive) return fit;
   const looped = parentSide.some((n) => n.id === joint.child);
   return { ...fit, damping: jointDefaults(looped ? nodes.filter((n) => n.id === joint.child) : childSide, [], grams, true).damping };
 }
