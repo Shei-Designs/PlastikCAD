@@ -58,6 +58,8 @@ export interface EditorState {
   robot: boolean;
   /** The joint picked in Robot mode (nothing else is selected while one is). */
   joint: string | null;
+  /** The joints picked together in Robot mode, two or more of them; empty with one, which is `joint`, or none. */
+  joints: string[];
   /** The sensor picked in Robot mode (nothing else is selected while one is). */
   sensor: string | null;
   /** The picked joint or sensor is being placed: the plate offers the snap points of its links. */
@@ -150,6 +152,7 @@ let state: EditorState = {
   partsEpoch: 0,
   robot: false,
   joint: null,
+  joints: [],
   sensor: null,
   jointPick: null,
   pose: null,
@@ -189,6 +192,8 @@ export function set(patch: Partial<EditorState>): void {
   const before = state;
   // Any change of selection ends align mode.
   if (state.aligning && patch.selection && patch.aligning === undefined && !sameIds(patch.selection, state.selection)) patch = { ...patch, aligning: null };
+  // Joints picked together make way for whatever else is picked, and for nothing.
+  if (state.joints.length && patch.joints === undefined && (patch.joint !== undefined || patch.sensor || patch.selection?.length)) patch = { ...patch, joints: [] };
   // Edges are picked on the one object selected: with another, or none, that is over.
   if (state.edging && patch.edging === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, edging: null };
   // So is the origin put on the one object selected.

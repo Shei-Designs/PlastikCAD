@@ -192,6 +192,41 @@ test.describe('a hull collision shape', { tag: '@mouse' }, () => {
   });
 });
 
+test('joints are picked together in the tree and changed at once, and the import stays in view under a long tree', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  await store(page, (m) => {
+    for (let i = 0; i < 24; i++) {
+      m.addShape('box');
+      m.nudgeSelected([30 * (i % 6), 30 * Math.floor(i / 6), 0]);
+      m.updateSelected((n) => ({ ...n, name: i ? `Part ${i}` : 'Trunk' }));
+    }
+    m.enterRobotMode();
+    const [trunk, ...rest] = m.getState().doc.scene;
+    m.setRobotRoot(trunk.id);
+    for (const n of rest) m.addJoint(trunk.id, n.id);
+    m.select([]);
+  });
+  await settled(page);
+  await expect(page.getByRole('button', { name: 'Import URDF…' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Export package' })).toBeInViewport({ ratio: 1 });
+  const row = (n: number) => page.getByRole('treeitem', { name: `Part ${n} joint`, exact: false }).first();
+  await row(3).click();
+  await row(4).click({ modifiers: ['Shift'] });
+  await row(5).click({ modifiers: ['ControlOrMeta'] });
+  const panel = page.locator('.inspector');
+  await expect(panel.getByRole('heading', { name: '3 joints' })).toBeVisible();
+  const types = () => store(page, (m) => m.getState().doc.robot!.joints.slice(1, 6).map((j) => j.type));
+  const effort = panel.getByRole('textbox', { name: 'Effort' });
+  await effort.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('7');
+  await page.keyboard.press('Enter');
+  expect(await store(page, (m) => m.getState().doc.robot!.joints.filter((j) => j.effort === 7).length)).toBe(3);
+  await panel.getByRole('radio', { name: 'Fixed' }).click();
+  expect(await types()).toEqual(['revolute', 'fixed', 'fixed', 'fixed', 'revolute']);
+  await expect(effort).toHaveCount(0);
+});
+
 test('a link is attached once to each other link, and a second one closes a loop', { tag: '@mouse' }, async ({ page }) => {
   await openApp(page);
   await store(page, (m) => {

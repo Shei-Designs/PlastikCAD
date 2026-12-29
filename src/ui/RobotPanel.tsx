@@ -12,9 +12,10 @@ import { EXPORT_FORMATS } from '../robot/export';
 import { linkNodes, robotOf, spanningTree } from '../robot/model';
 import type { RobotJoint, RobotSensor } from '../robot/types';
 import { massProps } from '../state/massProps';
-import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setPrefs, useEditor } from '../state/store';
-import { ChevronIcon, CloseIcon, CollisionIcon, DownloadIcon, JointIcon, SensorIcon, WarningIcon } from './icons';
+import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setPrefs, toggleJoint, useEditor } from '../state/store';
+import { ChevronIcon, CloseIcon, CollisionIcon, DownloadIcon, ImportIcon, JointIcon, SensorIcon, WarningIcon } from './icons';
 import { Popover } from './Popover';
+import { useHold } from './useHold';
 import { inUnit } from '../units';
 
 /** What the panels in Robot mode share: the links, the tree from the base, and what the checks found. */
@@ -35,6 +36,9 @@ export function RobotPanel() {
   const { robot, nodes, tree } = useRobot();
   const selection = useEditor((s) => s.selection);
   const joint = useEditor((s) => s.joint);
+  const joints = useEditor((s) => s.joints);
+  // A finger held on a joint adds it to those picked, as Shift or Ctrl does with a click.
+  const hold = useHold(toggleJoint);
   const sensor = useEditor((s) => s.sensor);
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
@@ -65,7 +69,8 @@ export function RobotPanel() {
     );
   };
   const jointRow = (j: RobotJoint, depth: number, loop: boolean) => {
-    const on = joint === j.id;
+    const on = joint === j.id || joints.includes(j.id);
+    const pick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleJoint(j.id) : selectJoint(j.id));
     return (
       <li key={`j:${j.id}`} role="none">
         <div
@@ -75,11 +80,12 @@ export function RobotPanel() {
           role="treeitem"
           aria-selected={on}
           aria-level={depth + 1}
-          onClick={() => selectJoint(j.id)}
+          {...hold.on(j.id)}
+          onClick={(e) => !hold.spent(j.id) && pick(e)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              selectJoint(j.id);
+              pick(e);
             }
           }}
         >
@@ -145,7 +151,7 @@ export function RobotPanel() {
         ) : !rooted ? (
           <p className="empty">{tr('Select the object the rest of the robot hangs from and make it the base link.')}</p>
         ) : (
-          <ul className="outline" role="tree" aria-label={tr('Robot tree')}>
+          <ul className="outline" role="tree" aria-multiselectable aria-label={tr('Robot tree')}>
             {branch(robot.root!, 0)}
           </ul>
         )}
@@ -167,12 +173,19 @@ export function RobotPanel() {
             {nodes.map((n) => linkRow(n, 0))}
           </ul>
         )}
-        <div className="structure-actions">
-          <button type="button" className="chip" title={tr('Brings a robot in from a URDF or xacro file, with its meshes, as links and joints')} onClick={() => void importRobotFile()}>
-            {tr('Import URDF…')}
-          </button>
-        </div>
       </div>
+    </div>
+  );
+}
+
+/** Over the export in Robot mode, where the other tabs have their import: it stays put however long the tree is. */
+export function UrdfImportRow() {
+  return (
+    <div className="import-row">
+      <button type="button" className="import-button" title={tr('Brings a robot in from a URDF or xacro file, with its meshes, as links and joints')} onClick={() => void importRobotFile()}>
+        <ImportIcon />
+        {tr('Import URDF…')}
+      </button>
     </div>
   );
 }

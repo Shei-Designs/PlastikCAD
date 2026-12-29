@@ -14,7 +14,7 @@ function rover(wheelInertia: number, armature: number, effort: number, velocity:
     children: [],
   };
   const base: MjcfBody = { name: 'body', pos: [0, 0, 0.05], inertial: { mass: 2, origin: [0, 0, 0], inertia: [0.01, 0.01, 0.01, 0, 0, 0] }, visual: [], collision: [], children: [wheel] };
-  const model: MjcfModel = { name: 'rover', base, floating: true, connects: [], followers: [], servos: [], wheels: ['axle'], world: 'flat', forward: [1, 0, 0] };
+  const model: MjcfModel = { name: 'rover', base, floating: true, connects: [], followers: [], servos: [], wheels: ['axle'], forward: [1, 0, 0] };
   return writeMjcf(model);
 }
 const gain = (xml: string): number => Number(xml.match(/<velocity name="axle_motor" joint="axle" kv="([^"]+)" ctrlrange="-10 10" forcerange="-2 2"\/>/)![1]);

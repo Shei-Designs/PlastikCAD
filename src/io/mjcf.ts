@@ -6,7 +6,7 @@ import { APP_NAME } from '../appInfo';
 import type { Vec3 } from '../model/types';
 import type { Tensor } from '../robot/inertia';
 import { lidarAngles } from '../robot/types';
-import type { JointType, World } from '../robot/types';
+import type { JointType } from '../robot/types';
 import { escapeXml, fmt } from './format';
 import type { Naming, UrdfGeometry } from './urdf';
 import { SPEED_BAND } from './usd';
@@ -66,77 +66,8 @@ export interface MjcfModel {
   wheels: string[];
   /** Those of the servos' joints that take a torque instead: a plain motor, with no gains of its own. */
   torques?: string[];
-  /** The floor: level, bumpy around a flat start, tilted, or level with steps or a ramp ahead. */
-  world: World;
-  /** Which way the robot faces, a unit vector in the design's axes: the steps and the ramp stand that way. */
+  /** Which way the robot faces, a unit vector in the design's axes: the way the training starter rewards. */
   forward: Vec3;
-}
-
-/** A block of a world's course: its center and full size (along the robot's way, across it, up) in meters, turned to face `yaw` and tipped up ahead by `pitch`, radians. */
-export interface WorldBlock {
-  pos: Vec3;
-  size: Vec3;
-  yaw: number;
-  pitch: number;
-}
-
-/** How far ahead of the robot a course begins, m. */
-const COURSE_AHEAD = 0.3;
-const COURSE_WIDTH = 1;
-const STEP_RISE = 0.01;
-const STEP_DEPTH = 0.12;
-const STEPS = 3;
-const RAMP_PITCH = (10 * Math.PI) / 180;
-const RAMP_LENGTH = 0.6;
-const RAMP_THICKNESS = 0.02;
-const TOP_LENGTH = 0.6;
-
-/**
- * The blocks a world puts ahead of the robot, facing the way it faces: three
- * low steps, each a box from its riser to the course's end so the treads
- * join; or a ramp (a thin slab tipped up, its top surface meeting the floor at
- * the start) onto a flat top as high as it climbs. Nothing for the floors.
- */
-export function worldBlocks(world: World, forward: Vec3): WorldBlock[] {
-  const n = Math.hypot(forward[0], forward[1]) || 1;
-  const f: Vec3 = [forward[0] / n, forward[1] / n, 0];
-  const yaw = Math.atan2(f[1], f[0]);
-  const at = (along: number, z: number): Vec3 => [f[0] * along, f[1] * along, z];
-  if (world === 'steps') {
-    const end = COURSE_AHEAD + STEPS * STEP_DEPTH + TOP_LENGTH;
-    return Array.from({ length: STEPS }, (_, k) => {
-      const start = COURSE_AHEAD + k * STEP_DEPTH;
-      const height = (k + 1) * STEP_RISE;
-      return { pos: at((start + end) / 2, height / 2), size: [end - start, COURSE_WIDTH, height], yaw, pitch: 0 };
-    });
-  }
-  if (world === 'ramp') {
-    const c = Math.cos(RAMP_PITCH);
-    const s = Math.sin(RAMP_PITCH);
-    const height = RAMP_LENGTH * s;
-    const topStart = COURSE_AHEAD + RAMP_LENGTH * c;
-    return [
-      { pos: at(COURSE_AHEAD + (RAMP_LENGTH / 2) * c + (RAMP_THICKNESS / 2) * s, (RAMP_LENGTH / 2) * s - (RAMP_THICKNESS / 2) * c), size: [RAMP_LENGTH, COURSE_WIDTH, RAMP_THICKNESS], yaw, pitch: RAMP_PITCH },
-      { pos: at(topStart + TOP_LENGTH / 2, height / 2), size: [TOP_LENGTH, COURSE_WIDTH, height], yaw, pitch: 0 },
-    ];
-  }
-  return [];
-}
-
-/** Terrain for the rough floor: smooth bumps from a few sines, flat within `clear` of the middle so the robot starts level. 0..1 per cell, row by row. */
-export function terrain(n: number, clear = 0.25): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      const x = i / (n - 1) - 0.5;
-      const y = j / (n - 1) - 0.5;
-      const bumps = 0.5 + 0.25 * Math.sin(12.9 * x + 1.3) * Math.cos(9.7 * y) + 0.15 * Math.sin(23 * x * y + 0.7) + 0.1 * Math.cos(17 * y + 5 * x);
-      const r = Math.hypot(x, y);
-      const ramp = Math.min(1, Math.max(0, (r - clear) / 0.15));
-      out.push(Math.min(1, Math.max(0, bumps * ramp)));
-    }
-  }
-  return out;
 }
 
 /** The free base's joint, and the site at its origin with the readings taken there. */
@@ -163,9 +94,6 @@ export const MJCF_NAMES: Naming = {
           : Array.from({ length: rays }, (_, i) => [`site/${name}_ray${i}`, `sensor/${name}_${i}`]).flat()),
   ],
 };
-
-/** How far the slope is tilted about X, radians. */
-const SLOPE = 0.14;
 
 const vec = (v: Vec3): string => v.map((x) => fmt(x, 6)).join(' ');
 /** A gain or limit to four figures, whatever its size (a toy's motor is a few millinewton-meters). */
@@ -366,8 +294,7 @@ export function writeMjcf(model: MjcfModel): string {
     return `<geom type="sphere" size="${fmt(g.sphere.radius, 6)}"${at}${rest}/>`;
   };
   const bodyXml = (b: MjcfBody, indent: string): string[] => {
-    // On the slope the robot stands tilted with the floor, about the world's origin, which the floor passes through.
-    const lines = [`${indent}<body name="${escapeXml(b.name)}" pos="${vec(b === model.base ? baseAt : b.pos)}"${b === model.base && tilt ? ` quat="${tilt}"` : ''}>`];
+    const lines = [`${indent}<body name="${escapeXml(b.name)}" pos="${vec(b.pos)}">`];
     if (b === model.base && model.floating) lines.push(`${indent}  <freejoint name="${FREE_JOINT}"/>`);
     const spring = springOf(b);
     if (spring) lines.push(`${indent}  ${spring}`);
@@ -401,8 +328,6 @@ export function writeMjcf(model: MjcfModel): string {
     lines.push(`${indent}</body>`);
     return lines;
   };
-  const tilt = model.world === 'slope' ? quatOf([SLOPE, 0, 0]) : '';
-  const baseAt = tilt ? turned(model.base.pos, [SLOPE, 0, 0]) : model.base.pos;
   // What each wheel on a spring carries when they carry the whole robot alike, N.
   const giving = collect(model.base, (b) => (b.give && b.joint ? [b] : [])).length;
   const share = (collect(model.base, (b) => [b.inertial?.mass ?? 0]).reduce((s, m) => s + m, 0) * GRAVITY) / Math.max(1, model.standsOn ?? giving, giving);
@@ -428,8 +353,8 @@ export function writeMjcf(model: MjcfModel): string {
   // The home pose: every joint at its start, the base raised or lowered to stand on the floor in it, and each
   // position servo asked to hold its joint there (a velocity motor is asked for nothing).
   const [bx, by, bz] = model.base.pos;
-  const homeAt = tilt ? turned([bx, by, bz + (model.lift ?? 0)], [SLOPE, 0, 0]) : ([bx, by, bz + (model.lift ?? 0)] as Vec3);
-  const home = [...(model.floating ? [`${vec(homeAt)} ${tilt || '1 0 0 0'}`] : []), ...joints.map((j) => fmt(j.start ?? 0, 6))].join(' ');
+  const homeAt: Vec3 = [bx, by, bz + (model.lift ?? 0)];
+  const home = [...(model.floating ? [`${vec(homeAt)} 1 0 0 0`] : []), ...joints.map((j) => fmt(j.start ?? 0, 6))].join(' ');
   const sensors = [
     ...joints.filter((j) => !j.internal).flatMap((j) => [`    <jointpos name="${escapeXml(j.name)}_pos" joint="${escapeXml(j.name)}"/>`, `    <jointvel name="${escapeXml(j.name)}_vel" joint="${escapeXml(j.name)}"/>`]),
     ...(model.floating
@@ -443,18 +368,6 @@ export function writeMjcf(model: MjcfModel): string {
     ...imus.flatMap((imu) => [`    <gyro name="${escapeXml(imu.name)}_gyro" site="${escapeXml(imu.name)}"/>`, `    <accelerometer name="${escapeXml(imu.name)}_accel" site="${escapeXml(imu.name)}"/>`]),
     ...touches.map((t) => `    <touch name="${escapeXml(t.name)}" site="${escapeXml(t.name)}_site"/>`),
     ...lidars.flatMap((l) => Array.from({ length: l.rays }, (_, i) => `    <rangefinder name="${escapeXml(l.name)}_${i}" site="${escapeXml(l.name)}_ray${i}" cutoff="${sig(l.max)}"/>`)),
-  ];
-  const floor = [
-    model.world === 'rough'
-      ? '    <geom name="floor" type="hfield" hfield="terrain" material="floor" friction="1 0.005 0.0001"/>'
-      : model.world === 'slope'
-        ? `    <geom name="floor" type="plane" size="5 5 0.1" euler="${SLOPE} 0 0" material="floor" friction="1 0.005 0.0001"/>`
-        : '    <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.005 0.0001"/>',
-    // A course's blocks stand still in the world, facing the robot's way, tipped up ahead where a ramp is.
-    ...worldBlocks(model.world, model.forward).map((b, i) => {
-      const q = qmul([Math.cos(b.yaw / 2), 0, 0, Math.sin(b.yaw / 2)], [Math.cos(-b.pitch / 2), 0, Math.sin(-b.pitch / 2), 0]).map((x) => fmt(x, 6)).join(' ');
-      return `    <geom name="course${i + 1}" type="box" pos="${vec(b.pos)}" size="${vec(b.size.map((v) => v / 2) as Vec3)}" quat="${q}" material="floor" friction="1 0.005 0.0001"/>`;
-    }),
   ];
   const placed = placeBodies(model.base);
   const jointed = new Map(collect(model.base, (b) => (b.joint ? [b] : [])).map((b) => [b.joint!.name, b]));
@@ -489,7 +402,7 @@ export function writeMjcf(model: MjcfModel): string {
     `  <option timestep="${TIMESTEP}" gravity="0 0 -9.81" integrator="implicitfast" cone="elliptic" impratio="${IMPRATIO}"/>`,
     '  <default>',
     '    <default class="visual"><geom contype="0" conaffinity="0" group="2"/></default>',
-    // The robot's shapes meet the floor and the course, never each other, as in the SDF and the USD stage. Their
+    // The robot's shapes meet the floor, never each other, as in the SDF and the USD stage. Their
     // friction is what holds there: MuJoCo takes the larger of two surfaces' figures unless one has the priority, so
     // that without it nothing under the floor's 1 would be heard (a caster typed 0.05 gripped as 1).
     '    <default class="collision"><geom group="3" conaffinity="0" priority="1" rgba="0.6 0.6 0.9 0.3"/></default>',
@@ -499,11 +412,10 @@ export function writeMjcf(model: MjcfModel): string {
     ...[...materials].map(([n, rgba]) => `    <material name="${n}" rgba="${rgba}"/>`),
     '    <texture name="grid" type="2d" builtin="checker" rgb1="0.2 0.3 0.4" rgb2="0.1 0.15 0.2" width="300" height="300"/>',
     '    <material name="floor" texture="grid" texrepeat="8 8" reflectance="0.1"/>',
-    ...(model.world === 'rough' ? [`    <hfield name="terrain" nrow="64" ncol="64" size="3 3 0.03 0.02" elevation="${terrain(64).map((v) => v.toFixed(3)).join(' ')}"/>`] : []),
     '  </asset>',
     '  <worldbody>',
     '    <light pos="0 0 3" dir="0 0 -1" directional="true"/>',
-    ...floor,
+    '    <geom name="floor" type="plane" size="5 5 0.1" material="floor" friction="1 0.005 0.0001"/>',
     ...body,
     '  </worldbody>',
     ...(actuators.length ? ['  <actuator>', ...actuators, '  </actuator>'] : []),

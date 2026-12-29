@@ -68,7 +68,9 @@ One scene, written for each engine in its own terms:
 - **MuJoCo**: an MJCF with the props as static geoms (mesh, box, or an
   `hfield` for terrain) and the robot brought in with `<include>` or by
   attaching its model; `src/io/mjcf.ts` in PlastikCAD shows a working
-  floor, hfield, slope and the steps/ramp blocks (`worldBlocks`).
+  flat floor. Up to 0.4.0 the test drive could also stand on bumps (an
+  `hfield`), a slope, steps or a ramp (`worldBlocks`): `git show
+  v0.4.0:src/io/mjcf.ts` has them.
 - **Isaac Sim**: a USD stage. PlastikCAD exports one (`src/io/usd.ts`
   writes USDA text by hand, no `pxr` needed), so the world builder's job is
   the stage around it: ground, props as USD meshes with collision, lights,

@@ -7,7 +7,6 @@ import type { EdgeLine } from '../geometry/edges';
 import type { Measurement } from '../geometry/measure';
 import type { Bounds, Mat } from '../model/math';
 import type { SceneNode, Vec3 } from '../model/types';
-import type { World } from '../robot/types';
 import type { Unit } from '../units';
 import type { BuildResult } from '../worker/protocol';
 import type { Belt } from './trackBelts';
@@ -48,8 +47,6 @@ export interface ViewerOptions {
   belts: Belt[] | null;
   /** Where the test drive's robot touches the floor, a dot drawn at each, mm. Null to draw none. */
   contacts: Vec3[] | null;
-  /** The floor of a test drive when it is not the plate itself, with which way the robot faces for a course of steps or a ramp. */
-  ground: { world: Exclude<World, 'flat'>; forward: Vec3 } | null;
   /**
    * The picked camera's picture: a small inset in the bottom-right corner shows the scene from this frame, with its field
    * of view and clip distances; a depth camera's in greys, near light and far dark. Null for no inset.

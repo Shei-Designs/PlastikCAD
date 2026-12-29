@@ -370,7 +370,7 @@ describe('the pose a simulation begins in', () => {
     expect(xml).not.toContain('<position ');
     expect(xml).toMatch(/<key name="home" qpos="0 0 0.015 1 0 0 0 1.570796"\/>/);
     // The test drive's model holds every joint by position.
-    const driven = text(buildMjcfModel(d, geo(d), d.robot!, 'flat', true).files.find((f) => f.name.endsWith('.xml') && !f.name.includes('/'))!.bytes);
+    const driven = text(buildMjcfModel(d, geo(d), d.robot!, true).files.find((f) => f.name.endsWith('.xml') && !f.name.includes('/'))!.bytes);
     expect(driven).toMatch(/<position name="hip_servo" joint="hip"/);
     expect(driven).not.toContain('<motor ');
     // ROS offers the effort beside the position, which the package's own controller still claims: the robot stands until another takes over.
@@ -882,33 +882,6 @@ describe('xacro and MuJoCo', () => {
     expect(urdf).not.toContain('xacro');
   });
 
-  it('stands a course of steps or a ramp ahead of the robot for the test drive, never in an export', () => {
-    const d = doc();
-    d.robot!.drive = { kind: 'differential', roles: { j1: 'left', j2: 'right' } };
-    d.robot!.base = 'free';
-    const steps = text(buildMjcfModel(d, geometry(), undefined, 'steps').files.find((f) => f.name === 'test_rover.xml')!.bytes);
-    // Three boxes from each riser to the end of the course (0.3 m ahead, 3 × 0.12 m of treads, a 0.6 m landing), 10 mm higher each, a meter wide.
-    const boxes = [...steps.matchAll(/<geom name="course(\d)" type="box" pos="([^"]+)" size="([^"]+)" quat="([^"]+)" material="floor"/g)];
-    expect(boxes.map((m) => m[1])).toEqual(['1', '2', '3']);
-    expect(boxes.map((m) => m[3])).toEqual(['0.48 0.5 0.005', '0.42 0.5 0.01', '0.36 0.5 0.015']);
-    const along = (pos: string) => Math.hypot(...pos.split(' ').slice(0, 2).map(Number));
-    expect(along(boxes[0][2])).toBeCloseTo(0.78, 3);
-    expect(boxes[0][2].split(' ')[2]).toBe('0.005');
-    const ramp = text(buildMjcfModel(d, geometry(), undefined, 'ramp').files.find((f) => f.name === 'test_rover.xml')!.bytes);
-    const slabs = [...ramp.matchAll(/<geom name="course(\d)" type="box" pos="([^"]+)" size="([^"]+)" quat="([^"]+)"/g)];
-    // A 0.6 m slab, 20 mm thick, tipped 10°, then a flat top as high as it climbs (0.6 sin 10° = 104 mm).
-    expect(slabs[0][3]).toBe('0.3 0.5 0.01');
-    expect(slabs[1][3].split(' ').map(Number)).toEqual([0.3, 0.5, expect.closeTo(0.052095, 5)]);
-    expect(slabs[0][4]).not.toBe('1 0 0 0');
-    expect(Number(slabs[1][2].split(' ')[2])).toBeCloseTo(0.052095, 5);
-    expect(steps).toContain('<geom name="floor" type="plane"');
-    // The World picked for the test drive does not reach the export: that stands on a flat floor whatever was chosen.
-    d.robot!.world = 'steps';
-    const exported = text(buildMjcfModel(d, geometry()).files.find((f) => f.name === 'test_rover.xml')!.bytes);
-    expect(exported).not.toContain('course');
-    expect(exported).toContain('<geom name="floor" type="plane" size="5 5 0.1" material="floor"');
-  });
-
   it('writes a MuJoCo model: nested bodies, joints, actuators, a loop as a connect, a camera and an IMU', () => {
     const d = doc();
     // Both joints drive (the shoulder standing in for a right wheel), and the base stands free, so it floats.
@@ -964,13 +937,12 @@ describe('xacro and MuJoCo', () => {
     expect(text(touchy.files.find((f) => f.name === 'drive.py')!.bytes)).toContain('KIND = "rover"');
   });
 
-  it('puts a rough floor under the test drive and leaves the scripts out when asked', () => {
+  it('stands on a flat floor and leaves the scripts out when asked', () => {
     const d = rover();
     d.robot!.scripts = false;
-    const pkg = buildMjcfModel(d, geometry(), undefined, 'rough');
+    const pkg = buildMjcfModel(d, geometry());
     const xml = text(pkg.files.find((f) => f.name === 'test_rover.xml')!.bytes);
-    expect(xml).toMatch(/<hfield name="terrain" nrow="64" ncol="64" size="3 3 0.03 0.02" elevation="[0-9. ]+"\/>/);
-    expect(xml).toContain('<geom name="floor" type="hfield" hfield="terrain"');
+    expect(xml).toContain('<geom name="floor" type="plane" size="5 5 0.1" material="floor"');
     expect(pkg.files.some((f) => f.name.endsWith('.py'))).toBe(false);
   });
 

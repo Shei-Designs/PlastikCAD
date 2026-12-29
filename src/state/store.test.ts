@@ -269,6 +269,67 @@ describe('copies and mirrors of links', () => {
   });
 });
 
+describe('joints picked together', () => {
+  const three = () => {
+    const { a, b } = twoBoxes();
+    store.addShape('box');
+    const c = only();
+    store.addShape('box');
+    const d = only();
+    store.setRobotRoot(a);
+    return [b, c, d].map((id) => store.addJoint(a, id)!);
+  };
+  const jointsOf = () => store.getState().doc.robot!.joints;
+
+  it('are toggled one by one, and make way for anything else picked', () => {
+    const [j1, j2] = three();
+    store.selectJoint(j1);
+    store.toggleJoint(j2);
+    expect(store.getState()).toMatchObject({ joint: null, joints: [j1, j2] });
+    store.toggleJoint(j1);
+    expect(store.getState()).toMatchObject({ joint: j2, joints: [] });
+    for (const other of [() => store.selectJoint(j1), () => store.selectJoint(null), () => store.select([scene()[0].id]), () => store.select([])]) {
+      store.selectJoints([j1, j2]);
+      expect(store.getState().joints).toHaveLength(2);
+      other();
+      expect(store.getState().joints).toEqual([]);
+    }
+  });
+
+  it('take a type, a motor, a figure and an axis as one step each, and stay picked through an undo', () => {
+    const [j1, j2, j3] = three();
+    store.selectJoints([j1, j2]);
+    const types = () => jointsOf().map((j) => j.type);
+    const before = types();
+    store.updateJoints([j1, j2], { type: 'fixed' });
+    expect(types()).toEqual(['fixed', 'fixed', before[2]]);
+    store.undo();
+    expect(types()).toEqual(before);
+    expect(store.getState().joints).toEqual([j1, j2]);
+    store.setJointMotors([j1, j2], 'sg90');
+    expect(jointsOf().map((j) => j.motor)).toEqual(['sg90', 'sg90', undefined]);
+    store.updateJoints([j1, j2], { effort: 3 });
+    expect(jointsOf()[1]).toMatchObject({ motor: undefined, effort: 3 });
+    // The axis is the design's, whatever way each child is turned, and the joint stays where it is.
+    store.select([jointsOf()[1].child]);
+    store.rotateSelected(2, 90);
+    const origins = jointsOf().map((j) => j.origin);
+    store.setJointAxes([j1, j2, j3], [1, 0, 0]);
+    expect(jointsOf().map((j) => j.origin)).toEqual(origins);
+    for (const j of jointsOf()) expect(jointInDesign(j, scene().find((n) => n.id === j.child)!).axis.map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([1, 0, 0]);
+  });
+
+  it('are deleted together, and what followed one of them follows nothing', () => {
+    const [j1, j2, j3] = three();
+    store.updateJoint(j3, { mimic: { joint: j1, multiplier: 1, offset: 0 } });
+    store.selectJoints([j1, j2]);
+    store.deleteJoints([j1, j2]);
+    expect(jointsOf().map((j) => j.id)).toEqual([j3]);
+    expect(jointsOf()[0].mimic).toBeUndefined();
+    expect(store.getState()).toMatchObject({ joint: null, joints: [] });
+  });
+});
+
 describe('attaching a link', () => {
   it('goes to the joint that is there when the two are joined already', () => {
     const { a, b } = twoBoxes();

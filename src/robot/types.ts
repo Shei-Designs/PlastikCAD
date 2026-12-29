@@ -4,8 +4,6 @@
 // units (mm, degrees, grams); the exporters turn them into SI.
 import { mark, tr, trx } from '../i18n';
 import type { Vec3 } from '../model/types';
-import { lengthText } from '../units';
-import type { Unit } from '../units';
 
 export type JointType = 'fixed' | 'revolute' | 'continuous' | 'prismatic';
 
@@ -225,13 +223,10 @@ export interface Robot {
   faces?: Vec3;
   /** Write ros2_control for every actuated joint not driven as a wheel, with a trajectory controller over them. */
   control: boolean;
-  /** The floor of the test drive; flat when left out. Every export stands the robot on a flat one. */
-  world?: World;
   /** Write the starter scripts (drive, Gymnasium environment, training) into the MuJoCo export; yes when left out. */
   scripts?: boolean;
 }
 
-export type World = 'flat' | 'rough' | 'slope' | 'steps' | 'ramp';
 /**
  * A lidar's rays as angles from its X about its Z, radians: from the right-hand
  * end of the sweep round to the left, as a laser scan lists them. A full circle
@@ -242,15 +237,6 @@ export function lidarAngles(rays: number, hfov: number): number[] {
   const step = rays > 1 ? hfov / (full ? rays : rays - 1) : 0;
   return Array.from({ length: rays }, (_, i) => -hfov / 2 + i * step);
 }
-
-/** The floors of the test drive. `help` names lengths, and is written for the unit the user works in. */
-export const WORLDS: { id: World; name: string; help: (unit: Unit) => string }[] = [
-  { id: 'flat', name: trx('floor', 'Flat'), help: () => tr('A level floor.') },
-  { id: 'rough', name: tr('Rough'), help: () => tr('Gentle bumps a few centimeters high around a flat start; for walkers and rovers.') },
-  { id: 'slope', name: tr('Slope'), help: () => tr('A floor tilted eight degrees.') },
-  { id: 'steps', name: tr('Steps'), help: (unit) => tr('Three {rise} steps, {depth} deep, starting {ahead} ahead of the robot.', { rise: lengthText(10, unit, 0), depth: lengthText(120, unit, 0), ahead: lengthText(300, unit, 0) }) },
-  { id: 'ramp', name: tr('Ramp'), help: (unit) => tr('A 10° ramp {length} long starting {ahead} ahead, onto a flat top.', { length: lengthText(600, unit, 0), ahead: lengthText(300, unit, 0) }) },
-];
 
 export const emptyRobot = (): Robot => ({ root: null, base: 'free', links: [], joints: [], sensors: [], control: true });
 

@@ -42,7 +42,7 @@ function simulate(doc: Doc, patch: (xml: string) => string = (xml) => xml): { si
   const robot = doc.robot!;
   const nodes = linkNodes(doc.scene);
   const geo = robotGeometry(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id).collision])), false);
-  const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, robot.world ?? 'flat');
+  const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot);
   const xml = patch(new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes));
   const files = pkg.files.filter((f) => f.name.startsWith('meshes/'));
   const sim = Simulation.load(mj, xml, files, pkg.drive);
@@ -82,7 +82,7 @@ function faultsAfter(doc: Doc, seconds: number): { name: string; kind: string; b
   const nodes = linkNodes(doc.scene);
   const kinds = Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id).collision]));
   const geo = robotGeometry(nodes, kinds, false);
-  const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, 'flat', true);
+  const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, true);
   const xml = new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes);
   const sim = Simulation.load(mj, xml, pkg.files.filter((f) => f.name.startsWith('meshes/')), pkg.drive);
   const all = collisionMeshes(nodes, {});
@@ -116,7 +116,7 @@ describe('a link grouped from several parts', () => {
     const post = (xml: string) => xml.replace('<worldbody>', '<worldbody>\n    <geom type="box" size="0.008 0.03 0.012" pos="0 0 0.012" conaffinity="1"/>');
     const rise = (oneHull: boolean): number => {
       const geo = robotGeometry([arch], {}, false).map((g) => (oneHull ? { ...g, hulls: undefined } : g));
-      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot!, 'flat');
+      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot!);
       const sim = Simulation.load(mj, post(new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes)), pkg.files.filter((f) => f.name.startsWith('meshes/')), pkg.drive);
       const before = position(sim, pkg.bodies[0].body)[2];
       for (let t = 0; t < 1; t += 1 / 60) sim.step(1 / 60);
@@ -150,7 +150,7 @@ describe('a link that is one bent mesh', () => {
     const rise = (pieces: number): number => {
       doc.robot = { root: arch.id, base: 'free', links: [{ ...defaultLink(arch.id), ...(pieces > 1 ? { pieces } : {}) }], joints: [], sensors: [], control: false };
       const geo = robotGeometry([arch], {}, false, piecesOf(doc.robot));
-      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot, 'flat');
+      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot);
       const sim = Simulation.load(mj, post(new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes)), pkg.files.filter((f) => f.name.startsWith('meshes/')), pkg.drive);
       const before = position(sim, pkg.bodies[0].body)[2];
       for (let t = 0; t < 1; t += 1 / 60) sim.step(1 / 60);
@@ -247,28 +247,6 @@ describe('the rover', () => {
     expect(sim.sensorValue('Lidar_27')[0]).toBeCloseTo(0.95, 2);
     expect(sim.sensorValue('Lidar_9')[0]).toBe(-1);
     expect(sim.sensorValue('Lidar_36')).toEqual([]);
-    sim.dispose();
-  });
-
-  it('climbs the ramp onto its top, and takes the three steps', () => {
-    const ramp = make('rover');
-    ramp.robot!.world = 'ramp';
-    let { sim, base } = simulate(ramp);
-    sim.step(0.5);
-    sim.drive(1, 0);
-    sim.step(1.5);
-    // The slab starts 0.3 m ahead and climbs 104 mm over 0.6 m; by now the rover has rolled over a meter, onto the 0.6 m top and not yet off its end.
-    expect(position(sim, base)[1]).toBeGreaterThan(0.9);
-    expect(position(sim, base)[2]).toBeGreaterThan(0.08);
-    sim.dispose();
-    const steps = make('rover');
-    steps.robot!.world = 'steps';
-    ({ sim, base } = simulate(steps));
-    sim.step(0.5);
-    sim.drive(1, 0);
-    sim.step(1.5);
-    // Three 10 mm steps: 100 mm wheels take them, and the rover stands 30 mm up on the landing.
-    expect(position(sim, base)[2]).toBeGreaterThan(0.025);
     sim.dispose();
   });
 
@@ -405,7 +383,7 @@ describe('the rover on tracks', () => {
     const robot = doc.robot!;
     const nodes = linkNodes(doc.scene);
     const geo = robotGeometry(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id).collision])), false);
-    const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, 'flat');
+    const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot);
     const tracks = nodes.flatMap((node) => {
       const track = trackOf(node);
       return typeof track === 'string' ? [] : [{ node, track, name: pkg.bodies.find((b) => b.node === node.id)!.body }];
@@ -472,7 +450,7 @@ describe('a rover on tracks with a raised end', () => {
     const robot = doc.robot!;
     const nodes = linkNodes(doc.scene);
     const geo = robotGeometry(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id).collision])), false);
-    const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, 'flat');
+    const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot);
     const links = new Set(pkg.bodies.map((b) => b.body));
     const tracks = nodes.flatMap((node) => {
       const track = trackOf(node);
@@ -791,29 +769,11 @@ describe('the quadruped', () => {
     sim.dispose();
   });
 
-  it('stands on the slope as it stands on the flat', () => {
-    const doc = make('quadruped');
-    doc.robot!.world = 'slope';
-    const { sim, base } = simulate(doc);
-    sim.step(3);
-    const i = sim.bodies.indexOf(base);
-    const p = sim.poses();
-    const [w, x, y, z] = [p[7 * i + 3], p[7 * i + 4], p[7 * i + 5], p[7 * i + 6]];
-    // The body's own up against the floor's, which is tilted 0.14 rad about X: upright on it, and the base's frame still as far from the floor as the design has it.
-    const up = [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)];
-    const normal = [0, -Math.sin(0.14), Math.cos(0.14)];
-    expect(up[0] * normal[0] + up[1] * normal[1] + up[2] * normal[2]).toBeGreaterThan(0.99);
-    const [px, py, pz] = position(sim, base);
-    expect(Math.abs(px * normal[0] + py * normal[1] + pz * normal[2] - bodyHeight(doc))).toBeLessThan(0.01);
-    for (const leg of ['front_left', 'rear_right']) expect(Math.abs(sim.jointValue(`Knee_${leg}`))).toBeLessThan(0.2);
-    sim.dispose();
-  });
-
   it('has its training starter reward speed the way it is set to face', () => {
     const env = (doc: Doc): string => {
       const nodes = linkNodes(doc.scene);
       const geo = robotGeometry(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(doc.robot!, n.id).collision])), false);
-      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot!, 'flat');
+      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), doc.robot!);
       return new TextDecoder().decode(pkg.files.find((f) => f.name === 'env.py')!.bytes);
     };
     const doc = make('quadruped');

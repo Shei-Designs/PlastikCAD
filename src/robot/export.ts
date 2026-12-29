@@ -36,7 +36,7 @@ import { trackOf, trackWheels } from './tracks';
 import type { Track } from './tracks';
 import { DRIVE_KINDS, driveJoints, withRole } from './types';
 import { APP_NAME } from '../appInfo';
-import type { DriveKind, DriveRole, Robot, RobotJoint, World } from './types';
+import type { DriveKind, DriveRole, Robot, RobotJoint } from './types';
 import type { MecanumWheel } from './wheels';
 interface PackageFile {
   /** Path inside the package folder. */
@@ -1084,12 +1084,8 @@ const ROLLER_DAMPING = 1e-5;
 /** A lidar's rays in MuJoCo, at most: each is a ray cast every step, and a policy wants a coarse scan anyway. */
 const MAX_LIDAR_RAYS = 90;
 
-/**
- * `world` is the floor the model stands on. An export gets the flat one: a
- * world is the simulator's business, not the robot's. The test drive passes
- * the floor the user picked for it.
- */
-export function buildMjcfModel(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot = robotOf(doc), world: World = 'flat', servosOnly = false): MjcfPackage {
+/** The model stands on a flat floor: a world is the simulator's business, not the robot's. */
+export function buildMjcfModel(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot = robotOf(doc), servosOnly = false): MjcfPackage {
   const p = prepare(doc, geometry, robot, (path) => path, MJCF_NAMES);
   const { pkg, files, warnings } = p;
   const byName = new Map(p.links.map((l) => [l.name, l]));
@@ -1149,7 +1145,6 @@ export function buildMjcfModel(doc: Doc, geometry: Map<string, LinkGeometry>, ro
     base: body(base, undefined),
     floating: robot.base === 'free',
     lift: p.lift,
-    world,
     forward: robotForward(robot, new Map(p.links.map((l) => [l.node.id, l.node]))),
     // A loop joint's origin is given in its parent's frame; the connect anchor is in the first body's frame.
     connects: p.loopJoints.map((j) => ({ body1: j.parent, body2: j.child, anchor: j.origin })),
