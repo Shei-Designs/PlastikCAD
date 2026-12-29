@@ -990,6 +990,13 @@ left alone, since that is its shape.
   badge over the plate says what is going on (the file of several being
   read, the objects still being built) and its **Cancel** calls an import, an
   export or a group being made off, leaving the design as it was.
+- **Repair mesh**, in the settings of a mesh that is not watertight, closes it:
+  corners that nearly meet are joined, faces given twice are dropped, faces
+  wound the wrong way are turned, and holes that are small or flat are filled.
+  A wide hole that is not flat is outlined on the plate and filled at a click,
+  or left. Every copy of the mesh is repaired with it, and each step can be
+  undone. A sheet with no inside stays as it is. In Robot mode the checks
+  offer the same for each open link, or for all of them at once.
 - A mesh that is not watertight can be placed, scaled and exported as it is.
   A group holds it beside its other parts without merging them, to move,
   align, copy and mirror as one; such a group takes no holes, no

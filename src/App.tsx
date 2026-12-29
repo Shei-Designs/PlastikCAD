@@ -46,6 +46,7 @@ import {
   setPrefs,
   stopAligning,
   stopEdging,
+  stopFilling,
   stopJointPick,
   stopMeasuring,
   toggleAligning,
@@ -127,6 +128,7 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
     else if (s.measuring?.picks.length) clearMeasure();
     else if (s.measuring) stopMeasuring();
     else if (s.edging) stopEdging();
+    else if (s.repairing) stopFilling();
     else if (s.aligning) stopAligning();
     else if (s.placing) cancelPlacing();
     else if (s.jointPick) stopJointPick();

@@ -4,17 +4,25 @@ import { useState } from 'react';
 import { plural, tr } from '../i18n';
 import { gathered } from '../robot/check';
 import type { Problem } from '../robot/check';
-import { replaceWithMecanum, select, selectJoint, selectSensor, showChecks, useEditor } from '../state/store';
+import { repairObjects, replaceWithMecanum, select, selectJoint, selectSensor, showChecks, useEditor } from '../state/store';
 import { inUnit } from '../units';
 import { ChevronIcon, CloseIcon, WarningIcon } from './icons';
 import { useRobot } from './RobotPanel';
 
 const goTo = (p: Problem): void => (p.joint ? selectJoint(p.joint) : p.sensor ? selectSensor(p.sensor) : select(p.link ? [p.link] : []));
 
-/** Makes the object a Mecanum wheel part, for a problem that has that way out. */
+/** The way out of a problem that the app has one for: a Mecanum wheel part for a wheel that is none, a closed mesh for an open one. */
 function Fix({ problem }: { problem: Problem }) {
-  if (problem.fix !== 'mecanum-wheel' || !problem.link) return null;
-  const link = problem.link;
+  const busy = useEditor((s) => s.busy);
+  const { fix, link } = problem;
+  if (!fix || !link) return null;
+  if (fix === 'repair') {
+    return (
+      <button type="button" className="chip" disabled={Boolean(busy)} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects([link])}>
+        {tr('Repair')}
+      </button>
+    );
+  }
   return (
     <button type="button" className="chip" title={tr('Replaces the object with a Mecanum wheel part of its size')} onClick={() => replaceWithMecanum(link)}>
       {tr('Replace')}
@@ -43,6 +51,7 @@ export function ChecksPanel() {
   const { problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
   const picked = useEditor((s) => s.joint ?? s.sensor ?? (s.selection.length === 1 ? s.selection[0] : null));
+  const busy = useEditor((s) => s.busy);
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (kind: string) => setOpen((o) => (o.includes(kind) ? o.filter((k) => k !== kind) : [...o, kind]));
   return (
@@ -85,6 +94,11 @@ export function ChecksPanel() {
                   <span>{g.text}</span>
                   <ChevronIcon />
                 </button>
+                {p.fix === 'repair' && (
+                  <button type="button" className="chip" disabled={Boolean(busy)} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects(g.problems.map((q) => q.link!))}>
+                    {tr('Repair all')}
+                  </button>
+                )}
                 {shown && (
                   <ul className="problem-names" aria-label={plural(g.problems.length, '{n} warning', '{n} warnings')}>
                     {g.problems.map((q) => {

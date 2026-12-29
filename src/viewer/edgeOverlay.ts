@@ -31,7 +31,7 @@ export class EdgeOverlay {
   private hot: number | null = null;
   private lines: Line2[] = [];
   /** The edges `lines` were made for. */
-  private drawn: EdgeLine[] | null = null;
+  private drawn: Pick<EdgeLine, 'points'>[] | null = null;
   /** Made once and kept: with its last material gone a shader is let go, and making it again holds up a frame. */
   private readonly materials = Object.fromEntries(
     Object.entries(LOOKS).map(([look, { linewidth, opacity }]) => [look, new LineMaterial({ linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })]),
@@ -64,7 +64,7 @@ export class EdgeOverlay {
       }
     }
     const { theme } = this.stage.options;
-    for (const look of Object.keys(LOOKS) as Look[]) this.materials[look].color.set(look !== 'hot' ? THEMES[theme].accent : theme === 'dark' ? 0xffffff : 0x1b1f27);
+    for (const look of Object.keys(LOOKS) as Look[]) this.materials[look].color.set(look !== 'hot' ? (o.holes ? THEMES[theme].picked : THEMES[theme].accent) : theme === 'dark' ? 0xffffff : 0x1b1f27);
     const [picked, others] = [new Set(o.picked), new Set(o.others)];
     this.lines.forEach((line, i) => {
       const mine = picked.has(i);
@@ -79,6 +79,18 @@ export class EdgeOverlay {
     toMatrix4(frameMatrix(node), this.holder.matrix);
     this.holder.matrix.scale(new Vector3(...flipSigns(node.flip)));
     this.holder.updateMatrixWorld(true);
+  }
+
+  /** Where the ring numbered `line` is, how far it reaches, and which way out of the object it faces (it is wound as its cap is). */
+  ring(line: number): { center: Vector3; radius: number; out: Vector3 } | null {
+    const points = this.drawn?.[line]?.points;
+    if (!points) return null;
+    const at = Array.from({ length: points.length / 3 - 1 }, (_, i) => new Vector3().fromArray(points, i * 3).applyMatrix4(this.holder.matrix));
+    const center = at.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(at.length);
+    const out = new Vector3();
+    at.forEach((p, i) => out.add(p.clone().sub(center).cross(at[(i + 1) % at.length].clone().sub(center))));
+    if (this.holder.matrix.determinant() < 0) out.negate();
+    return { center, radius: Math.max(...at.map((p) => p.distanceTo(center))), out: out.normalize() };
   }
 
   /** The number of the edge under the pointer: the nearest on screen that nothing stands in front of. */

@@ -1,14 +1,15 @@
 import type { EdgeLine } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
 import type { MeshData } from '../geometry/mesh';
+import type { Fill } from '../geometry/repair';
 import { tr, WORKER_LANGUAGE } from '../i18n';
 import type { Companion } from '../io/import';
 import { isTextAsset } from '../model/geomKey';
 import type { Bounds } from '../model/math';
-import type { Asset, PartNode, SceneNode } from '../model/types';
+import type { Asset, ImportNode, PartNode, SceneNode } from '../model/types';
 import type { CollisionKind } from '../robot/types';
 import type { ImportResult } from './importing';
-import type { BuildResult, ColoredExport, ExportResult, LinkGeometry, LinkProperties, StepExport, TrackLooks, WorkerRequest, WorkerResponse } from './protocol';
+import type { BuildResult, ColoredExport, ExportResult, LinkGeometry, LinkProperties, Repaired, StepExport, TrackLooks, WorkerRequest, WorkerResponse } from './protocol';
 
 interface Waiting {
   resolve: (value: never) => void;
@@ -188,6 +189,16 @@ export class GeometryClient {
   /** The edges of an object that can be rounded or chamfered, in its own frame at its size; null for a mesh that is not watertight. */
   edgeLines(node: SceneNode): Promise<EdgeLine[] | null> {
     return this.send({ type: 'edgeLines', node });
+  }
+
+  /** An imported mesh closed as far as it can be, by its key among the assets. */
+  repair(asset: string, fill: Fill): Promise<Repaired> {
+    return this.send({ type: 'repair', asset, fill });
+  }
+
+  /** The holes a repair leaves open in an imported object, each a closed line in its own frame at its size. */
+  openRims(node: ImportNode): Promise<Float32Array[]> {
+    return this.send({ type: 'openRims', node });
   }
 
   /** A part's box in its generator's own frame (built geometry is otherwise centered). */

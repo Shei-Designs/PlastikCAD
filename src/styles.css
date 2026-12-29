@@ -3718,6 +3718,11 @@ kbd {
   gap: 4px;
 }
 
+.problem.several > .chip {
+  align-self: flex-start;
+  margin-left: 24px;
+}
+
 .problem-group {
   display: flex;
   align-items: flex-start;
