@@ -155,6 +155,8 @@ export function cancelLoopMotors(): void {
 /** Starts the test drive, once any loop has its motors. */
 export async function testDrive(): Promise<void> {
   if (!(await askLoopMotors())) return;
+  // The list of checks makes way for the robot, and on a tablet for the pad that turns it.
+  set({ checks: false });
   await sim.start(getState().doc);
 }
 

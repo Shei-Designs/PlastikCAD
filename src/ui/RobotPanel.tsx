@@ -245,6 +245,7 @@ export function RobotExport() {
           <button type="button" className={errors ? 'export-note problems error' : 'export-note problems warn'} title={tr('Shows what the checks found')} aria-expanded={checks} onClick={() => showChecks(!checks)}>
             <WarningIcon />
             <span className="clip">{status}</span>
+            <ChevronIcon />
           </button>
         ) : (
           <p className="export-note">{status}</p>

@@ -931,7 +931,6 @@ export function Viewport() {
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}
       {loopMotors && <LoopMotorsPanel />}
-      {robot && checks && <ChecksPanel />}
       <DrivePads />
 
       <div className="corner">
@@ -943,6 +942,7 @@ export function Viewport() {
           </div>
         ))}
         </div>
+        {robot && checks && <ChecksPanel />}
         {!viewing() && <TransformBox />}
       </div>
 

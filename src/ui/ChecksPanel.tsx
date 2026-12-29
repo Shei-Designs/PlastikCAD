@@ -1,4 +1,4 @@
-// What the checks found, over the plate beside the export they are about: opened from the line over its button. The
+// What the checks found, over the plate, on top of the box of the selection's size: opened from the line over the export button. The
 // problems that stop an export come first, each on its own; warnings of one kind share a line that opens to its links.
 import { useState } from 'react';
 import { plural, tr } from '../i18n';
@@ -46,7 +46,9 @@ export function ChecksPanel() {
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (kind: string) => setOpen((o) => (o.includes(kind) ? o.filter((k) => k !== kind) : [...o, kind]));
   return (
-    <section className="checks-panel" aria-label={tr('Checks')}>
+    <section className={unit === 'in' ? 'checks-panel transform-box inches' : 'checks-panel transform-box'} aria-label={tr('Checks')}>
+      {/* An empty row of the box below, which makes this one exactly as wide in every unit and to a finger. */}
+      <div className="transform-row" aria-hidden="true" />
       <header>
         <span className="array-title">{tr('Checks')}</span>
         <button type="button" className="icon-button" title={tr('Close')} aria-label={tr('Close')} onClick={() => showChecks(false)}>

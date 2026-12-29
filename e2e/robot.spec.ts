@@ -249,6 +249,13 @@ test('warnings of one kind share a line in a list over the plate, which goes to 
   const group = panel.getByRole('button', { name: '3 joints have an Effort or Velocity of 0' });
   await group.click();
   await panel.locator('.problem-names button').nth(1).click();
+  // In the corner of the plate, on top of the box of the selection's size and as wide as it.
+  await store(page, (m) => m.select([m.getState().doc.scene[1].id]));
+  const list = (await panel.boundingBox())!;
+  const size = (await page.getByRole('group', { name: 'Size, position and rotation' }).boundingBox())!;
+  expect([list.x, list.width]).toEqual([size.x, size.width]);
+  expect(list.y + list.height).toBeLessThan(size.y);
+  await panel.locator('.problem-names button').nth(1).click();
   // The list stays as it is gone through, and the joint's own panel says it at its head.
   const own = page.locator('.inspector .problems.own .problem');
   await expect(own).toContainText('Effort or Velocity is 0');
