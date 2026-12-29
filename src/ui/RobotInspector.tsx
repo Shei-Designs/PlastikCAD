@@ -11,14 +11,14 @@ import type { SceneNode, Vec3 } from '../model/types';
 import { inertialInOwn, inertialOf, massOf, principalMoments } from '../robot/inertia';
 import type { MeshProperties, Tensor } from '../robot/inertia';
 import { MATERIALS, materialOf } from '../robot/materials';
-import { followFault, hasMotor, jointBetween, jointInDesign, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from '../robot/model';
+import { followFault, jointBetween, jointInDesign, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from '../robot/model';
 import { AS_JOINT, figureSources, MOTORS } from '../robot/motors';
 import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS } from '../robot/types';
 import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
 import { cylinderAlong, cylinderLaid, shapeOf } from '../robot/collision';
 import { mecanumOf } from '../robot/wheels';
 import { isTrack } from '../robot/tracks';
-import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, select, selectJoint, selectSensor, setBase, setControl, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, setScripts, showChecks, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
+import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, select, selectJoint, selectSensor, setBase, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, showChecks, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
 import { rangeOf } from '../robot/kinematics';
 import { sim } from '../state/sim';
 import { lengthFigure, lengthText, unitName } from '../units';
@@ -135,15 +135,16 @@ function Overview() {
         </dl>
       </fieldset>
       <Drive />
-      <Controllers />
       <Test />
     </>
   );
 }
 
-/** How the robot drives: the kind, and each turning joint's part in it. */
+/** How the robot gets about: on wheels, with the drive's type and each turning joint's part in it, or some other way, with the way it faces. */
 function Drive() {
   const { robot, nodes } = useRobot();
+  // A base bolted down goes nowhere. One bolted down after its drive was set still shows it, to take it away.
+  if (robot.base === 'fixed' && !robot.drive) return null;
   const kind = DRIVE_KINDS.find((k) => k.id === robot.drive?.kind);
   const faces = kind && driveJoints(robot.drive).length ? robotForward(robot, new Map(nodes.map((n) => [n.id, n]))) : null;
   const facing = faces ? DIRECTIONS.find((d) => d.vector.every((v, i) => v === faces[i]))?.label : null;
@@ -154,12 +155,28 @@ function Drive() {
       <legend>{trx('robot', 'Drive')}</legend>
       <div className="field inline">
         <label>
-          {tr('Kind')}
-          <Hint text={`${kind?.help ?? tr('How the robot moves on its wheels; the exports write the matching plugin and motors.')} ${facing ? tr('The wheel labels set which way is forward: this robot faces {direction}.', { direction: facing }) : tr('The wheel labels set which way is forward.')}`} />
+          {tr('Moves on')}
+          <Hint text={tr('Sets whether wheels drive the robot, or its joints do: legs, an arm, a propeller.')} />
         </label>
-        <Select value={robot.drive?.kind ?? 'none'} label={tr('Drive kind')} options={[{ value: 'none', label: trx('drive', 'None') }, ...DRIVE_KINDS.map((k) => ({ value: k.id, label: k.name }))]} onChange={(v) => setDriveKind(v === 'none' ? null : (v as DriveKind))} />
+        <div className="segmented small" role="radiogroup" aria-label={tr('Moves on')}>
+          <button type="button" role="radio" aria-checked={Boolean(kind)} className={kind ? 'on' : ''} onClick={() => !kind && setDriveKind('differential')}>
+            {tr('Wheels')}
+          </button>
+          <button type="button" role="radio" aria-checked={!kind} className={kind ? '' : 'on'} onClick={() => kind && setDriveKind(null)}>
+            {tr('Legs or other')}
+          </button>
+        </div>
       </div>
-      {!kind && robot.base === 'free' && (
+      {kind && (
+        <div className="field inline">
+          <label>
+            {tr('Drive type')}
+            <Hint text={`${kind.help} ${facing ? tr('The wheel labels set which way is forward: this robot faces {direction}.', { direction: facing }) : tr('The wheel labels set which way is forward.')}`} />
+          </label>
+          <Select value={kind.id} label={tr('Drive type')} options={DRIVE_KINDS.map((k) => ({ value: k.id, label: k.name }))} onChange={(v) => setDriveKind(v as DriveKind)} />
+        </div>
+      )}
+      {!kind && (
         <div className="field inline">
           <label>
             {tr('Forward')}
@@ -200,33 +217,6 @@ function Drive() {
             ))}
           </ul>
         ))}
-    </fieldset>
-  );
-}
-
-/** Whether the joints outside the drive go under ros2_control. */
-function Controllers() {
-  const { robot } = useRobot();
-  const driven = new Set(driveJoints(robot.drive));
-  const rest = robot.joints.filter((j) => hasMotor(j) && !driven.has(j.id));
-  return (
-    <fieldset className="group">
-      <legend>{tr('Controllers')}</legend>
-      <label className="field inline">
-        <span className="switch-label">
-          {tr('Controllers for the other joints')}
-          <Hint text={tr('Writes ros2_control over every actuated joint that is not in the drive, with a joint trajectory controller (arm_controller) and a joint state broadcaster.')} />
-        </span>
-        <input type="checkbox" className="switch" checked={robot.control} onChange={(e) => setControl(e.target.checked)} />
-      </label>
-      {robot.control && rest.length > 0 && <p className="export-note">{rest.map((j) => j.name).join(', ')}</p>}
-      <label className="field inline">
-        <span className="switch-label">
-          {tr('Starter scripts')}
-          <Hint text={tr('Writes drive.py, a Gymnasium env.py and train.py beside the MuJoCo model.')} />
-        </span>
-        <input type="checkbox" className="switch" checked={robot.scripts !== false} onChange={(e) => setScripts(e.target.checked)} />
-      </label>
     </fieldset>
   );
 }
