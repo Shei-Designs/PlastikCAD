@@ -8,7 +8,7 @@ import { initKernel, measure, robotGeometry, setAssets } from '../geometry/kerne
 import { encodeFloat32, encodeUint32 } from '../io/base64';
 import { makeGroup } from '../model/ops';
 import type { Doc, SceneNode } from '../model/types';
-import { defaultLink } from '../robot/types';
+import { defaultJoint, defaultLink, emptyRobot } from '../robot/types';
 import { buildMjcfModel, buildRobotPackage } from '../robot/export';
 import type { DriveSpec } from '../robot/export';
 import { checkRobot } from '../robot/check';
@@ -699,7 +699,44 @@ describe('the arm', () => {
 /** How high the base link's frame is in the design, in meters: the middle of the base object. */
 const bodyHeight = (doc: Doc): number => doc.scene.find((n) => n.id === doc.robot!.root)!.pos[2] / 1000;
 
+describe('a light leg with a strong motor', () => {
+  it('goes where it is told and stands still there, held in the air', () => {
+    // A 5 kg body and a 20 g calf: the knee is fitted to the body it carries, hundreds of times the calf.
+    const doc = emptyDoc();
+    const box = (id: string, z: number, size: [number, number, number]): SceneNode => ({ id, name: id, type: 'shape', shape: 'box', params: {}, pos: [0, 0, z], rot: [0, 0, 0], size, hole: false, color: '#888888' });
+    doc.scene = [box('trunk001', 300, [300, 200, 100]), box('calf0001', 200, [10, 10, 100])];
+    const weighing = (node: string, grams: number) => ({ ...defaultLink(node), mass: { kind: 'measured' as const, grams } });
+    doc.robot = { ...emptyRobot(), root: 'trunk001', links: [weighing('trunk001', 5000), weighing('calf0001', 20)], joints: [{ ...defaultJoint('knee0001', 'knee', 'trunk001', 'calf0001', [0, 0, 50]), axis: [0, 1, 0], effort: 36, velocity: 90, damping: 1.1 }] };
+    const { sim } = simulate(doc);
+    sim.hold(true);
+    for (const to of [0.5, 0]) {
+      sim.setTarget('knee_servo', to);
+      sim.step(1.5);
+      expect(sim.jointValue('knee')).toBeCloseTo(to, 1);
+      for (let i = 0; i < 50; i++) {
+        const was = sim.jointValue('knee');
+        sim.step(0.002);
+        expect(Math.abs(sim.jointValue('knee') - was)).toBeLessThan(1e-4);
+      }
+    }
+    sim.dispose();
+  });
+});
+
 describe('the quadruped', () => {
+  it('starts on its feet wherever above or under the plate it was built', () => {
+    const doc = make('quadruped');
+    const height = bodyHeight(doc);
+    for (const by of [-67, 40]) {
+      const moved = { ...doc, scene: doc.scene.map((n) => ({ ...n, pos: [n.pos[0], n.pos[1], n.pos[2] + by] as SceneNode['pos'] })) };
+      const { sim, base } = simulate(moved);
+      expect(position(sim, base)[2]).toBeCloseTo(height, 3);
+      sim.step(1);
+      expect(Math.abs(position(sim, base)[2] - height)).toBeLessThan(0.01);
+      sim.dispose();
+    }
+  });
+
   it('stands on its feet', () => {
     const doc = make('quadruped');
     const { sim, base } = simulate(doc);

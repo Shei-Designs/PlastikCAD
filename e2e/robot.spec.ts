@@ -217,11 +217,15 @@ test('joints are picked together in the tree and changed at once, and the import
   await expect(panel.getByRole('heading', { name: '3 joints' })).toBeVisible();
   const types = () => store(page, (m) => m.getState().doc.robot!.joints.slice(1, 6).map((j) => j.type));
   const effort = panel.getByRole('textbox', { name: 'Effort' });
+  // The app fits their motors until a figure is typed.
+  const motor = panel.getByRole('combobox', { name: 'Motor' });
+  await expect(motor.locator('option:checked')).toHaveText('Automatic');
   await effort.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('7');
   await page.keyboard.press('Enter');
   expect(await store(page, (m) => m.getState().doc.robot!.joints.filter((j) => j.effort === 7).length)).toBe(3);
+  await expect(motor.locator('option:checked')).toHaveText('Custom');
   await panel.getByRole('radio', { name: 'Fixed' }).click();
   expect(await types()).toEqual(['revolute', 'fixed', 'fixed', 'fixed', 'revolute']);
   await expect(effort).toHaveCount(0);
