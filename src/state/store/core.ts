@@ -16,6 +16,7 @@ import { nearestSnap } from '../../units';
 import type { Unit } from '../../units';
 import type { Solved } from '../../robot/kinematics';
 import { pruned } from '../../robot/model';
+import type { Hole } from '../../geometry/repair';
 import type { EdgeLine } from '../../geometry/edges';
 import type { Feature, FeatureKind } from '../../geometry/features';
 import { picksStand } from '../../viewer/picks';
@@ -104,10 +105,10 @@ export interface EditorState {
    */
   edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; smooth: boolean; key: string; lines: EdgeLine[] | null } | null;
   /**
-   * The holes left in the repaired mesh of `node`, to be filled at a click: closed lines in its own frame, null while
-   * they are looked for (`key` says of what). `rest` are the objects that come after it.
+   * The holes left in the repaired mesh of `node`, to be filled or left: null while they are looked for (`key` says of
+   * what). `at` is the one asked about; those before it were left. `rest` are the objects that come after this one.
    */
-  repairing: { node: string; rest: string[]; key: string; rims: Float32Array[] | null } | null;
+  repairing: { node: string; rest: string[]; key: string; holes: Hole[] | null; at: number } | null;
   /** The phone's viewer: how the design on show is scaled; null as it was opened. Never saved. */
   scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */

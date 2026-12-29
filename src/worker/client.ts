@@ -1,7 +1,7 @@
 import type { EdgeLine } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
 import type { MeshData } from '../geometry/mesh';
-import type { Fill } from '../geometry/repair';
+import type { Fill, Hole } from '../geometry/repair';
 import { tr, WORKER_LANGUAGE } from '../i18n';
 import type { Companion } from '../io/import';
 import { isTextAsset } from '../model/geomKey';
@@ -196,9 +196,9 @@ export class GeometryClient {
     return this.send({ type: 'repair', asset, fill });
   }
 
-  /** The holes a repair leaves open in an imported object, each a closed line in its own frame at its size. */
-  openRims(node: ImportNode): Promise<Float32Array[]> {
-    return this.send({ type: 'openRims', node });
+  /** The holes a repair leaves open in an imported object, with what would fill them, in its own frame at its size. */
+  openHoles(node: ImportNode): Promise<Hole[]> {
+    return this.send({ type: 'openHoles', node });
   }
 
   /** A part's box in its generator's own frame (built geometry is otherwise centered). */

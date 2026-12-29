@@ -1,7 +1,7 @@
 // Closing an open mesh, so that it can be weighed, cut and joined as a solid. The kernel takes a mesh as closed when
 // every edge is run along as often one way as the other. Where a file's mesh fails that, corners that nearly meet are
 // joined, faces given twice are dropped, faces wound against their neighbors are turned, and what is still open is
-// a set of rims, each capped. A rim that is small or flat has one sensible cap; a wide one that is not is the
+// a set of rims, each capped. A rim that is small, flat or a narrow slit has one sensible cap; a wide one that is not is the
 // user's to judge, so it is left and told of.
 import earcut from 'earcut';
 import type { Vec3 } from '../model/types';
@@ -9,6 +9,12 @@ import type { MeshWithUV } from './mesh';
 
 /** The rim of a hole: its corners in order, in the mesh's own coordinates. */
 export type Rim = Vec3[];
+
+/** A hole as it is shown: its rim as a closed line, and the corners of the triangles that would fill it, three by three. */
+export interface Hole {
+  points: Float32Array;
+  cap: Float32Array;
+}
 
 export interface Repair {
   mesh: MeshWithUV;
@@ -27,6 +33,8 @@ const JOIN = 2e-5;
 const SMALL = 0.12;
 /** A longer one is capped if its corners lie within this part of its own length of one plane. */
 const FLAT = 0.01;
+/** So is a slit, however long: the surface across it is this narrow on average, as a part of the mesh's size. */
+const NARROW = 0.01;
 /** Rims of up to this many corners are capped by the smallest surface across them, whose cost goes up with the cube. */
 const MANY = 120;
 
@@ -37,7 +45,7 @@ const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 /** One number for a run from corner `a` to corner `b`. */
 const run = (a: number, b: number): number => a * 0x4000000 + b;
 
-/** Which rims are capped besides the small and the flat ones: none, all, or those of these numbers among the ones a repair leaves open. */
+/** Which rims are capped besides the small, the flat and the narrow ones: none, all, or those of these numbers among the ones a repair leaves open. */
 export type Fill = 'safe' | 'all' | number[];
 
 /** Closes what can be closed. The same mesh is always gone about in the same order, so a rim keeps its number. */
@@ -73,14 +81,15 @@ export function repairMesh(mesh: MeshWithUV, fill: Fill = 'safe'): Repair {
   let filled = 0;
   for (const rim of rimsOf(faces)) {
     const corners = rim.map(at);
-    if (!cappable(corners, size)) {
+    const cap = capOf(corners);
+    if (!cappable(corners, cap, size)) {
       const number = wide++;
       if (fill === 'safe' || (fill !== 'all' && !fill.includes(number))) {
         open.push(corners);
         continue;
       }
     }
-    for (const [a, b, c] of capOf(corners)) {
+    for (const [a, b, c] of cap) {
       added.push(rim[a], rim[b], rim[c]);
       wears.push(rim[0]);
     }
@@ -328,9 +337,11 @@ function across(rim: Rim): Vec3 {
   return n;
 }
 
-function cappable(rim: Rim, size: number): boolean {
+function cappable(rim: Rim, cap: [number, number, number][], size: number): boolean {
   const round = around(rim);
   if (round <= size * SMALL) return true;
+  const area = cap.reduce((sum, [a, b, c]) => sum + length(cross(sub(rim[b], rim[a]), sub(rim[c], rim[a]))) / 2, 0);
+  if ((2 * area) / round <= size * NARROW) return true;
   const n = across(rim);
   const l = length(n);
   if (!(l > 0)) return false;
@@ -339,7 +350,7 @@ function cappable(rim: Rim, size: number): boolean {
 }
 
 /** Triangles across a rim, by the numbers of its corners. */
-function capOf(rim: Rim): [number, number, number][] {
+export function capOf(rim: Rim): [number, number, number][] {
   const n = rim.length;
   if (n === 3) return [[0, 1, 2]];
   if (n > MANY) return flatCap(rim);

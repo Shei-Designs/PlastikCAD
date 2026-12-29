@@ -2,7 +2,7 @@
 // the picked ones lit. The object is drawn with its edges finished, so an edge
 // is taken by where it is on screen and not by what is hit under the pointer:
 // where the edge was there may be nothing left.
-import { Group, Vector2, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2, Vector3 } from 'three';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -37,6 +37,9 @@ export class EdgeOverlay {
     Object.entries(LOOKS).map(([look, { linewidth, opacity }]) => [look, new LineMaterial({ linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })]),
   ) as Record<Look, LineMaterial>;
   private readonly holder = new Group();
+  /** What would fill the hole asked about, by its number; the others are only outlined. */
+  private readonly caps = new Map<number, Mesh<BufferGeometry, MeshBasicMaterial>>();
+  private readonly capMaterials = [0.4, 0.65].map((opacity) => new MeshBasicMaterial({ transparent: true, opacity, side: DoubleSide, depthTest: false, depthWrite: false }));
 
   constructor(
     private readonly stage: Pick<Stage, 'overlay' | 'camera' | 'raycaster' | 'renderer' | 'events' | 'options' | 'height' | 'requestRender'>,
@@ -57,6 +60,13 @@ export class EdgeOverlay {
     this.place();
     if (!this.drawn) {
       this.drawn = o.lines;
+      o.lines.forEach(({ cap }, i) => {
+        if (!cap) return;
+        const mesh = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(cap, 3)), this.capMaterials[0]);
+        mesh.renderOrder = 12;
+        this.caps.set(i, mesh);
+        this.holder.add(mesh);
+      });
       for (const { points } of o.lines) {
         const line = new Line2(new LineGeometry().setPositions(points), this.materials.offered);
         this.lines.push(line);
@@ -66,6 +76,11 @@ export class EdgeOverlay {
     const { theme } = this.stage.options;
     for (const look of Object.keys(LOOKS) as Look[]) this.materials[look].color.set(look !== 'hot' ? (o.holes ? THEMES[theme].picked : THEMES[theme].accent) : theme === 'dark' ? 0xffffff : 0x1b1f27);
     const [picked, others] = [new Set(o.picked), new Set(o.others)];
+    for (const material of this.capMaterials) material.color.set(THEMES[theme].picked);
+    this.caps.forEach((cap, i) => {
+      cap.visible = picked.has(i);
+      cap.material = this.capMaterials[i === this.hot ? 1 : 0];
+    });
     this.lines.forEach((line, i) => {
       const mine = picked.has(i);
       line.material = this.materials[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : 'offered'];
@@ -123,7 +138,16 @@ export class EdgeOverlay {
       if (best) near.push(best);
     });
     near.sort((x, y) => x.distance - y.distance);
-    return near.find((n) => this.inView(n.point))?.line ?? null;
+    return near.find((n) => this.inView(n.point))?.line ?? this.pickCap(at, rect);
+  }
+
+  /** The number of the hole whose filling is under the pointer. It is drawn over everything, so it is taken through everything. */
+  private pickCap(at: Vector2, rect: DOMRect): number | null {
+    const shown = [...this.caps].filter(([, cap]) => cap.visible);
+    if (!shown.length) return null;
+    const caster = new Raycaster();
+    caster.setFromCamera(new Vector2((at.x / rect.width) * 2 - 1, 1 - (at.y / rect.height) * 2), this.stage.camera);
+    return shown.find(([, cap]) => caster.intersectObject(cap).length)?.[0] ?? null;
   }
 
   /** Whether nothing stands between the camera and a point on an edge. What the edge's own filling adds in front of it does not count. */
@@ -153,13 +177,18 @@ export class EdgeOverlay {
       this.holder.remove(line);
       line.geometry.dispose();
     }
+    for (const cap of this.caps.values()) {
+      this.holder.remove(cap);
+      cap.geometry.dispose();
+    }
+    this.caps.clear();
     this.lines = [];
     this.drawn = null;
   }
 
   dispose(): void {
     this.clear();
-    for (const m of Object.values(this.materials)) m.dispose();
+    for (const m of [...Object.values(this.materials), ...this.capMaterials]) m.dispose();
     this.stage.overlay.remove(this.holder);
   }
 }

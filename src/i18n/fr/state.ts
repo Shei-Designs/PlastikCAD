@@ -202,6 +202,7 @@ export const state: Catalog = {
   'Repairing the mesh…': 'Réparation du maillage…',
   'The mesh to repair is missing.': 'Le maillage à réparer est introuvable.',
   '{name} is a closed mesh now.': '{name} est maintenant un maillage fermé.',
+  '{n} objects have wide holes to decide on.': { one: '{n} objet a un trou large qui attend votre décision.', other: '{n} objets ont des trous larges qui attendent votre décision.' },
   '{n} objects are closed meshes now.': { one: '{n} objet est maintenant un maillage fermé.', other: '{n} objets sont maintenant des maillages fermés.' },
   '{name} is a sheet with no inside, so it cannot be made a closed mesh.': '{name} est une surface sans intérieur\u00a0: impossible d’en faire un maillage fermé.',
   '{name} is too damaged to be closed.': '{name} est trop abîmé pour être fermé.',

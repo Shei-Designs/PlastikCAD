@@ -1,7 +1,7 @@
 import type { Bvh } from '../geometry/bvh';
 import type { EdgeLine, EdgeOutcome } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
-import type { Fill } from '../geometry/repair';
+import type { Fill, Hole } from '../geometry/repair';
 import type { Faces, MeshData, RenderMesh } from '../geometry/mesh';
 import type { Companion } from '../io/import';
 import type { Bounds } from '../model/math';
@@ -32,8 +32,8 @@ export type WorkerRequest =
   | { type: 'edgeLines'; id: number; node: SceneNode }
   /** An imported mesh closed as far as it can be, by its key (see `repairMesh`). */
   | { type: 'repair'; id: number; asset: string; fill: Fill }
-  /** The holes a repair leaves open in an imported object (see `openRims`). */
-  | { type: 'openRims'; id: number; node: ImportNode }
+  /** The holes a repair leaves open in an imported object (see `openHoles`). */
+  | { type: 'openHoles'; id: number; node: ImportNode }
   /** Bounds of a part as its generator makes it, before it is centered: where its origin sits in its box. */
   | { type: 'partBox'; id: number; node: PartNode }
   /** A Track part in the pieces that move against each other, for a test drive to show its belt run; null for any other part. */
@@ -175,7 +175,7 @@ export type WorkerResponse =
   | { type: 'measured'; id: number; bounds: Bounds | null }
   | { type: 'edgeLines'; id: number; result: EdgeLine[] | null }
   | { type: 'repaired'; id: number; result: Repaired }
-  | { type: 'openRims'; id: number; result: Float32Array[] }
+  | { type: 'openHoles'; id: number; result: Hole[] }
   | { type: 'partBoxed'; id: number; bounds: Bounds | null }
   | { type: 'trackLooks'; id: number; result: TrackLooks | null }
   | { type: 'exported'; id: number; result: ExportResult }

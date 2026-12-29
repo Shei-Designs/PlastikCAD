@@ -34,36 +34,57 @@ test('a mesh with a side missing is repaired at a click, with its copies, and ta
   expect((await assets())[0]).not.toBe(one);
 });
 
-test('a wide hole is outlined and filled when its outline is clicked', { tag: '@mouse' }, async ({ page }) => {
+test('a wide hole is asked about, and filled as shown when the filling is clicked', { tag: '@mouse' }, async ({ page }) => {
   await openApp(page);
   // The top and the front are gone: one hole, round a corner.
   await bring(page, 'corner.stl', openCube([1, 2]));
-  await page.getByRole('button', { name: 'Repair mesh' }).click();
-  const banner = page.locator('.mode-bar');
-  await expect(banner).toContainText('Click the outline of the hole to fill it');
-  // Escape leaves it as it is.
-  await page.keyboard.press('Escape');
-  await expect(banner).toHaveCount(0);
-  await page.getByRole('button', { name: 'Repair mesh' }).click();
-  await expect(banner).toBeVisible();
+  const bar = page.locator('.mode-bar');
+  const repair = page.getByRole('button', { name: 'Repair mesh' });
+  await repair.click();
+  await expect(bar).toContainText('This hole is wide and not flat');
+  await expect(repair).toBeDisabled();
+  await bar.getByRole('button', { name: 'Leave open' }).click();
+  await expect(bar).toHaveCount(0);
+  await repair.click();
+  await expect(bar).toBeVisible();
   await settled(page);
-  // Across the plate from its middle, which the hole was turned to, the pointer comes to the outline.
+  // The hole was turned to, so its filling is at the middle of the plate.
   const canvas = page.locator('.canvas-host canvas');
   const box = (await canvas.boundingBox())!;
-  let x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  let step = 0;
   await expect
     .poll(async () => {
-      x = x + 6 < box.x + box.width ? x + 6 : box.x + box.width / 2;
-      await page.mouse.move(x, y);
+      await page.mouse.move(x + (step++ % 2), y);
       return canvas.evaluate((e) => e.style.cursor);
-    }, { intervals: [20] })
+    })
     .toBe('pointer');
   await page.mouse.down();
   await page.mouse.up();
   await expect(page.getByText(/is a closed mesh now/)).toBeVisible();
-  await expect(banner).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Repair mesh' })).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  await expect(repair).toHaveCount(0);
+});
+
+test('several wide holes are asked about one by one', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  // Two such corners in one file, the second beside the first.
+  const beside = openCube([1, 2]).replace(/vertex (\d+)/g, (_, x) => `vertex ${Number(x) + 40}`);
+  await bring(page, 'corners.stl', openCube([1, 2]) + beside);
+  const bar = page.locator('.mode-bar');
+  const repair = page.getByRole('button', { name: 'Repair mesh' });
+  await repair.click();
+  await expect(bar).toContainText('Hole 1 of 2');
+  await bar.getByRole('button', { name: 'Leave open' }).click();
+  await expect(bar).toContainText('Hole 2 of 2');
+  await bar.getByRole('button', { name: 'Fill hole' }).click();
+  await expect(bar).toHaveCount(0);
+  // The one that was left is still there to be filled.
+  await repair.click();
+  await expect(bar).toContainText('This hole is wide');
+  await bar.getByRole('button', { name: 'Fill hole' }).click();
+  await expect(page.getByText(/is a closed mesh now/)).toBeVisible();
+  await expect(repair).toHaveCount(0);
 });
 
 test('a single sheet is told of and left alone', { tag: '@mouse' }, async ({ page }) => {

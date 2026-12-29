@@ -1,17 +1,17 @@
 import type { JSX, ReactNode } from 'react';
-import { plural, tr } from '../i18n';
+import { tr } from '../i18n';
 import { rich } from '../i18n/rich';
 import {
   alignOrigins,
   allPicked,
   cancelEditing,
   cancelPlacing,
-  fillRim,
+  fillHole,
   finishEditing,
+  leaveHole,
   pickAllEdges,
   stopAligning,
   stopEdging,
-  stopFilling,
   stopMeasuring,
   useEditor,
 } from '../state/store';
@@ -82,20 +82,32 @@ function useMode(): Mode | null {
   if (measuring) {
     return { id: 'measure', Icon: RulerIcon, title: tr('Measure'), text: measuring.picks.length === 1 ? tr('Click another feature to measure to it') : tr('Click a point, edge, face or circle, then another'), buttons: <Done onClick={stopMeasuring} /> };
   }
-  if (repairing?.rims) {
+  if (repairing?.holes) {
+    const { holes, at } = repairing;
+    const many = holes.length > 1;
     return {
       id: 'repair',
       Icon: RepairIcon,
       title: tr('Repair mesh'),
-      text: plural(repairing.rims.length, 'Click the outline of the hole to fill it', 'Click the outline of a hole to fill it · {n} left'),
+      text: many ? tr('Hole {i} of {n} is wide and not flat, so its fill is a guess. Fill it as shown?', { i: at + 1, n: holes.length }) : tr('This hole is wide and not flat, so its fill is a guess. Fill it as shown?'),
       buttons: (
         <>
-          {repairing.rims.length > 1 && (
-            <button type="button" className="chip" disabled={busy} onClick={() => void fillRim('all')}>
-              {tr('Fill all')}
-            </button>
+          {many && (
+            <>
+              <button type="button" className="chip" disabled={busy} onClick={() => leaveHole(true)}>
+                {tr('Leave all')}
+              </button>
+              <button type="button" className="chip" disabled={busy} onClick={() => void fillHole(true)}>
+                {tr('Fill all')}
+              </button>
+            </>
           )}
-          <Done onClick={stopFilling} />
+          <button type="button" className="chip" disabled={busy} onClick={() => leaveHole()}>
+            {tr('Leave open')}
+          </button>
+          <button type="button" className="chip on" disabled={busy} onClick={() => void fillHole()}>
+            {tr('Fill hole')}
+          </button>
         </>
       ),
     };
