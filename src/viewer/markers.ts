@@ -13,9 +13,9 @@ import type { Marker } from './types';
  * that turns freely), or arrowheads both ways for one that slides; a camera's
  * frustum with an "up" mark; a lidar's sweep as an arc with its edge rays; an
  * IMU as a box on a larger triad. Drawn as tubes and cones rather than lines,
- * which WebGL keeps one pixel wide.
+ * which WebGL keeps one pixel wide. A bold one has thicker strokes.
  */
-export function markerObject(mk: Marker, accent: number, dim = false, faint = dim): Group {
+export function markerObject(mk: Marker, accent: number, dim = false, faint = dim, bold = false): Group {
   const group = new Group();
   group.matrixAutoUpdate = false;
   const materials = new Map<string, MeshBasicMaterial>();
@@ -28,7 +28,7 @@ export function markerObject(mk: Marker, accent: number, dim = false, faint = di
     }
     return m;
   };
-  const R = 0.028;
+  const R = bold ? 0.045 : 0.028;
   const put = (geometry: BufferGeometry, color: string | number, at: Vec3, dir?: Vec3, spin?: number) => {
     const mesh = new Mesh(geometry, material(color));
     mesh.position.set(at[0], at[1], at[2]);
@@ -76,7 +76,7 @@ export function markerObject(mk: Marker, accent: number, dim = false, faint = di
     case 'joint': {
       if (mk.type === 'fixed') {
         triad(0.3);
-        cube(0.14, accent);
+        cube(bold ? 0.22 : 0.14, accent);
         break;
       }
       triad(0.3, false);

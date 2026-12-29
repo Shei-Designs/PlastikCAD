@@ -14,11 +14,15 @@ import { alongAxis, snapTo } from './dragMath';
 import { disposeMarker, lightPad, markerObject } from './markers';
 import { THEMES, TOUCH_GRIP_SCALE, axisVector, pixelSize, toMatrix4 } from './stage';
 import type { Stage } from './stage';
+import type { Marker } from './types';
 
 /** On-screen length of a marker's unit, in pixels: the joint axis reaches this far each way from its origin. */
 const MARKER_PIXELS = 60;
 /** The same for the markers of the joints and sensors not picked. */
 const DIM_MARKER_PIXELS = 34;
+
+/** A joint picked together with others, which has no move arrows but stands out as the one picked alone does. */
+const isLit = (marker: Marker): boolean => marker.kind === 'joint' && Boolean(marker.lit);
 
 /** A move arrow (the design's X, Y or Z) or the joint's own axis rod. */
 export type MarkerHandle = 0 | 1 | 2 | 'slide';
@@ -97,7 +101,9 @@ export class RobotOverlay {
       this.dimMarkers.clear();
       this.disposeRays();
       for (const d of dims) {
-        const g = markerObject(d.marker, t.accent, true, !(d.marker.kind === 'joint' && d.marker.lit));
+        // One picked among the others is told from them by its color and its strokes, as well as its size.
+        const lit = isLit(d.marker);
+        const g = markerObject(d.marker, lit ? t.picked : t.accent, true, !lit, lit);
         this.stage.overlay.add(g);
         this.dimMarkers.set(d.id, g);
         if (d.marker.kind === 'lidar' && d.marker.ranges) {
@@ -215,7 +221,7 @@ export class RobotOverlay {
     }
     for (const d of this.stage.options.markers ?? []) {
       const g = this.dimMarkers.get(d.id);
-      if (g) place(g, d.marker.matrix, DIM_MARKER_PIXELS);
+      if (g) place(g, d.marker.matrix, isLit(d.marker) ? MARKER_PIXELS : DIM_MARKER_PIXELS);
       const rays = d.marker.kind === 'lidar' ? this.rays.get(d.id) : undefined;
       if (rays && d.marker.kind === 'lidar' && d.marker.ranges) this.layoutRays(rays, d.marker.matrix, d.marker.hfov, d.marker.ranges);
       if (g && d.marker.kind === 'touch') lightPad(g, Boolean(d.marker.pressed));

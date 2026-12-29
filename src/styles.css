@@ -1588,12 +1588,13 @@ select:hover {
 .corner {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  /* On top of the picked camera's picture, which is drawn in the same corner (see Viewer.drawPreview). */
+  bottom: calc(12px + var(--preview, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
-  max-height: calc(100% - 64px);
+  max-height: calc(100% - 64px - var(--preview, 0px));
   pointer-events: none;
 }
 
@@ -3671,6 +3672,123 @@ kbd {
   border-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 
+/* Over the plate, on top of the box of the selection's size and as wide as it. What it says wraps at that width and does not widen it. */
+.checks-panel {
+  gap: 8px;
+  min-height: 0;
+  max-height: 280px;
+  padding: 0 10px 10px;
+  background: var(--panel-raised);
+}
+
+.checks-panel > :not(.transform-row) {
+  width: 0;
+  min-width: 100%;
+}
+
+.checks-panel > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.checks-panel > .problems {
+  overflow-y: auto;
+}
+
+.checks-panel .problem {
+  flex: none;
+}
+
+.checks-panel .empty {
+  margin: 0;
+}
+
+.problem.several {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.problem-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.problem-group > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.problem-group > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.problem-group > svg:last-child {
+  transition: transform 0.15s;
+}
+
+.problem-group[aria-expanded='false'] > svg:last-child {
+  transform: rotate(-90deg);
+}
+
+.problem-names {
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+
+.problem-names button {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem-names button:hover,
+.problem-names button.on {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.problem-names button.on {
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .problem-names button {
+    min-height: 40px;
+  }
+}
+
+/* What they say of the one thing picked: a quiet line under its name, not a box. */
+.problems.own {
+  margin: 0 0 12px;
+}
+
+.problems.own .problem.warn {
+  padding: 0;
+  background: none;
+}
+
 /* The status line over the robot export button doubles as the way to the list. */
 .export-note.problems {
   /* A row, against the `.problems` list it shares a class with. */
@@ -3708,8 +3826,22 @@ kbd {
   color: var(--warn-text);
 }
 
-.export-note.problems:hover {
-  text-decoration: underline;
+/* As a button it lights up like the others under the pointer, and stays lit while the list is open. */
+button.export-note.problems {
+  width: calc(100% + 16px);
+  height: 26px;
+  margin: -2px -8px 4px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+button.export-note.problems:hover,
+button.export-note.problems[aria-expanded='true'] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+button.export-note.problems > .clip {
+  flex: 1;
 }
 
 /* Wide select chips sit on their own in a field row. */
@@ -3788,11 +3920,6 @@ kbd {
 
 .chip.pick.on {
   color: var(--accent-text);
-}
-
-.export-note.problems.warn:hover {
-  text-decoration: none;
-  cursor: default;
 }
 
 /* The wheel joints and their sides, in the robot's control section. */

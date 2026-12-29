@@ -227,6 +227,49 @@ test('joints are picked together in the tree and changed at once, and the import
   await expect(effort).toHaveCount(0);
 });
 
+test('warnings of one kind share a line in a list over the plate, which goes to each of them', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  await store(page, (m) => {
+    for (const name of ['Trunk', 'Hip', 'Thigh', 'Calf']) {
+      m.addShape('box');
+      m.updateSelected((n) => ({ ...n, name }));
+    }
+    m.enterRobotMode();
+    const [trunk, ...rest] = m.getState().doc.scene;
+    m.setRobotRoot(trunk.id);
+    m.updateJoints(rest.map((n) => m.addJoint(trunk.id, n.id)!), { effort: 0 });
+    m.select([]);
+  });
+  await settled(page);
+  const panel = page.locator('.checks-panel');
+  await expect(panel).toHaveCount(0);
+  const line = page.getByRole('button', { name: '3 warnings' });
+  await line.click();
+  await expect(panel.locator('.problem')).toHaveCount(1);
+  const group = panel.getByRole('button', { name: '3 joints have an Effort or Velocity of 0' });
+  await group.click();
+  await panel.locator('.problem-names button').nth(1).click();
+  // In the corner of the plate, on top of the box of the selection's size and as wide as it.
+  await store(page, (m) => m.select([m.getState().doc.scene[1].id]));
+  const list = (await panel.boundingBox())!;
+  const size = (await page.getByRole('group', { name: 'Size, position and rotation' }).boundingBox())!;
+  expect([list.x, list.width]).toEqual([size.x, size.width]);
+  expect(list.y + list.height).toBeLessThan(size.y);
+  await panel.locator('.problem-names button').nth(1).click();
+  // The list stays as it is gone through, and the joint's own panel says it at its head.
+  const own = page.locator('.inspector .problems.own .problem');
+  await expect(own).toContainText('Effort or Velocity is 0');
+  await expect(panel.locator('.problem-names button').nth(1)).toHaveClass('on');
+  await store(page, (m) => m.updateJoint(m.getState().joint!, { effort: 1 }));
+  await expect(own).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: '2 joints have an Effort or Velocity of 0' })).toBeVisible();
+  // Escape lets go of the joint first and then puts the list away.
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+});
+
 test('a link is attached once to each other link, and a second one closes a loop', { tag: '@mouse' }, async ({ page }) => {
   await openApp(page);
   await store(page, (m) => {
@@ -534,7 +577,9 @@ test.describe('a mecanum drive on wheels that are not the part', { tag: '@mouse'
     });
     await settled(page);
     const wheels = () => store(page, (m) => m.getState().doc.scene.flatMap((n) => (n.type === 'part' ? [{ name: n.name, part: n.part, size: n.params.size, hand: n.params.hand, box: n.size.map((x) => Math.round(x * 10) / 10) }] : [])));
-    const faults = page.locator('.inspector .problem.error', { hasText: 'not a Mecanum wheel part' });
+    const checks = page.locator('.checks-panel');
+    await page.getByRole('button', { name: '4 problems to fix' }).click();
+    const faults = checks.locator('.problem.error', { hasText: 'not a Mecanum wheel part' });
     await expect(faults).toHaveCount(4);
     const before = await wheels();
     expect(before.every((w) => w.part === 'wheel')).toBe(true);
@@ -566,7 +611,7 @@ test.describe('a mecanum drive on wheels that are not the part', { tag: '@mouse'
       await expect(faults).toHaveCount(left - 1);
     }
     await settled(page);
-    await expect(page.locator('.inspector .problem.error')).toHaveCount(0);
+    await expect(checks.locator('.problem.error')).toHaveCount(0);
     // Each is the 100 mm wheel where the plain one stood, of the hand its corner wants, on the joint and in the part of the drive it had.
     const after = await wheels();
     expect(after.map((w) => w.name)).toEqual(before.map((w) => w.name));
@@ -657,7 +702,7 @@ test.describe('a rover on tracks', { tag: '@mouse' }, () => {
     expect(left.joint.axis.map((v) => Math.abs(v))).toEqual([0, 1, 0]);
     await settled(page);
     // Both tracks are tracks to the checks: nothing is faulted.
-    await expect(page.locator('.inspector .problem')).toHaveCount(0);
+    await expect(page.locator('.export-note.problems')).toHaveCount(0);
 
     // A track collides as the wheels that stand in for its belt, or as nothing.
     await store(page, (m, id) => m.select([id]), made);

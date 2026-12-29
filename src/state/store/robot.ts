@@ -11,7 +11,8 @@ import type { Doc, SceneNode, Vec3 } from '../../model/types';
 import * as platform from '../../platform';
 import { tell } from '../../ui/ask';
 import { geometry } from '../geometry';
-import { checkRobot } from '../../robot/check';
+import { narrowWindow } from '../persist';
+import { checkRobot, gathered } from '../../robot/check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, EXPORT_FORMATS, packageName } from '../../robot/export';
 import type { ExportFormat } from '../../robot/export';
 import { EXACT_FIT, fitFollowers, solvePose } from '../../robot/kinematics';
@@ -27,7 +28,7 @@ import { DRIVE_KINDS, defaultJoint, defaultSensor, SENSOR_KINDS } from '../../ro
 import type { DriveKind, DriveRole, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../../robot/types';
 import { massProps } from '../massProps';
 import { sim } from '../sim';
-import { commit, endMerge, endWork, fail, getState, notify, previewingAlign, record, set, startWork } from './core';
+import { setPrefs, commit, endMerge, endWork, fail, getState, notify, previewingAlign, record, set, startWork } from './core';
 import type { EditorState } from './core';
 import { cancelPlacing } from './placing';
 import { cancelMate } from './parts';
@@ -49,9 +50,15 @@ export function enterRobotMode(): void {
 export function leaveRobotMode(): void {
   if (getState().aligning) stopAligning();
   cancelLoopMotors();
-  set({ robot: false, joint: null, sensor: null, jointPick: null, pose: null });
+  set({ robot: false, checks: false, joint: null, sensor: null, jointPick: null, pose: null });
 }
 export const toggleRobotMode = (): void => (getState().robot ? leaveRobotMode() : enterRobotMode());
+
+/** Opens the list of what the checks found, or puts it away. On a narrow window the left panel lies over the plate, so it makes way. */
+export function showChecks(open: boolean): void {
+  set({ checks: open });
+  if (open && narrowWindow() && getState().prefs.leftPanel) setPrefs({ leftPanel: false });
+}
 
 export function selectJoint(id: string | null): void {
   if (getState().aligning) stopAligning();
@@ -148,6 +155,8 @@ export function cancelLoopMotors(): void {
 /** Starts the test drive, once any loop has its motors. */
 export async function testDrive(): Promise<void> {
   if (!(await askLoopMotors())) return;
+  // The list of checks makes way for the robot, and on a tablet for the pad that turns it.
+  set({ checks: false });
   await sim.start(getState().doc);
 }
 
@@ -529,6 +538,7 @@ async function writeRobot(format: ExportFormat): Promise<boolean> {
     const errors = problems.filter((p) => p.level === 'error');
     if (errors.length === 0) return false;
     set({ selection: [], joint: null, sensor: null });
+    showChecks(true);
     await tell({ title: tr('Robot'), text: `${plural(errors.length, 'One problem stops the export.', '{n} problems stop the export.')} ${errors[0].text}`, actions: [mark('OK')] });
     return true;
   };
@@ -536,7 +546,7 @@ async function writeRobot(format: ExportFormat): Promise<boolean> {
   if (await stop(problems)) return false;
   // What goes out and what the checks warn of, before anything is written. Ignored objects are said in the sentence, not listed.
   const unreached = new Set(spanningTree(robot, nodes.map((n) => n.id)).unreached);
-  const lines = problems.filter((p) => !(p.link && unreached.has(p.link))).map((p) => inUnit(p.text, getState().prefs.units));
+  const lines = gathered(problems.filter((p) => !(p.link && unreached.has(p.link)))).map((p) => inUnit(p.text, getState().prefs.units));
   const label = EXPORT_FORMATS.find((f) => f.id === format)!.label;
   set({ selection: [], joint: null, sensor: null });
   if ((await tell({ title: tr('Export {format}', { format: label }), text: exportSummary(doc, format, robot), lines, actions: [mark('Export'), mark('Cancel')] })) !== 'Export') return false;

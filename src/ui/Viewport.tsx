@@ -101,6 +101,7 @@ import {
   WarningIcon,
 } from './icons';
 import { ArrayPanel } from './ArrayPanel';
+import { ChecksPanel } from './ChecksPanel';
 import { DrivePads } from './DrivePads';
 import { pressedByTouch, recentTouch, selectOnFocus } from './Fields';
 import { enterByTouch, keyboardAttached, openTouchEntry } from './TouchEntry';
@@ -656,6 +657,7 @@ export function Viewport() {
   const sensor = useEditor((s) => s.sensor);
   const jointPick = useEditor((s) => s.jointPick);
   const loopMotors = useEditor((s) => s.loopMotors);
+  const checks = useEditor((s) => s.checks);
   const state = useMemo(() => ({ doc, robot, joint, joints, sensor, prefs, loopMotors }), [doc, robot, joint, joints, sensor, prefs, loopMotors]);
   // The test drive: while it runs, the links are drawn where the simulation has them.
   useSyncExternalStore(sim.subscribe, sim.getRevision);
@@ -940,6 +942,7 @@ export function Viewport() {
           </div>
         ))}
         </div>
+        {robot && checks && <ChecksPanel />}
         {!viewing() && <TransformBox />}
       </div>
 

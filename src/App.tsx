@@ -41,6 +41,7 @@ import {
   pickAllEdges,
   selectJoint,
   selectSensor,
+  showChecks,
   setHole,
   setPrefs,
   stopAligning,
@@ -131,6 +132,7 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
     else if (s.jointPick) stopJointPick();
     else if (s.joint) selectJoint(null);
     else if (s.sensor) selectSensor(null);
+    else if (s.checks && !s.selection.length && !s.joints.length) showChecks(false);
     else select([]);
   },
 

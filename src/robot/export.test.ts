@@ -7,7 +7,7 @@ import { emptyDoc } from '../model/file';
 import type { Doc, SceneNode } from '../model/types';
 import { loadMujoco, Simulation } from '../sim/mujoco';
 import type { LinkGeometry } from '../worker/protocol';
-import { checkRobot } from './check';
+import { checkRobot, gathered } from './check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, RIM_SECONDS } from './export';
 import type { DriveSpec, RobotPackage } from './export';
 import { meshProperties } from './inertia';
@@ -255,6 +255,18 @@ describe('a center of mass and an inertia typed for a weighed link', () => {
     d.scene = d.scene.map((n) => (n.id === wheel.id ? { ...n, rot: [0, 0, 90] } : n));
     const urdf = text(buildRobotPackage(d, geometry()).files.find((f) => f.name === 'urdf/test_rover.urdf')!.bytes);
     expect(urdf).toMatch(/<inertia ixx="0.000005" ixy="-0.0000001" ixz="-0.0000003" iyy="0.000003" iyz="-0.0000002" izz="0.000003"\/>/);
+  });
+
+  it('warn of several open meshes as one, after what stops the export', () => {
+    const open = new Map([...geometry()].map(([id, g]) => [id, { ...g.props, watertight: false }]));
+    const d = doc();
+    d.robot = { ...d.robot!, root: null };
+    const found = gathered(checkRobot(d, open));
+    expect(found.map((g) => g.problems[0].level)).toEqual([...found.map((g) => g.problems[0].level)].sort());
+    const { text: said, problems } = found.find((g) => g.problems[0].alike?.kind === 'open')!;
+    expect(problems).toHaveLength(d.scene.length);
+    expect(said).toBe(`${d.scene.length} links are not closed meshes, so their mass and inertia are estimates.`);
+    expect(gathered([problems[0]])).toEqual([{ text: problems[0].text, problems: [problems[0]] }]);
   });
 
   it('leave nothing to estimate on an open mesh, and are refused when no body could have them', () => {

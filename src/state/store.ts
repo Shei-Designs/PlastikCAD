@@ -151,6 +151,7 @@ export {
   selectJoint,
   selectJoints,
   toggleJoint,
+  showChecks,
   selectSensor,
   jointSnaps,
   startJointPick,

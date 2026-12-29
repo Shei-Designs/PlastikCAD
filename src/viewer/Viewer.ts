@@ -105,6 +105,8 @@ export class Viewer {
   private triadCamera!: OrthographicCamera;
   /** Where the triad is drawn, from the canvas's bottom-left corner; the view widget around it sets this. */
   private triadOrigin = { x: GIZMO_MARGIN, y: GIZMO_MARGIN };
+  /** How high the preview inset reaches from the foot of the plate, as the page was last told. */
+  private cornerTaken = 0;
   /** The camera the preview inset is drawn from, posed from the picked sensor's frame each draw. */
   private readonly previewCamera = new PerspectiveCamera();
   /** What everything is drawn with for a depth camera's inset: a grey for its distance from the camera, white at `near`, black at `far`. */
@@ -771,6 +773,13 @@ export class Viewer {
     renderer.setViewport(0, 0, width, height);
   }
 
+  /** Tells the page how much of the corner the preview inset takes, so that what else sits there stands on top of it. */
+  private clearCorner(taken: number): void {
+    if (taken === this.cornerTaken) return;
+    this.cornerTaken = taken;
+    this.container.parentElement?.style.setProperty('--preview', `${taken}px`);
+  }
+
   /**
    * The picked camera's picture in the bottom-right corner: the scene from the sensor's frame (it looks along its X, Z up),
    * with its own field of view and clip distances, so what it sees and what the near plane cuts off can be judged.
@@ -779,7 +788,7 @@ export class Viewer {
    */
   private drawPreview(): void {
     const p = this.options.preview;
-    if (!p) return;
+    if (!p) return this.clearCorner(0);
     const { renderer, width, height } = this;
     const aspect = Math.min(Math.max(p.aspect, 0.2), 5);
     let w = Math.min(width * 0.28, 320);
@@ -790,9 +799,10 @@ export class Viewer {
     }
     w = Math.round(w);
     h = Math.round(h);
-    if (w < 40 || h < 30) return;
+    if (w < 40 || h < 30) return this.clearCorner(0);
     const x = width - w - GIZMO_MARGIN;
     const y = width < 600 ? 52 : GIZMO_MARGIN;
+    this.clearCorner(y + h);
     const m = p.matrix;
     const camera = this.previewCamera;
     camera.matrixAutoUpdate = false;

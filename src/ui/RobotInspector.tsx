@@ -18,16 +18,16 @@ import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, Robot
 import { cylinderAlong, cylinderLaid, shapeOf } from '../robot/collision';
 import { mecanumOf } from '../robot/wheels';
 import { isTrack } from '../robot/tracks';
-import type { Problem } from '../robot/check';
-import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, replaceWithMecanum, select, selectJoint, selectSensor, setBase, setControl, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, setScripts, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
+import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, select, selectJoint, selectSensor, setBase, setControl, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, setScripts, showChecks, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
 import { rangeOf } from '../robot/kinematics';
 import { sim } from '../state/sim';
-import { inUnit, lengthFigure, lengthText, unitName } from '../units';
+import { lengthFigure, lengthText, unitName } from '../units';
 import type { Unit } from '../units';
 import { formatNumber, NumberBox, selectOnFocus, SliderField } from './Fields';
 import { Hint } from './Hint';
 import { ChevronIcon, JointIcon, PinIcon, SensorIcon, TrashIcon, WarningIcon } from './icons';
 import { NameField } from './Inspector';
+import { OwnProblems } from './ChecksPanel';
 import { useRobot } from './RobotPanel';
 import { useKeyboardAttached } from './inputMode';
 
@@ -80,33 +80,8 @@ function Select<T extends string>({ value, options, label, onChange, placeholder
   );
 }
 
-function Problems({ problems }: { problems: Problem[] }) {
-  const unit = useEditor((s) => s.prefs.units);
-  if (problems.length === 0) return <p className="empty">{tr('Nothing stands in the way of an export.')}</p>;
-  return (
-    <ul className="problems">
-      {problems.map((p, i) => (
-        <li key={i} className={p.level === 'error' ? 'problem error' : 'problem warn'}>
-          <WarningIcon />
-          <span>{inUnit(p.text, unit)}</span>
-          {(p.link || p.joint || p.sensor) && (
-            <button type="button" className="chip" onClick={() => (p.joint ? selectJoint(p.joint) : p.sensor ? selectSensor(p.sensor) : select([p.link!]))}>
-              {tr('Show')}
-            </button>
-          )}
-          {p.fix === 'mecanum-wheel' && p.link && (
-            <button type="button" className="chip" title={tr('Replaces the object with a Mecanum wheel part of its size')} onClick={() => replaceWithMecanum(p.link!)}>
-              {tr('Replace')}
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Overview() {
-  const { doc, robot, nodes, tree, props, problems } = useRobot();
+  const { doc, robot, nodes, tree, props } = useRobot();
   // The robot is the base and whatever hangs from it; objects no joint reaches are not counted or weighed.
   const attached = tree.order.length ? nodes.filter((n) => tree.order.includes(n.id)) : nodes;
   const total = attached.reduce((sum, n) => {
@@ -162,10 +137,6 @@ function Overview() {
       <Drive />
       <Controllers />
       <Test />
-      <fieldset className="group">
-        <legend>{tr('Checks')}</legend>
-        <Problems problems={problems} />
-      </fieldset>
     </>
   );
 }
@@ -283,7 +254,12 @@ function Test() {
             <button type="button" className="chip" disabled={stopped || !robot.root} title={tr("Builds the robot's MuJoCo model and runs it on the plate")} onClick={() => void testDrive()}>
               {tr('Test drive')}
             </button>
-            {stopped && <p className="export-note">{tr('The problems below stop the test drive, as they do the export.')}</p>}
+            {stopped && (
+              <button type="button" className="export-note problems error" title={tr('Shows what the checks found')} onClick={() => showChecks(true)}>
+                <WarningIcon />
+                <span className="clip">{tr('Problems to fix stop the test drive')}</span>
+              </button>
+            )}
           </div>
         </>
       )}
@@ -564,6 +540,7 @@ function LinkPanel({ node }: { node: SceneNode }) {
           </button>
         )}
       </header>
+      <OwnProblems problems={own} />
       <fieldset className="group">
         <legend>{tr('Mass')}</legend>
         <div className="field">
@@ -731,12 +708,6 @@ function LinkPanel({ node }: { node: SceneNode }) {
           <Select value="" label={tr('Add a sensor')} placeholder={tr('Choose a sensor…')} options={SENSOR_KINDS.map((k) => ({ value: k.id, label: marked(k.name) }))} onChange={(kind) => addSensor(node.id, kind as SensorKind)} />
         </div>
       </fieldset>
-      {own.length > 0 && (
-        <fieldset className="group">
-          <legend>{tr('Checks')}</legend>
-          <Problems problems={own} />
-        </fieldset>
-      )}
     </>
   );
 }
@@ -792,6 +763,7 @@ function JointPanel({ joint }: { joint: RobotJoint }) {
           <TrashIcon />
         </button>
       </header>
+      <OwnProblems problems={own} />
       <fieldset className="group">
         <legend>{tr('Joint')}</legend>
         <div className="field">
@@ -966,12 +938,6 @@ function JointPanel({ joint }: { joint: RobotJoint }) {
               </div>
             </div>
           )}
-        </fieldset>
-      )}
-      {own.length > 0 && (
-        <fieldset className="group">
-          <legend>{tr('Checks')}</legend>
-          <Problems problems={own} />
         </fieldset>
       )}
     </>
@@ -1177,6 +1143,7 @@ function SensorPanel({ sensor }: { sensor: RobotSensor }) {
           <TrashIcon />
         </button>
       </header>
+      <OwnProblems problems={own} />
       <fieldset className="group">
         <legend>{tr('Sensor')}</legend>
         {row(tr('Kind'), <Select value={sensor.kind} label={tr('Kind')} options={SENSOR_KINDS.map((k) => ({ value: k.id, label: marked(k.name) }))} onChange={(id) => updateSensor(sensor.id, { kind: id })} />, kind.help)}
@@ -1250,12 +1217,6 @@ function SensorPanel({ sensor }: { sensor: RobotSensor }) {
           {row(trx('lidar', 'Sweep'), <NumberBox label={trx('lidar', 'Sweep')} value={sensor.lidar.hfov} unit="°" min={1} max={360} step={10} places={1} onChange={(v) => setLidar({ hfov: v }, 'lidar-fov')} />, tr('How wide the sweep is, centered on the X axis.'))}
           {row(tr('Nearest'), <NumberBox label={tr('Nearest range')} value={sensor.lidar.min} unit="mm" length min={1} step={10} places={0} onChange={(v) => setLidar({ min: v }, 'lidar-min')} />)}
           {row(tr('Farthest'), <NumberBox label={tr('Farthest range')} value={sensor.lidar.max} unit="mm" length min={2} step={1000} places={0} onChange={(v) => setLidar({ max: v }, 'lidar-max')} />)}
-        </fieldset>
-      )}
-      {own.length > 0 && (
-        <fieldset className="group">
-          <legend>{tr('Checks')}</legend>
-          <Problems problems={own} />
         </fieldset>
       )}
     </>

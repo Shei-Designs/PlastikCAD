@@ -45,6 +45,11 @@ export const robot: Catalog = {
   'Leave Robot mode': 'Quitter le mode Robot',
 
   // The right panel, nothing picked: the robot, its drive, its controllers (RobotInspector.tsx)
+  'Shows what the checks found': 'Affiche ce que les vérifications ont trouvé',
+  '{n} links are not joined to the base, so they are left out.': { one: '{n} segment n’est pas relié à la base\u00a0: il est laissé de côté.', other: '{n} segments ne sont pas reliés à la base\u00a0: ils sont laissés de côté.' },
+  '{n} links are not closed meshes, so their mass and inertia are estimates.': { one: '{n} segment n’est pas un maillage fermé\u00a0: sa masse et son inertie sont des estimations.', other: '{n} segments ne sont pas des maillages fermés\u00a0: leur masse et leur inertie sont des estimations.' },
+  '{n} joints have an Effort or Velocity of 0, so nothing can move them.': { one: '{n} articulation a un effort ou une vitesse de 0\u00a0: rien ne peut la bouger.', other: '{n} articulations ont un effort ou une vitesse de 0\u00a0: rien ne peut les bouger.' },
+  '{n} links have exact collision meshes that will be slow. A hull is close.': { one: '{n} segment a un maillage de collision exact, qui sera lent. Une enveloppe en est proche.', other: '{n} segments ont des maillages de collision exacts, qui seront lents. Une enveloppe en est proche.' },
   'Nothing stands in the way of an export.': 'Rien ne s’oppose à l’exportation.',
   Show: 'Afficher',
   'Pick a link or a joint on the left to set it up.': 'Choisissez un segment ou une articulation à gauche pour le régler.',
@@ -82,7 +87,7 @@ export const robot: Catalog = {
   Test: 'Essai',
   "Builds the robot's MuJoCo model and runs it on the plate": 'Construit le modèle MuJoCo du robot et le fait tourner sur le plateau',
   'Test drive': 'Lancer l’essai',
-  'The problems below stop the test drive, as they do the export.': 'Les problèmes ci-dessous empêchent l’essai, comme l’exportation.',
+  'Problems to fix stop the test drive': 'Des problèmes à corriger empêchent l’essai',
   'Building the model…': 'Construction du modèle…',
   'Try again': 'Réessayer',
   Stop: 'Arrêter',

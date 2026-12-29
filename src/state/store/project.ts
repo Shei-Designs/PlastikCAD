@@ -244,6 +244,7 @@ export function adopt(doc: Doc, key: string | null): void {
     bin: false,
     robot: false,
     joint: null,
+    checks: false,
     sensor: null,
     jointPick: null,
     loopMotors: null,
