@@ -211,7 +211,7 @@ export {
   exportDesign,
 } from './store/exporting';
 export { repairObjects, findHoles, showHole, leaveHole, fillHole, stopFilling } from './store/repairing';
-export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, pickAllEdges, allPicked, setEdges, removeEdges } from './store/edges';
+export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, pickAllEdges, allPicked, setEdges, removeEdges, sharpen } from './store/edges';
 export {
   startViewer,
   listPhoneProjects,

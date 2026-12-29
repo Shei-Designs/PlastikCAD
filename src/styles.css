@@ -2605,6 +2605,36 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* What failed leads to its object; a way out of it stands below. */
+.notice-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.notice-text:hover {
+  text-decoration: underline;
+}
+
+.notice .chip {
+  border-color: currentColor;
+  background: none;
+  color: inherit;
+}
+
 .notice-close {
   display: grid;
   place-items: center;

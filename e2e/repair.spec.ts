@@ -121,3 +121,28 @@ test('the checks of a robot repair every open link at once', { tag: '@mouse' }, 
   await store(page, (m) => m.undo());
   await expect(page.getByRole('button', { name: '2 warnings' })).toBeVisible();
 });
+
+test('an object that cannot be built says so, can be gone to, and is mended or the message closed', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  await bring(page, 'open.stl', openCube([1]));
+  // Edges to finish on a mesh that is open, as a design changed elsewhere may ask for.
+  const spoil = (size: number) =>
+    store(page, (m, s) => {
+      const [n] = m.getState().doc.scene;
+      m.replaceNodes([{ ...n, edges: [{ style: 'round', size: s, spots: [{ at: [0, 0, 0.5], out: [0, 0, 1] }] }] }]);
+      m.select([]);
+    }, size);
+  await spoil(1);
+  const alert = page.locator('.overlay .notice.error');
+  await expect(alert).toContainText('is not a watertight mesh');
+  await alert.getByRole('button', { name: 'Close' }).click();
+  await expect(alert).toHaveCount(0);
+  // Changed and still failing, it is told of again.
+  await spoil(2);
+  await expect(alert).toHaveCount(1);
+  await alert.getByRole('button', { name: /is not a watertight mesh/ }).click();
+  expect(await store(page, (m) => m.getState().selection.length)).toBe(1);
+  await alert.getByRole('button', { name: 'Make its edges sharp' }).click();
+  await expect(alert).toHaveCount(0);
+  expect(await store(page, (m) => m.getState().doc.scene[0].edges)).toBeUndefined();
+});

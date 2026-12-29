@@ -150,6 +150,12 @@ function withSmooth(set: EdgeSet): EdgeSet {
   return smooth ? { ...rest, smooth } : rest;
 }
 
+/** Makes every edge of an object sharp again: the way out where its finish cannot be made. */
+export function sharpen(id: string): void {
+  const node = nodeOf(id);
+  if (node?.edges && !node.locked) change(node, [], null);
+}
+
 /** Makes the edges of a set sharp again. */
 export function removeEdges(id: string, index: number): void {
   const node = nodeOf(id);

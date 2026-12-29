@@ -93,7 +93,6 @@ import {
   UndoIcon,
   UnghostIcon,
   UngroupIcon,
-  WarningIcon,
 } from './icons';
 import { ArrayPanel } from './ArrayPanel';
 import { ChecksPanel } from './ChecksPanel';
@@ -105,6 +104,7 @@ import type { CommandId } from './keymap';
 import { Popover } from './Popover';
 import { LoopMotorsPanel } from './LoopMotorsPanel';
 import { MatePanel } from './MatePanel';
+import { Failures } from './Failures';
 import { ModeBar } from './ModeBar';
 import { viewing } from '../viewing';
 import { placeReadout } from './readout';
@@ -875,16 +875,6 @@ export function Viewport() {
     viewer.current?.fit(true);
   }, [shownKey, items]);
 
-  const failures = useMemo(() => {
-    const out: string[] = [];
-    for (const node of scene) {
-      const entry = geometry.get(node);
-      if (entry?.state === 'error') out.push(tr('{name}: {message}', { name: node.name, message: entry.message }));
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` changes when a build ends, well or badly
-  }, [scene, revision]);
-
   return (
     <div className="viewport">
       <div
@@ -909,14 +899,7 @@ export function Viewport() {
       <DrivePads />
 
       <div className="corner">
-        <div className="overlay">
-        {failures.map((text) => (
-          <div className="notice error" role="alert" key={text}>
-            <WarningIcon />
-            <span>{text}</span>
-          </div>
-        ))}
-        </div>
+        <Failures />
         {robot && checks && <ChecksPanel />}
         {!viewing() && <TransformBox />}
       </div>
