@@ -11,7 +11,7 @@ import type { SceneNode, Vec3 } from '../model/types';
 import { inertialInOwn, inertialOf, massOf, principalMoments } from '../robot/inertia';
 import type { MeshProperties, Tensor } from '../robot/inertia';
 import { MATERIALS, materialOf } from '../robot/materials';
-import { followFault, hasMotor, jointBetween, jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
+import { followFault, hasMotor, jointBetween, jointInDesign, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from '../robot/model';
 import { AS_JOINT, figureSources, MOTORS } from '../robot/motors';
 import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS } from '../robot/types';
 import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
@@ -1223,17 +1223,20 @@ function SensorPanel({ sensor }: { sensor: RobotSensor }) {
   );
 }
 
+/** The joints of a design with no robot: the same empty list each time. */
+const NONE: RobotJoint[] = [];
+
 export function RobotInspector() {
   const scene = useEditor((s) => s.doc.scene);
   const selection = useEditor((s) => s.selection);
   const jointId = useEditor((s) => s.joint);
-  const joint = useEditor((s) => s.doc.robot?.joints.find((j) => j.id === jointId));
+  const joint = useEditor((s) => robotOf(s.doc).joints.find((j) => j.id === jointId));
   const jointIds = useEditor((s) => s.joints);
-  const joints = useEditor((s) => s.doc.robot?.joints);
+  const joints = useEditor((s) => (s.doc.robot ? robotOf(s.doc).joints : NONE));
   const sensorId = useEditor((s) => s.sensor);
-  const sensor = useEditor((s) => s.doc.robot?.sensors.find((x) => x.id === sensorId));
+  const sensor = useEditor((s) => robotOf(s.doc).sensors.find((x) => x.id === sensorId));
   // Those of the picked that are still there: an undo can take a joint away under them.
-  const together = joints?.filter((j) => jointIds.includes(j.id)) ?? [];
+  const together = joints.filter((j) => jointIds.includes(j.id));
   if (together.length === 1) return <JointPanel joint={together[0]} />;
   if (together.length) return <JointsPanel joints={together} />;
   if (joint) return <JointPanel joint={joint} />;

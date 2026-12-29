@@ -15,7 +15,7 @@ import { newId, uniqueName } from '../../model/ops';
 import type { Asset, ImageAsset, ImportNode, PictureNode, SceneNode, Vec3 } from '../../model/types';
 import * as platform from '../../platform';
 import type { PickedFile } from '../../platform';
-import { robotOf } from '../../robot/model';
+import { wholeRobot } from '../../robot/model';
 import type { Robot } from '../../robot/types';
 import { askFields, askPick, tell } from '../../ui/ask';
 import { Cancelled } from '../../worker/client';
@@ -675,7 +675,7 @@ async function importRobot(file: PickedFile, companions: PickedFile[]): Promise<
       }
     }
     if (getState().aligning) stopAligning();
-    const robot = robotOf(getState().doc);
+    const robot = wholeRobot(getState().doc);
     const merged: Robot = {
       ...robot,
       root: robot.root ?? imported.robot.root,
