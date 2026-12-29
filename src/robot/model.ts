@@ -1,7 +1,8 @@
 // Reading a robot against its design: which objects are links, what each
 // link's settings are, and how the joints hang the links from the base.
-import { apply, eulerOf, frameMatrix, invert, multiply, rotation } from '../model/math';
+import { apply, eulerOf, frameMatrix, invert, multiply, rotation, tidyVec } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
+import { everyId } from '../model/ops';
 import type { Doc, Scene, SceneNode, Vec3 } from '../model/types';
 import { defaultLink, emptyRobot } from './types';
 import type { DriveKind, DriveRole, Robot, RobotJoint, RobotLink, RobotSensor } from './types';
@@ -10,8 +11,23 @@ import { isWheel, WHEEL_FRICTION } from './wheels';
 /** The objects that are links: every top-level solid that is shown. Holes cut nothing at the top level, and pictures are flat. */
 export const linkNodes = (scene: Scene): SceneNode[] => scene.filter((n) => !n.hidden && !n.hole && n.type !== 'picture');
 
-/** The design's robot, or an untouched one named after the design. */
-export const robotOf = (doc: Doc): Robot => doc.robot ?? emptyRobot();
+/** All the design keeps of its robot, what waits inside groups with it (see `pruned`): what a change to the robot is made to. */
+export const wholeRobot = (doc: Doc): Robot => doc.robot ?? emptyRobot();
+
+/** The robots last read, each with the scene it was read against, so that the same design gives the same object. */
+const read = new WeakMap<Robot, { scene: Scene; robot: Robot }>();
+
+/** The design's robot as it stands: what names an object that is inside a group is left out, as only an object at the top level is a link. */
+export function robotOf(doc: Doc): Robot {
+  if (!doc.robot) return emptyRobot();
+  const last = read.get(doc.robot);
+  if (last?.scene === doc.scene) return last.robot;
+  const inside = everyId(doc.scene.flatMap((n) => (n.type === 'group' ? n.children : [])));
+  // One that names an object that is nowhere is left in: the checks tell of it.
+  const robot = inside.size ? within(doc.robot, (id) => !inside.has(id)) : doc.robot;
+  read.set(doc.robot, { scene: doc.scene, robot });
+  return robot;
+}
 
 /** How many convex pieces each link's parts may be split into, by node, for the links that ask for more than one. */
 export const piecesOf = (robot: Robot): Record<string, number> => Object.fromEntries(robot.links.flatMap((l) => (l.collision === 'hull' && l.pieces && l.pieces > 1 ? [[l.node, l.pieces]] : [])));
@@ -22,15 +38,24 @@ export const piecesOf = (robot: Robot): Record<string, number> => Object.fromEnt
  */
 export const linkOf = (robot: Robot, node: string, object?: SceneNode): RobotLink => robot.links.find((l) => l.node === node) ?? { ...defaultLink(node), ...(object && isWheel(object) ? { friction: WHEEL_FRICTION } : {}) };
 
-/** The robot with every link and joint that names an object the scene no longer has left off. The same object when nothing changes. */
-export function pruned(robot: Robot, scene: Scene): Robot {
-  const ids = new Set(scene.map((n) => n.id));
-  const links = robot.links.filter((l) => ids.has(l.node));
-  const joints = robot.joints.filter((j) => ids.has(j.parent) && ids.has(j.child));
+/**
+ * The robot with every link and joint that names an object the scene no longer has left off. An object inside a
+ * group is still there: its joints wait for the group to be taken apart. So is a group that is open for editing
+ * (`apart`): it comes back under its id. The same object when nothing changes.
+ */
+export function pruned(robot: Robot, scene: Scene, apart: string[] = []): Robot {
+  const ids = everyId(scene);
+  return within(robot, (id) => ids.has(id) || apart.includes(id));
+}
+
+/** The robot with only what names objects that are `there`. The same object when that is all of it. */
+function within(robot: Robot, there: (id: string) => boolean): Robot {
+  const links = robot.links.filter((l) => there(l.node));
+  const joints = robot.joints.filter((j) => there(j.parent) && there(j.child));
   const jointIds = new Set(joints.map((j) => j.id));
   const followers = joints.map((j) => (j.mimic && !jointIds.has(j.mimic.joint) ? { ...j, mimic: undefined } : j));
-  const root = robot.root && ids.has(robot.root) ? robot.root : null;
-  const sensors = robot.sensors.filter((x) => ids.has(x.link));
+  const root = robot.root && there(robot.root) ? robot.root : null;
+  const sensors = robot.sensors.filter((x) => there(x.link));
   const drive = robot.drive && { kind: robot.drive.kind, roles: Object.fromEntries(Object.entries(robot.drive.roles).filter(([id]) => jointIds.has(id))) };
   const sameDrive = !robot.drive || Object.keys(drive!.roles).length === Object.keys(robot.drive.roles).length;
   if (links.length === robot.links.length && joints.length === robot.joints.length && followers.every((j, i) => j === joints[i]) && root === robot.root && sensors.length === robot.sensors.length && sameDrive) return robot;
@@ -160,6 +185,29 @@ export function withMirrored(robot: Robot, stood: SceneNode[], axis: 0 | 1 | 2):
     return { ...x, origin: flip(x.origin), rot: eulerOf(multiply(reflect, multiply(rotation(x.rot), SIDE_REVERSED))) };
   });
   return changed ? { ...robot, joints: followers, sensors } : robot;
+}
+
+/**
+ * The robot after groups were taken apart: `parts` are what was in them, as each was and as it came out. What is
+ * kept in a part's own frame moved and turned with it; where the group had mirrored it or changed its size, that
+ * is done to its joints and sensors too.
+ */
+export function withUngrouped(robot: Robot, parts: { before: SceneNode; after: SceneNode }[]): Robot {
+  const grown = new Map<string, Vec3>();
+  let out = robot;
+  for (const { before, after } of parts) {
+    // Mirrored along the part's own axis: seen with the part unturned, that axis is the design's too.
+    for (const axis of [0, 1, 2] as const) if (Boolean(before.flip?.[axis]) !== Boolean(after.flip?.[axis])) out = withMirrored(out, [{ ...before, pos: [0, 0, 0], rot: [0, 0, 0] }], axis);
+    const by = after.size.map((v, i) => (before.size[i] > 0 ? v / before.size[i] : 1)) as Vec3;
+    if (by.some((v) => Math.abs(v - 1) > 1e-6)) grown.set(after.id, by);
+  }
+  if (grown.size === 0) return out;
+  const place = (origin: Vec3, by: Vec3 | undefined): Vec3 => (by ? tidyVec(origin.map((v, i) => v * by[i]) as Vec3) : origin);
+  return {
+    ...out,
+    joints: out.joints.map((j) => (grown.has(j.child) ? { ...j, origin: place(j.origin, grown.get(j.child)) } : j)),
+    sensors: out.sensors.map((x) => (grown.has(x.link) ? { ...x, origin: place(x.origin, grown.get(x.link)) } : x)),
+  };
 }
 
 export interface Tree {

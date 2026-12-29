@@ -5,6 +5,7 @@ import { dissolve, frameAlong, holeGroup, layerMembers, makeGroup, nodeAt, solid
 import type { GroupOver } from '../../model/ops';
 import type { GroupNode, Scene, SceneNode } from '../../model/types';
 import { tr } from '../../i18n';
+import { withUngrouped } from '../../robot/model';
 import { geometry } from '../geometry';
 import { abortAlignPreview, commit, endWork, fail, getState, notify, replaceState, set, startWork } from './core';
 import { selectedNodes } from './editing';
@@ -84,12 +85,14 @@ export function ungroupSelected(): void {
   const scene: Scene = [];
   // A part comes out under a name of its own: those of a copied group are called what the first one's are.
   const named = getState().doc.scene.filter((n) => !groups.includes(n));
+  const parts: { before: SceneNode; after: SceneNode }[] = [];
   for (const node of getState().doc.scene) {
     if (node.type !== 'group' || !groups.includes(node)) {
       scene.push(node);
       continue;
     }
-    for (const child of ungroup(node)) {
+    for (const [i, child] of ungroup(node).entries()) {
+      parts.push({ before: node.children[i], after: child });
       // A hole group hands its role down (not to a picture, which is neither); otherwise children keep their own.
       const freed = { ...child, name: uniqueName(named, child.name), ...(node.hole && child.type !== 'picture' ? { hole: true } : {}) };
       named.push(freed);
@@ -97,7 +100,7 @@ export function ungroupSelected(): void {
       selection.push(freed.id);
     }
   }
-  commit(scene, { selection });
+  commit(scene, { selection, robot: (robot) => withUngrouped(robot, parts) });
 }
 
 // --- editing inside a group --------------------------------------------------------

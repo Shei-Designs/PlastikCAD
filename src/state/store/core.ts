@@ -314,9 +314,9 @@ export function commit(scene: Scene, options: { selection?: string[]; merge?: st
   abortAlignPreview();
   const selection = options.selection ?? state.selection;
   record(options.merge);
-  // The robot lets go of objects that are gone, and of a pose, which was for the objects as they were.
+  // The robot lets go of objects that are gone (one inside a group is not), and of a pose, which was for the objects as they were.
   // `options.robot` is what the change to the scene does to the robot (copies that carry their joints), in the same step.
-  const kept = state.doc.robot && pruned(state.doc.robot, scene);
+  const kept = state.doc.robot && pruned(state.doc.robot, scene, state.editing?.layers.map((l) => l.id));
   const robot = kept && options.robot ? options.robot(kept) : kept;
   set({ doc: robot !== state.doc.robot ? { ...state.doc, scene, robot } : { ...state.doc, scene }, selection, pose: null });
   // The dots follow the objects, and know what is left to line up.

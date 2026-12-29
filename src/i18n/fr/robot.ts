@@ -18,6 +18,10 @@ export const robot: Catalog = {
   'Robot tree': 'Arborescence du robot',
   'Objects no chain of joints reaches from the base. They are left out of the robot: select one and attach it to a link.':
     'Objets qu’aucune chaîne d’articulations ne relie à la base. Ils ne font pas partie du robot\u00a0: sélectionnez-en un et attachez-le à un segment.',
+  '{n} joints are inside a group. Ungroup it to use them.': {
+    one: '{n} articulation est dans un groupe. Dégroupez-le pour l’utiliser.',
+    other: '{n} articulations sont dans un groupe. Dégroupez-le pour les utiliser.',
+  },
   'Not attached': 'Non attachés',
   'Unattached links': 'Segments non attachés',
   'Hangs every unattached link from the base by a fixed joint, where the two meet': 'Attache chaque segment non attaché à la base par une articulation fixe, là où ils se rejoignent',

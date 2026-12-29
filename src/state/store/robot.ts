@@ -16,7 +16,7 @@ import { checkRobot, gathered } from '../../robot/check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, EXPORT_FORMATS, packageName } from '../../robot/export';
 import type { ExportFormat } from '../../robot/export';
 import { EXACT_FIT, fitFollowers, solvePose } from '../../robot/kinematics';
-import { jointBetween, jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, withMotors } from '../../robot/model';
+import { jointBetween, jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, wholeRobot, withMotors } from '../../robot/model';
 import { withMecanumWheel } from '../../robot/replaceWheel';
 import { trackAxle, trackOf } from '../../robot/tracks';
 import { snapPointsOf } from '../../robot/snaps';
@@ -313,7 +313,8 @@ export function fitJointFollowers(id: string): void {
   );
 }
 
-const editRobot = (change: (robot: Robot) => Robot, merge?: string): void => commitRobot(change(robotOf(getState().doc)), merge);
+/** Changes the robot, with whatever of it waits inside groups. */
+const editRobot = (change: (robot: Robot) => Robot, merge?: string): void => commitRobot(change(wholeRobot(getState().doc)), merge);
 
 export function setRobotRoot(node: string | null): void {
   editRobot((r) => ({ ...r, root: node }));
@@ -372,7 +373,7 @@ export function addJoint(parent: string, child: string): string | null {
   const motor = motorForPart(parentNode) ?? motorForPart(childNode);
   editRobot((r) => {
     const made: RobotJoint = { ...defaultJoint(id, jointName(r, `${childNode.name} joint`), parent, child, tidyVec(origin)), ...(axle ? { type: 'continuous', axis: tidyVec(axle.axis) } : {}) };
-    return { ...r, root: r.root ?? parent, joints: [...r.joints, { ...made, ...jointFit(r, linkNodes(getState().doc.scene), made, (n) => weighed(r, n)), ...(motor ? motorFigures(motor) : {}) }] };
+    return { ...r, root: robotOf(getState().doc).root ? r.root : parent, joints: [...r.joints, { ...made, ...jointFit(r, linkNodes(getState().doc.scene), made, (n) => weighed(r, n)), ...(motor ? motorFigures(motor) : {}) }] };
   });
   selectJoint(id);
   return id;
@@ -494,7 +495,7 @@ export function fixLooseLinks(): void {
     const child = nodes.find((n) => n.id === id);
     if (!child) continue;
     const meet = meetingPoint(geometry.bounds(base), geometry.bounds(child));
-    const name = jointName({ ...robot, joints: [...robot.joints, ...joints] }, `${child.name} joint`);
+    const name = jointName({ ...robot, joints: [...wholeRobot(getState().doc).joints, ...joints] }, `${child.name} joint`);
     const made = { ...defaultJoint(newId(), name, base.id, id, tidyVec(jointInChild(meet, [0, 0, 1], child).origin)), type: 'fixed' as const };
     joints.push({ ...made, ...jointFit({ ...robot, joints: [...robot.joints, ...joints] }, nodes, made, (n) => weighed(robot, n)) });
   }

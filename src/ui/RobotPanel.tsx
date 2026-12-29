@@ -9,7 +9,7 @@ import { HOLE_COLOR } from '../model/ops';
 import type { SceneNode } from '../model/types';
 import { checkRobot } from '../robot/check';
 import { EXPORT_FORMATS } from '../robot/export';
-import { linkNodes, robotOf, spanningTree } from '../robot/model';
+import { linkNodes, robotOf, spanningTree, wholeRobot } from '../robot/model';
 import type { RobotJoint, RobotSensor } from '../robot/types';
 import { massProps } from '../state/massProps';
 import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setPrefs, showChecks, toggleJoint, useEditor } from '../state/store';
@@ -32,7 +32,9 @@ export function useRobot() {
 }
 
 export function RobotPanel() {
-  const { robot, nodes, tree } = useRobot();
+  const { doc, robot, nodes, tree } = useRobot();
+  // Joints between objects that are in groups now: kept, and back once those are taken apart.
+  const waiting = wholeRobot(doc).joints.length - robot.joints.length;
   const selection = useEditor((s) => s.selection);
   const joint = useEditor((s) => s.joint);
   const joints = useEditor((s) => s.joints);
@@ -154,6 +156,7 @@ export function RobotPanel() {
             {branch(robot.root!, 0)}
           </ul>
         )}
+        {waiting > 0 && <p className="empty">{plural(waiting, '{n} joint is inside a group. Ungroup it to use the joint.', '{n} joints are inside a group. Ungroup it to use them.')}</p>}
         {loose.length > 0 && rooted && (
           <>
             <h2 title={tr('Objects no chain of joints reaches from the base. They are left out of the robot: select one and attach it to a link.')}>{tr('Not attached')}</h2>

@@ -10,7 +10,7 @@ import { inEveryLanguage, tr } from '../i18n';
 import { SHAPES, clampParams, defaultParams } from '../geometry/shapes';
 import { GENERATORS, getGenerator } from '../parts/generators';
 import { sanitizeParams } from '../parts/generators/types';
-import { newId, usedAssets } from './ops';
+import { everyId, newId, usedAssets } from './ops';
 import { TEXT_FONTS } from './types';
 import type { Asset, Doc, EdgeSet, OutlineShape, PartParamValue, Scene, SceneNode, ShapeKind, Texture, Vec3 } from './types';
 import { COLLISION_KINDS, DRIVE_KINDS, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, defaultSensor } from '../robot/types';
@@ -543,7 +543,8 @@ function readDrive(raw: unknown, joints: Set<string>): Drive | undefined {
 function readRobot(raw: unknown, scene: Scene): Robot | undefined {
   if (!isRecord(raw)) return undefined;
   only(raw, ROBOT_FIELDS.robot);
-  const ids = new Set(scene.map((n) => n.id));
+  // Those inside groups too: their joints wait for the group to be taken apart.
+  const ids = everyId(scene);
   const links: RobotLink[] = [];
   const seenLinks = new Set<string>();
   if (Array.isArray(raw.links)) {

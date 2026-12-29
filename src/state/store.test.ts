@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../appInfo';
 import { parseDoc, serializeDoc } from '../model/file';
 import { boxBounds, originOf, unionBounds } from '../model/math';
-import { jointInDesign, sensorInDesign } from '../robot/model';
+import { jointInDesign, robotOf, sensorInDesign } from '../robot/model';
 import { AS_JOINT, figureSources } from '../robot/motors';
 import type { Bounds } from '../model/math';
 import { ungroup } from '../model/ops';
@@ -659,6 +659,91 @@ describe('ghosts', () => {
     expect(selected()).toEqual([a]);
     await store.finishEditing();
     expect((scene()[0] as GroupNode).children.map((c) => c.id).sort()).toEqual([a, b].sort());
+  });
+});
+
+describe('a robot whose objects are grouped', () => {
+  /** A body, an arm on it and a hand on the arm, all of them picked. */
+  function arm() {
+    const [body, upper, hand] = [0, 60, 90].map((x) => {
+      store.addShape('box');
+      const id = only();
+      store.updateNode(id, { pos: [x, 5, 10], size: [20, 20, 20] });
+      return id;
+    });
+    store.updateNode(upper, { rot: [0, 0, 90] });
+    store.setRobotRoot(body);
+    const shoulder = store.addJoint(body, upper)!;
+    const wrist = store.addJoint(upper, hand)!;
+    store.updateJoint(shoulder, { axis: [0, 0, 1], lower: -20, upper: 70 });
+    store.select([body, upper, hand]);
+    return { body, upper, hand, shoulder, wrist };
+  }
+  const robot = () => store.getState().doc.robot!;
+  const spot = (id: string) => {
+    const j = robot().joints.find((o) => o.id === id)!;
+    return jointInDesign(j, scene().find((n) => n.id === j.child)!);
+  };
+  const near = (a: Vec3, b: Vec3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 5));
+
+  it('gets its base and joints back when the group is taken apart, where the group went, through a save as well', async () => {
+    const { body, shoulder, wrist } = arm();
+    const before = robot();
+    const at = [shoulder, wrist].map((id) => spot(id));
+    await store.groupSelected();
+    // Inside a group nothing is a link: the robot has no joints for now.
+    expect(robotOf(store.getState().doc)).toMatchObject({ root: null, joints: [] });
+    store.nudgeSelected([100, -30, 7]);
+    store.getState().doc.robot = parseDoc(serializeDoc(store.getState().doc)).robot;
+    store.ungroupSelected();
+    expect(robot().root).toBe(body);
+    expect([...robot().joints].sort((a, b) => a.id.localeCompare(b.id))).toEqual([...before.joints].sort((a, b) => a.id.localeCompare(b.id)));
+    [shoulder, wrist].forEach((id, i) => near(spot(id).origin, at[i].origin.map((v, k) => v + [100, -30, 7][k]) as Vec3));
+    store.undo();
+    store.undo();
+    store.undo();
+    expect(robotOf(store.getState().doc).joints).toHaveLength(2);
+  });
+
+  it('mirrors and scales the joints with the group', async () => {
+    const { shoulder, wrist } = arm();
+    const at = [shoulder, wrist].map((id) => spot(id).origin);
+    await store.groupSelected();
+    const group = scene()[0] as GroupNode;
+    const pos = group.pos;
+    store.updateNode(group.id, { flip: [true, false, false], size: group.size.map((v) => v * 2) as Vec3 });
+    store.ungroupSelected();
+    [shoulder, wrist].forEach((id, i) => near(spot(id).origin, at[i].map((v, k) => pos[k] + (v - pos[k]) * (k === 0 ? -2 : 2)) as Vec3));
+    // Turned about the same way as before, a mirrored joint goes the other way.
+    near(spot(shoulder).axis, [0, 0, 1]);
+    expect(robot().joints.find((j) => j.id === shoulder)).toMatchObject({ lower: -70, upper: 20 });
+  });
+
+  it('gives a copied group joints of its own', async () => {
+    const { body, upper, hand } = arm();
+    store.select([upper, hand]);
+    await store.groupSelected();
+    store.duplicateSelected();
+    store.ungroupSelected();
+    const live = robotOf(store.getState().doc).joints;
+    expect(live).toHaveLength(2);
+    expect(live[0].parent).toBe(body);
+    expect(live[1].parent).toBe(live[0].child);
+    expect([upper, hand]).not.toContain(live[0].child);
+  });
+
+  it('keeps the joint of a group while the group is edited, and lets go of what is deleted', async () => {
+    const { body, upper, hand } = arm();
+    store.select([upper, hand]);
+    await store.groupSelected();
+    const group = only();
+    const joint = store.addJoint(body, group)!;
+    store.editInside([group, hand]);
+    await store.finishEditing();
+    expect(robotOf(store.getState().doc).joints.map((j) => j.id)).toEqual([joint]);
+    store.select([group]);
+    store.deleteSelected();
+    expect(robot().joints).toEqual([]);
   });
 });
 

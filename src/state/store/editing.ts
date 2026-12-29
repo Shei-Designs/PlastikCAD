@@ -98,6 +98,12 @@ export function deleteSelected(): void {
   );
 }
 
+/** Which object each copy is of, for what a copied group holds as well. */
+function pairIds(source: SceneNode, copy: SceneNode, into: Map<string, string>): void {
+  into.set(source.id, copy.id);
+  if (source.type === 'group' && copy.type === 'group') source.children.forEach((child, i) => pairIds(child, copy.children[i], into));
+}
+
 function addCopies(sources: SceneNode[], offset: Vec3): void {
   if (sources.length === 0) return;
   abortAlignPreview();
@@ -106,7 +112,7 @@ function addCopies(sources: SceneNode[], offset: Vec3): void {
   const made = new Map<string, string>();
   const copies = sources.map((source) => {
     const copy = cloneNode(source);
-    made.set(source.id, copy.id);
+    pairIds(source, copy, made);
     copy.name = uniqueName(scene, source.name.replace(/ \d+$/, ''));
     copy.pos = tidyVec([source.pos[0] + offset[0], source.pos[1] + offset[1], source.pos[2] + offset[2]]);
     delete copy.locked;

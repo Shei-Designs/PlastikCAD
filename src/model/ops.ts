@@ -65,6 +65,15 @@ export function cloneNode<T extends SceneNode>(node: T): T {
   return copy;
 }
 
+/** The ids of every object in the scene, those inside groups with them. */
+export function everyId(scene: Scene, into = new Set<string>()): Set<string> {
+  for (const n of scene) {
+    into.add(n.id);
+    if (n.type === 'group') everyId(n.children, into);
+  }
+  return into;
+}
+
 export function usedAssets(nodes: Scene, into = new Set<string>()): Set<string> {
   for (const node of nodes) {
     if (node.texture) into.add(node.texture.asset);
