@@ -25,7 +25,7 @@ const CURVE_STEPS = 6;
 const NEARBY = 0.03;
 /** A face is followed across this many triangles at most. */
 const MAX_WALK = 5000;
-/** An edge with less room than this (mm) is left sharp when others of its set have more, instead of holding them all to it. */
+/** An edge with less room than this (mm) has next to none: it is not offered to pick, and is left sharp when others of its set have more, instead of holding them all to it. */
 const LEAST = 0.1;
 
 /** One straight piece of a run, with the triangle on each side: `left` is the one that runs along it from `a` to `b`. */
@@ -205,6 +205,8 @@ export interface EdgeLine {
   points: Float32Array;
   outs: Float32Array;
   spot: EdgeSpot;
+  /** The faces beside it are too narrow for any finish, where other edges of the object have room. */
+  tight?: true;
 }
 
 /** The edges of an object `size` large, in the order of its runs. */
@@ -220,6 +222,16 @@ export function linesOf(s: EdgeSurface, size: Vec3): EdgeLine[] {
       spot: { at: [round(p[0] / size[0]), round(p[1] / size[1]), round(p[2] / size[2])], out: outward(s, seg).map(round) as Vec3 },
     };
   });
+}
+
+/** The same lines with those marked that have next to no room, even finished alone. On an object with none that has, all of it that small, no line is. */
+export function withRoom(s: EdgeSurface, lines: EdgeLine[]): EdgeLine[] {
+  const none: ReadonlySet<number> = new Set();
+  const room = s.runs.map((run) => {
+    const faces = facesAlong(s, run, none);
+    return (['chamfer', 'round'] as const).some((style) => rings(s, run, faces, style, LEAST, false) !== null);
+  });
+  return room.includes(true) ? lines.map((l, i) => (room[i] ? l : { ...l, tight: true as const })) : lines;
 }
 
 /** The edge a spot is on: the nearest whose faces point the way they did, if it is near enough; -1 for one that is gone. */
@@ -579,9 +591,9 @@ function sweep(run: Pick<EdgeRun, 'closed'>, { all, corner }: Sections): MeshDat
 export interface EdgeOutcome {
   /** How many of its edges are no longer there. */
   missing: number;
-  /** The largest size that fits all the edges that are; 0 when none does. The set is held to it. */
+  /** The largest size that fits all the edges that are, or, where each has the size asked for or none, any of them; 0 when none does. The set is held to it. */
   largest: number;
-  /** The lines of its edges left sharp, as they have next to no room and others have more. */
+  /** The lines of its edges left sharp, as they have too little room and others have more. */
   sharp: number[];
   /** How many edges (which are among `sharp`) and corners were left as they are, as no sound body could be made for them. */
   unsound: { edges: number; corners: number };
@@ -589,6 +601,8 @@ export interface EdgeOutcome {
   creased: number;
   /** Smooth corners of a kind only this app makes, which have no exact form in a STEP file. */
   own: number;
+  /** Each edge has the size asked for or none (see `edgeTools`): `largest` is the most any of them has room for. */
+  each?: true;
 }
 
 /** A set of finished edges as it is made: the lines it is on, as runs of points, and the size it has. */
@@ -641,7 +655,8 @@ function straight(s: EdgeSurface, run: EdgeRun, atEnd: boolean): { length: numbe
   return { length: part.reduce((sum, seg) => sum + length(sub(s.points[seg.b], s.points[seg.a])), 0), whole: bend < 0 };
 }
 
-function cornersWithin(s: EdgeSurface, rounded: ReadonlySet<number>, finished: ReadonlySet<number>): Corners {
+/** The corners between the runs in `rounded`. Those with less room than `least` keep their crease: all of them, or, with `hold`, only where others have more. */
+function cornersWithin(s: EdgeSurface, rounded: ReadonlySet<number>, finished: ReadonlySet<number>, least: number, hold: boolean): Corners {
   const { corners, creased } = cornersOf(s, rounded, finished);
   /** What each corner has room for. */
   const roomOf = (among: Corner[]): Map<Corner, number> => {
@@ -662,8 +677,8 @@ function cornersWithin(s: EdgeSurface, rounded: ReadonlySet<number>, finished: R
   };
   const all = roomOf(corners);
   // As with the edges: a corner with next to no room keeps its crease, instead of holding the others to it.
-  const roomy = corners.filter((c) => all.get(c)! >= LEAST);
-  const smooth = roomy.length ? roomy : corners;
+  const roomy = corners.filter((c) => all.get(c)! >= least);
+  const smooth = roomy.length || !hold ? roomy : corners;
   const largest = Math.min(Infinity, ...(smooth === corners ? all : roomOf(smooth)).values());
   return { corners: smooth, creased: creased + corners.length - smooth.length, largest: Math.floor(largest * 100 + 1e-6) / 100 };
 }
@@ -718,8 +733,12 @@ function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: bool
   return { tools, short, own };
 }
 
-/** The bodies that finish an object's edges, and what became of each set. An edge in two sets goes by the later one. */
-export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boolean): { tools: EdgeTool[]; outcomes: EdgeOutcome[] } {
+/**
+ * The bodies that finish an object's edges, and what became of each set. An edge in two sets goes by the later one. A
+ * set is held to the size that fits all of it; with `each`, an edge has the size asked for where it fits and stays
+ * sharp where it does not: a mesh from elsewhere may have thousands of edges, the narrowest of which would hold all the others to nothing.
+ */
+export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boolean, each = false): { tools: EdgeTool[]; outcomes: EdgeOutcome[] } {
   const have = knownOf(s, size);
   const { lines } = have;
   const found = sets.map((set) => set.spots.map((spot) => lineAt(lines, spot, size)));
@@ -732,16 +751,20 @@ export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boo
     const runs = [...alike].sort((a, b) => a - b);
     const key = runs.join();
     const all = kept(have.work, key, () => runs.map((r) => ({ run: s.runs[r], faces: facesAlong(s, s.runs[r], alike) })));
-    const each = kept(have.largest, `${set.style}:${key}`, () => all.map((w) => largestOf(s, w.run, w.faces, set.style, s.diagonal)));
-    const roomy = each.some((l) => l >= LEAST) ? each.map((l) => l >= LEAST) : each.map(() => true);
+    const most = kept(have.largest, `${set.style}:${key}`, () => all.map((w) => largestOf(s, w.run, w.faces, set.style, s.diagonal)));
+    // With `each`, what the roomiest edge has room for is the most there is to ask for.
+    const asked = each ? Math.min(set.size, Math.max(LEAST, ...most)) : LEAST;
+    const roomy = most.map((l, k) => l >= asked && (!each || rings(s, all[k].run, all[k].faces, set.style, asked, false) !== null));
+    if (!each && !roomy.includes(true)) roomy.fill(true);
     const work = all.filter((_, k) => roomy[k]);
     const sharp = runs.filter((_, k) => !roomy[k]);
-    let largest = work.length ? Math.min(...each.filter((_, k) => roomy[k])) : 0;
+    const fits = most.filter((_, k) => roomy[k]);
+    let largest = fits.length ? (each ? Math.max(...fits) : Math.min(...fits)) : 0;
     const smooth = set.style === 'round' && set.smooth === true;
-    const corners = smooth ? kept(have.corners, `${key}|${[...finished].sort((a, b) => a - b).join()}`, () => cornersWithin(s, new Set(runs.filter((_, k) => roomy[k])), new Set([...finished].filter((r) => !sharp.includes(r))))) : null;
-    if (corners) largest = Math.min(largest, corners.largest);
+    const corners = smooth ? kept(have.corners, `${each ? asked : ''}|${key}|${[...finished].sort((a, b) => a - b).join()}`, () => cornersWithin(s, new Set(runs.filter((_, k) => roomy[k])), new Set([...finished].filter((r) => !sharp.includes(r))), asked, !each)) : null;
+    if (corners && !each) largest = Math.min(largest, corners.largest);
     // Between faces that curve, one size may fit and a smaller one not: what is told is then the most that fits below the one asked for.
-    if (set.size < largest && work.some((w) => !rings(s, w.run, w.faces, set.style, set.size, false))) largest = Math.min(...work.map((w) => largestOf(s, w.run, w.faces, set.style, set.size)));
+    if (!each && set.size < largest && work.some((w) => !rings(s, w.run, w.faces, set.style, set.size, false))) largest = Math.min(...work.map((w) => largestOf(s, w.run, w.faces, set.style, set.size)));
     const at = Math.min(set.size, largest);
     let creased = corners?.creased ?? 0;
     let own = 0;
@@ -757,7 +780,7 @@ export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boo
       }
       if (made) tools.push(...made.tools);
     }
-    return { missing: found[i].filter((r) => r < 0).length, largest, sharp, unsound: { edges: 0, corners: 0 }, creased, own };
+    return { missing: found[i].filter((r) => r < 0).length, largest, sharp, unsound: { edges: 0, corners: 0 }, creased, own, ...(each ? { each: true as const } : {}) };
   });
   return { tools, outcomes };
 }

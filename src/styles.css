@@ -1452,7 +1452,11 @@ select:disabled,
   cursor: default;
 }
 
+/* One line whatever it says; what lies behind it is in its hint. */
 .edge-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   margin: 2px 0 4px;
   color: var(--warn-text);
   font-size: 12px;

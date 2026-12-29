@@ -67,7 +67,7 @@ export async function findEdges(): Promise<void> {
   // Another object, or this one changed meanwhile, has asked for its own.
   if (getState().edging?.key !== key) return;
   if (!lines) return stopEdging();
-  if (lines.length === 0) {
+  if (lines.every((l) => l.tight)) {
     notify(tr('This object has no edges to fillet or chamfer.'));
     return stopEdging();
   }
@@ -97,10 +97,12 @@ export function pickEdge(line: number): void {
   const { edging } = getState();
   const node = edging && nodeOf(edging.node);
   if (!node || node.locked || !edging.lines?.[line]) return;
+  // One with no room is not offered, though one picked before can be let go of.
   const on = linesOfSets(node, edging.lines);
   const sets = node.edges ?? [];
   const index = edging.set ?? sets.length;
   const had = edging.set !== null && on[index].includes(line);
+  if (!had && edging.lines[line].tight) return;
   const edges = sets.map((s, i) => (on[i].includes(line) ? { ...s, spots: s.spots.filter((_, k) => on[i][k] !== line) } : s));
   if (!had) {
     const own = edges[index] ?? begun(edging);
@@ -112,10 +114,13 @@ export function pickEdge(line: number): void {
 /** The set the first edge picked makes. */
 const begun = ({ style, size, smooth }: Finish): EdgeSet => ({ style, size, ...(smooth ? { smooth } : {}), spots: [] });
 
-/** Whether every edge there is belongs to a set already. */
-export const allPicked = (node: SceneNode, lines: EdgeLine[]): boolean => new Set(linesOfSets(node, lines).flat().filter((l) => l >= 0)).size === lines.length;
+/** Whether every edge with room for a finish belongs to a set already. */
+export function allPicked(node: SceneNode, lines: EdgeLine[]): boolean {
+  const taken = new Set(linesOfSets(node, lines).flat());
+  return lines.every((l, i) => l.tight || taken.has(i));
+}
 
-/** Picks every edge that is in no other set for the one being changed; with all of them picked, lets go of the ones it has. */
+/** Picks every edge with room for a finish that is in no other set for the one being changed; with all of them picked, lets go of the ones it has. */
 export function pickAllEdges(): void {
   const { edging } = getState();
   const node = edging && nodeOf(edging.node);
@@ -125,7 +130,7 @@ export function pickAllEdges(): void {
   const index = edging.set ?? sets.length;
   const own = sets[index] ?? begun(edging);
   const taken = new Set(linesOfSets(node, lines).flat());
-  const more = lines.filter((_, i) => !taken.has(i)).map((l) => l.spot);
+  const more = lines.filter((l, i) => !l.tight && !taken.has(i)).map((l) => l.spot);
   if (more.length === 0 && edging.set === null) return;
   const edges = [...sets];
   edges[index] = { ...own, spots: more.length ? [...own.spots, ...more] : [] };

@@ -122,8 +122,10 @@ turned into a hole that cuts into the others:
   to a radius or cut straight, inside corners filled as outside ones are taken
   off. A rim is one edge. The size stays what it is when the object is resized,
   and the edges stay in the panel to change or make sharp again. A size larger
-  than the faces beside the edges have room for is held to what fits; an edge
-  with next to no room stays sharp, and the panel says so. *Smooth corners*
+  than the faces beside the edges have room for is held to what fits. On an
+  imported mesh the edges with room get the full size and the others stay
+  sharp. Edges with next to no room are drawn faint and cannot be picked, and
+  the panel says in a line how many were finished, with the reasons in its hint. *Smooth corners*
   rounds the corners where filleted edges meet: a ball where every edge there is
   filleted, a taper into an edge that stays sharp. Without it they meet in a
   crease, as they do at a corner with a curved face.

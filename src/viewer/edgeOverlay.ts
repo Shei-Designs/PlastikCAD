@@ -18,6 +18,8 @@ const TOUCH_REACH = 22;
 
 /** How an edge is drawn: on offer, in another set, in the one being changed, and those under the pointer. */
 const LOOKS = {
+  // One with no room for a finish, which cannot be picked.
+  tight: { linewidth: 1, opacity: 0.15 },
   offered: { linewidth: 1.5, opacity: 0.45 },
   elsewhere: { linewidth: 2.5, opacity: 0.7 },
   picked: { linewidth: 4, opacity: 1 },
@@ -31,7 +33,7 @@ export class EdgeOverlay {
   private hot: number | null = null;
   private lines: Line2[] = [];
   /** The edges `lines` were made for. */
-  private drawn: Pick<EdgeLine, 'points'>[] | null = null;
+  private drawn: Pick<EdgeLine, 'points' | 'tight'>[] | null = null;
   /** Made once and kept: with its last material gone a shader is let go, and making it again holds up a frame. */
   private readonly materials = Object.fromEntries(
     Object.entries(LOOKS).map(([look, { linewidth, opacity }]) => [look, new LineMaterial({ linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })]),
@@ -83,7 +85,7 @@ export class EdgeOverlay {
     });
     this.lines.forEach((line, i) => {
       const mine = picked.has(i);
-      line.material = this.materials[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : 'offered'];
+      line.material = this.materials[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : this.drawn![i].tight ? 'tight' : 'offered'];
       line.renderOrder = i === this.hot ? 15 : mine ? 14 : 13;
     });
   }
@@ -124,7 +126,9 @@ export class EdgeOverlay {
       out.set(((s.x + 1) / 2) * rect.width, ((1 - s.y) / 2) * rect.height);
       return s.z < 1 && s.z > -1;
     };
-    o.lines.forEach(({ points }, line) => {
+    const picked = new Set(o.picked);
+    o.lines.forEach(({ points, tight }, line) => {
+      if (tight && !picked.has(line)) return;
       let best: (typeof near)[number] | null = null;
       for (let i = 0; i + 5 < points.length; i += 3) {
         a.fromArray(points, i).applyMatrix4(this.holder.matrix);

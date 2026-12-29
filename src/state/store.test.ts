@@ -47,12 +47,13 @@ vi.mock('./geometry', async () => {
       },
       // The twelve edges of the object's box, found by the kernel's own code.
       edgeLines: async (node: SceneNode) => {
-        const { linesOf, readEdges } = await import('../geometry/edges');
+        const { linesOf, readEdges, withRoom } = await import('../geometry/edges');
         const [x, y, z] = node.size.map((v) => v / 2);
         const positions = Float32Array.from([0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [i & 1 ? x : -x, i & 2 ? y : -y, i & 4 ? z : -z]));
         const triangles = Uint32Array.from([0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5]);
         await gate;
-        return linesOf(readEdges({ positions, triangles }), node.size);
+        const surface = readEdges({ positions, triangles });
+        return withRoom(surface, linesOf(surface, node.size));
       },
     }),
   },
@@ -2017,6 +2018,23 @@ describe('finishing edges', () => {
     store.setEdges(id, 1, { smooth: false });
     expect(scene()[0].edges![1]).not.toHaveProperty('smooth');
     store.setEdges(id, 1, { smooth: true });
+  });
+
+  it('leaves the edges with no room alone, picked one by one or all at once', async () => {
+    const id = await begin();
+    store.stopEdging();
+    store.updateNode(id, { size: [20, 20, 0.08] });
+    store.startEdging(id);
+    await vi.waitFor(() => expect(edging()?.lines).toHaveLength(12));
+    const tight = edging()!.lines!.flatMap((l, i) => (l.tight ? [i] : []));
+    expect(tight).toHaveLength(8);
+    store.pickEdge(tight[0]);
+    expect(scene()[0].edges).toBeUndefined();
+    store.pickAllEdges();
+    expect(sets()).toEqual([['round', 2, 4]]);
+    // All there is to pick is picked, so the next time lets go of it.
+    store.pickAllEdges();
+    expect(scene()[0].edges).toBeUndefined();
   });
 
   it('is undone a step at a time, a run of sizes as one', async () => {
