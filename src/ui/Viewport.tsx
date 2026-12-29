@@ -488,7 +488,7 @@ function jointMarkerOf(joint: RobotJoint, child: SceneNode): Marker {
 }
 
 /** What of the editor's state the markers are worked out from. */
-type MarkerState = Pick<EditorState, 'doc' | 'robot' | 'joint' | 'sensor' | 'prefs' | 'loopMotors'>;
+type MarkerState = Pick<EditorState, 'doc' | 'robot' | 'joint' | 'joints' | 'sensor' | 'prefs' | 'loopMotors'>;
 
 /** The picked joint or sensor. */
 function robotMarker(s: MarkerState): Marker | null {
@@ -517,11 +517,17 @@ function robotMarkers(s: MarkerState): { id: string; marker: Marker }[] | null {
     }
     return out;
   }
-  if (!s.robot || !s.prefs.robotMarkers) return null;
+  // Joints picked together are lit, and drawn whether or not all of them are asked for.
+  if (!s.robot || (!s.prefs.robotMarkers && !s.joints.length)) return null;
   for (const j of s.doc.robot.joints) {
-    const child = j.id !== s.joint ? byId.get(j.child) : undefined;
-    if (child) out.push({ id: j.id, marker: jointMarkerOf(j, child) });
+    const picked = s.joints.includes(j.id);
+    const child = j.id !== s.joint && (picked || s.prefs.robotMarkers) ? byId.get(j.child) : undefined;
+    if (!child) continue;
+    const marker = jointMarkerOf(j, child);
+    if (marker.kind === 'joint' && picked) marker.lit = true;
+    out.push({ id: j.id, marker });
   }
+  if (!s.prefs.robotMarkers) return out;
   for (const x of s.doc.robot.sensors) {
     const link = x.id !== s.sensor ? byId.get(x.link) : undefined;
     if (link) out.push({ id: x.id, marker: sensorMarkerOf(x, link) });
@@ -646,10 +652,11 @@ export function Viewport() {
   const doc = useEditor((s) => s.doc);
   const robot = useEditor((s) => s.robot);
   const joint = useEditor((s) => s.joint);
+  const joints = useEditor((s) => s.joints);
   const sensor = useEditor((s) => s.sensor);
   const jointPick = useEditor((s) => s.jointPick);
   const loopMotors = useEditor((s) => s.loopMotors);
-  const state = useMemo(() => ({ doc, robot, joint, sensor, prefs, loopMotors }), [doc, robot, joint, sensor, prefs, loopMotors]);
+  const state = useMemo(() => ({ doc, robot, joint, joints, sensor, prefs, loopMotors }), [doc, robot, joint, joints, sensor, prefs, loopMotors]);
   // The test drive: while it runs, the links are drawn where the simulation has them.
   useSyncExternalStore(sim.subscribe, sim.getRevision);
   const driven = sim.get();
@@ -693,7 +700,6 @@ export function Viewport() {
   }, [driving, driven.tracks, doc.scene]);
   const belts = useMemo(() => (belted ? [...belted].map(([id, t]) => ({ id, ...t, travel: driven.belts.get(id) ?? 0 })) : null), [belted, driven.belts]);
   const contacts = useMemo(() => (simFrames && prefs.robotContacts ? driven.contacts.map((c) => c.at) : null), [simFrames, prefs.robotContacts, driven.contacts]);
-  const ground = useMemo(() => (simFrames && driven.world !== 'flat' ? { world: driven.world, forward: driven.forward } : null), [simFrames, driven.world, driven.forward]);
   // The view follows a driving robot: it moves by what the base moved since the last frame, and comes back when the drive ends.
   const followed = useRef<Vec3 | null>(null);
   useEffect(() => {
@@ -804,8 +810,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edging: edges, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, ground, preview, measure, edges, objectAxes, aboutOrigin, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edging: edges, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edges, objectAxes, aboutOrigin, arraying]);
 
   const carrying = Boolean(placing);
   useEffect(() => {

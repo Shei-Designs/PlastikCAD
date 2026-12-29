@@ -44,6 +44,8 @@ interface NumberBoxProps {
   integer?: boolean;
   places?: number;
   disabled?: boolean;
+  /** The box stands for several values that differ: it is empty until one is typed for them all. */
+  mixed?: boolean;
   label: string;
   id?: string;
 }
@@ -55,12 +57,12 @@ interface NumberBoxProps {
  * or the selection moving to another object that the same box now edits)
  * drops what was typed, so the text never lands on something it was not typed for.
  */
-export function NumberBox({ value, onChange, tag, unit, length, step = 1, min = -Infinity, max = Infinity, integer, places = 2, disabled, label, id }: NumberBoxProps) {
+export function NumberBox({ value, onChange, tag, unit, length, step = 1, min = -Infinity, max = Infinity, integer, places = 2, disabled, mixed, label, id }: NumberBoxProps) {
   const working = useEditor((s) => s.prefs.units);
   const inches = Boolean(length) && working === 'in';
   const shownUnit = inches && unit ? unitName('in') : unit;
   const show = (v: number) => (inches ? lengthFigure(v, 'in', places) : formatNumber(v, places));
-  const shown = show(value);
+  const shown = mixed ? '' : show(value);
   const [text, setText] = useState(shown);
   const [editing, setEditing] = useState(false);
   // The last value this box itself sent out, to tell its own commits from changes made elsewhere.
@@ -84,7 +86,7 @@ export function NumberBox({ value, onChange, tag, unit, length, step = 1, min = 
     // the value by the rounding (20 mm reads 0.7874 in, which is 19.99996 mm).
     if (raw.trim() === shown) return value;
     const next = typedNumber(raw, { min, max, integer, unit: inches ? 'in' : 'mm' });
-    if (next !== null && next !== value) send(next);
+    if (next !== null && (mixed || next !== value)) send(next);
     return next;
   };
 
@@ -99,6 +101,7 @@ export function NumberBox({ value, onChange, tag, unit, length, step = 1, min = 
         spellCheck={false}
         aria-label={label}
         disabled={disabled}
+        placeholder={mixed ? '–' : undefined}
         value={text}
         // A finger does not type into the box under the keypad: the entry sheet takes the value instead (unless a keyboard is attached).
         onPointerDown={(e) => enterByTouch(e, { label, value: shown, unit: shownUnit, inputMode: integer ? 'numeric' : 'decimal', onCommit: (raw) => void commit(raw) })}
@@ -114,6 +117,8 @@ export function NumberBox({ value, onChange, tag, unit, length, step = 1, min = 
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
+            // Values that differ have no one value to step from.
+            if (mixed) return;
             const next = clamp(Number((value + (e.key === 'ArrowUp' ? 1 : -1) * keyStep(step, inches ? 'in' : 'mm') * (e.shiftKey ? 10 : 1)).toFixed(Math.max(6, places))));
             setText(show(next));
             if (next !== value) send(next);

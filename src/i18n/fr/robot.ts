@@ -80,8 +80,6 @@ export const robot: Catalog = {
 
   // The test drive (RobotInspector.tsx)
   Test: 'Essai',
-  Floor: 'Sol',
-  'Only under the test drive: every export stands the robot on a flat floor.': 'Seulement pendant l’essai\u00a0: chaque exportation pose le robot sur un sol plat.',
   "Builds the robot's MuJoCo model and runs it on the plate": 'Construit le modèle MuJoCo du robot et le fait tourner sur le plateau',
   'Test drive': 'Lancer l’essai',
   'The problems below stop the test drive, as they do the export.': 'Les problèmes ci-dessous empêchent l’essai, comme l’exportation.',
@@ -180,6 +178,8 @@ export const robot: Catalog = {
   // A joint (RobotInspector.tsx)
   'Joint name': 'Nom de l’articulation',
   'Delete this joint ({key})': 'Supprimer cette articulation ({key})',
+  'Delete these joints ({key})': 'Supprimer ces articulations ({key})',
+  'Delete these joints': 'Supprimer ces articulations',
   'Delete joint': 'Supprimer l’articulation',
   Joint: 'Articulation',
   'Joint type': 'Type d’articulation',
@@ -374,16 +374,6 @@ export const robot: Catalog = {
   'Rear right': 'Arrière droite',
 
   // Floors of the test drive (robot/types.ts)
-  'Flat [[floor]]': 'Plat',
-  'A level floor.': 'Un sol horizontal.',
-  Rough: 'Accidenté',
-  'Gentle bumps a few centimeters high around a flat start; for walkers and rovers.': 'Des bosses douces de quelques centimètres autour d’un départ plat\u00a0; pour les marcheurs et les rovers.',
-  Slope: 'Pente',
-  'A floor tilted eight degrees.': 'Un sol incliné de huit degrés.',
-  Steps: 'Marches',
-  'Three {rise} steps, {depth} deep, starting {ahead} ahead of the robot.': 'Trois marches de {rise}, profondes de {depth}, à partir de {ahead} devant le robot.',
-  Ramp: 'Rampe',
-  'A 10° ramp {length} long starting {ahead} ahead, onto a flat top.': 'Une rampe de 10°, longue de {length}, à partir de {ahead} devant, menant à un palier plat.',
 
   // The checks before an export (robot/check.ts)
   '{name}: follows {leader}, which is fixed and never moves. Follow a joint that moves.': '{name}\u00a0: suit {leader}, qui est fixe et ne bouge jamais. Suivez une articulation qui bouge.',

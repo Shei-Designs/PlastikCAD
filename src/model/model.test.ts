@@ -652,7 +652,7 @@ describe('design files', () => {
 
   /** A design with a robot over it and a part that has a choice, as text, and the changes a newer build might have made to it. */
   const withRobot = () => {
-    const robot: Robot = { ...emptyRobot(), root: 'a', links: [{ node: 'a', mass: { kind: 'material', material: 'pla', infill: 20, shell: 1.2 }, collision: 'hull', friction: 0.8 }], joints: [{ id: 'j1', name: 'j', type: 'revolute', parent: 'a', child: 'b', origin: [0, 0, 0], axis: [0, 0, 1], lower: -90, upper: 90, effort: 1, velocity: 1, damping: 0, friction: 0 }], sensors: [defaultSensor('s1', 'cam', 'camera', 'a', [0, 0, 0])], drive: { kind: 'differential', roles: { j1: 'left' } }, world: 'slope' };
+    const robot: Robot = { ...emptyRobot(), root: 'a', links: [{ node: 'a', mass: { kind: 'material', material: 'pla', infill: 20, shell: 1.2 }, collision: 'hull', friction: 0.8 }], joints: [{ id: 'j1', name: 'j', type: 'revolute', parent: 'a', child: 'b', origin: [0, 0, 0], axis: [0, 0, 1], lower: -90, upper: 90, effort: 1, velocity: 1, damping: 0, friction: 0 }], sensors: [defaultSensor('s1', 'cam', 'camera', 'a', [0, 0, 0])], drive: { kind: 'differential', roles: { j1: 'left' } } };
     const def = GENERATORS.find((g) => g.groups.some((group) => group.params.some((d) => d.type === 'select')))!;
     const choice = def.groups.flatMap((g) => g.params).find((d) => d.type === 'select')!;
     const params = defaultParams(def);
@@ -661,6 +661,15 @@ describe('design files', () => {
     const text = serializeDoc({ ...sample(), scene: [{ ...shape('box'), id: 'a' }, gear, ...sample().scene.slice(1)], robot });
     return { text, def, option: [`"${choice.key}": "${String(params[choice.key])}"`, `"${choice.key}": "from-the-future"`] as [string, string] };
   };
+
+  it('opens a design that has a floor for the test drive, and lets go of the floor', () => {
+    const { text } = withRobot();
+    const floored = text.replace('"robot": {', '"robot": {\n    "world": "slope",');
+    expect(floored).not.toBe(text);
+    const doc = parseDoc(floored);
+    expect(doc.robot?.joints.length).toBe(1);
+    expect(serializeDoc(doc)).not.toContain('"world"');
+  });
 
   it('refuses a file in its own format that names something it does not know, rather than dropping it and saving the rest', () => {
     const { text, def, option } = withRobot();
@@ -678,7 +687,6 @@ describe('design files', () => {
       ['"type": "revolute"', '"type": "spherical"'],
       ['"collision": "hull"', '"collision": "capsules"'],
       ['"kind": "differential"', '"kind": "tracked"'],
-      ['"world": "slope"', '"world": "moon"'],
       // A field it has no name for: on an object, on lettering, among a part's settings, in the robot, on the design itself.
       ['"shape": "torus",', '"shape": "torus",\n          "fillet": 2,'],
       ['"kind": "arc",', '"kind": "arc",\n        "spiral": true,'],
@@ -773,7 +781,6 @@ describe('design files', () => {
       drive: { kind: 'differential', roles: { j1: 'left' } },
       faces: [-1, 0, 0],
       control: false,
-      world: 'slope',
       scripts: false,
     };
     const written = canonicalRobot(robot) as Record<string, Record<string, unknown>[] & Record<string, unknown>>;
@@ -785,7 +792,7 @@ describe('design files', () => {
     const part = (records: Record<string, unknown>[], key: string): object[] => records.map((r) => r[key]).filter((v): v is object => typeof v === 'object' && v !== null);
     check([written], ROBOT_FIELDS.robot, 'robot');
     // Everything the robot can hold is in this one: no field goes unchecked for want of an example.
-    expect(fields(written).sort()).toEqual([...ROBOT_FIELDS.robot].sort());
+    expect([...fields(written), 'world'].sort()).toEqual([...ROBOT_FIELDS.robot].sort());
     check(written.links, ROBOT_FIELDS.link, 'link');
     check(part(written.links, 'mass'), ROBOT_FIELDS.mass, 'mass');
     check(part(written.links, 'shape'), ROBOT_FIELDS.shape, 'shape');

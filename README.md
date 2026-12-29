@@ -329,6 +329,11 @@ in the design file and synced with it.
   sides of a robot have theirs: a hip about +X is about +X on the other
   side, with its limits and start the other way round. Wheel roles are not
   copied.
+- **Several joints.** Shift or Ctrl with a click in the robot tree, or a finger
+  held on a joint, picks joints together: their type, axis, motor, limits,
+  effort, velocity, damping and friction are then set for all of them as one
+  step, and Delete removes them. A setting they do not share is empty until
+  one is given.
 - **Start.** A joint's *Start* is where it stands when a simulation begins,
   measured like its limits from the pose the robot is designed in: type it,
   or move the slider and press *Set as start*. A robot built with its legs
@@ -569,7 +574,7 @@ in the design file and synced with it.
   *Reset* and *Stop* do what they say. *Hold in the air*, for a robot whose
   base is free, pins the base clear of the floor so that a walker's legs can
   be swung through their ranges without it falling; let go, it starts again
-  from its start pose. On the flat floor the drive watches what the links
+  from its start pose. The drive watches what the links
   collide as: a link that stands on its collision shape clear of the floor,
   or sinks into the floor because the shape is smaller than it or missing,
   is named under the controls. *Contacts* draws a dot wherever the robot
@@ -578,12 +583,10 @@ in the design file and synced with it.
   drives, a lidar's rays reach to whatever they measure, a touch sensor's
   pad lights while it presses on something and a picked camera's picture
   follows it, so a tilt, a range or a foot that misses the floor can be
-  judged on the move. *Floor* picks what it drives on: flat,
-  gentle bumps, an eight-degree slope, three low steps or a ramp ahead of
-  the robot. Ahead is the way the wheel labels say a rover faces; a robot
+  judged on the move. A rover faces the way its wheel labels say; a robot
   with no drive faces +Y until *Forward*, under *Drive*, says another way,
-  which the training starter's reward follows too. That floor is only for the test drive. PlastikCAD builds
-  robots, not worlds: every export stands the robot on a flat floor, and the
+  which the training starter's reward follows. PlastikCAD builds
+  robots, not worlds: the test drive and every export stand the robot on a flat floor, and the
   world it goes into is made in the simulator. Whatever stops the export
   stops the test drive too; the design is not touched.
 - **Export** first says what goes out, the base and everything joined to
@@ -673,7 +676,7 @@ in the design file and synced with it.
   the Isaac side. Isaac Sim can still import the ROS 2 package's URDF, but
   the stage carries what the importer cannot read from URDF: drive gains, a
   free base, sensors and clip planes.
-- **Import URDF**, under the robot tree, brings a robot in from a `.urdf`
+- **Import URDF**, over the export button, brings a robot in from a `.urdf`
   or a `.xacro` file. A xacro is expanded as the `xacro` tool expands it,
   with its arguments as set in a box that lists them first (each at its
   default, those with none to be filled in): properties, macros with their defaults
@@ -1058,8 +1061,8 @@ left alone, since that is its shape.
   sheet's rules apply where their selectors are plain (a tag, classes, an
   id). Convert text to paths first; images, and style rules that reach
   across elements, are not read.
-- **URDF** and **xacro** are imported from Robot mode (*Import URDF…* under
-  the robot tree), with their meshes; see there.
+- **URDF** and **xacro** are imported from Robot mode (*Import URDF…* over
+  the export button), with their meshes; see there.
 - **DXF**: lines, polylines, circles, arcs, ellipses and splines are chained
   end to end into closed outlines and grouped by color (the entity's, else its
   layer's); a contour inside another is a hole. Blocks placed with INSERT are

@@ -13,7 +13,7 @@ import { sanitizeParams } from '../parts/generators/types';
 import { newId, usedAssets } from './ops';
 import { TEXT_FONTS } from './types';
 import type { Asset, Doc, EdgeSet, OutlineShape, PartParamValue, Scene, SceneNode, ShapeKind, Texture, Vec3 } from './types';
-import { COLLISION_KINDS, DRIVE_KINDS, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, WORLDS, defaultSensor } from '../robot/types';
+import { COLLISION_KINDS, DRIVE_KINDS, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, defaultSensor } from '../robot/types';
 import type { CollisionKind, CollisionShape, Drive, DriveRole, JointType, MassSpec, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
 
 export function emptyDoc(): Doc {
@@ -176,7 +176,6 @@ export function canonicalRobot(robot: Robot): Record<string, unknown> {
     drive: robot.drive ? { kind: robot.drive.kind, roles: Object.fromEntries(Object.entries(robot.drive.roles).sort(([a], [b]) => a.localeCompare(b))) } : undefined,
     faces: robot.faces && !(robot.faces[0] === 0 && robot.faces[1] === 1) ? robot.faces : undefined,
     control: robot.control ? undefined : false,
-    world: robot.world && robot.world !== 'flat' ? robot.world : undefined,
     scripts: robot.scripts === false ? false : undefined,
   };
 }
@@ -246,6 +245,7 @@ const SPOT_FIELDS = new Set(['at', 'out']);
 const CURVE_FIELDS = new Set(['kind', 'angle', 'flip', 'thickness']);
 /** The fields this build writes for a robot and what is in it (see `canonicalRobot`; a test holds the two together). */
 export const ROBOT_FIELDS = {
+  // `world` was the floor of the test drive, up to 0.4.0: known, so that a design that has it opens, and let go of.
   robot: new Set(['root', 'base', 'links', 'joints', 'sensors', 'drive', 'faces', 'control', 'world', 'scripts']),
   link: new Set(['node', 'name', 'mass', 'collision', 'shape', 'pieces', 'friction']),
   shape: new Set(['size', 'center', 'rot']),
@@ -600,7 +600,6 @@ function readRobot(raw: unknown, scene: Scene): Robot | undefined {
   // Along ±X or ±Y of the design, and nothing else.
   const told: unknown[] = Array.isArray(raw.faces) ? raw.faces : [];
   const faces = FACINGS.find((f) => told.length === 3 && f.every((v, i) => v === told[i]));
-  const world = oneOf<NonNullable<Robot['world']>>(raw.world, (w) => WORLDS.some((known) => known.id === w));
   return {
     root: typeof raw.root === 'string' && ids.has(raw.root) ? raw.root : null,
     base: oneOf<Robot['base']>(raw.base, (b) => b === 'fixed' || b === 'free') ?? 'fixed',
@@ -610,7 +609,6 @@ function readRobot(raw: unknown, scene: Scene): Robot | undefined {
     ...(drive ? { drive } : {}),
     ...(faces && faces[1] !== 1 ? { faces: [...faces] as Vec3 } : {}),
     control: raw.control !== false,
-    ...(world && world !== 'flat' ? { world } : {}),
     ...(raw.scripts === false ? { scripts: false } : {}),
   };
 }

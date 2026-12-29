@@ -13,13 +13,13 @@ import type { MeshProperties, Tensor } from '../robot/inertia';
 import { MATERIALS, materialOf } from '../robot/materials';
 import { followFault, hasMotor, jointBetween, jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
 import { AS_JOINT, figureSources, MOTORS } from '../robot/motors';
-import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, WORLDS } from '../robot/types';
-import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind, World } from '../robot/types';
+import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS } from '../robot/types';
+import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
 import { cylinderAlong, cylinderLaid, shapeOf } from '../robot/collision';
 import { mecanumOf } from '../robot/wheels';
 import { isTrack } from '../robot/tracks';
 import type { Problem } from '../robot/check';
-import { addJoint, addSensor, deleteJoint, deleteSensor, fitJointFollowers, placeJoint, placeSensor, replaceWithMecanum, select, selectJoint, selectSensor, setBase, setControl, setDriveKind, setFaces, setDriveRole, setJointMotor, setPose, setPrefs, setRobotRoot, setScripts, setWorld, startJointPick, stopJointPick, testDrive, updateJoint, updateLink, updateSensor, useEditor } from '../state/store';
+import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, replaceWithMecanum, select, selectJoint, selectSensor, setBase, setControl, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, setScripts, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
 import { rangeOf } from '../robot/kinematics';
 import { sim } from '../state/sim';
 import { inUnit, lengthFigure, lengthText, unitName } from '../units';
@@ -279,13 +279,6 @@ function Test() {
       <legend>{tr('Test')}</legend>
       {s.status === 'off' && (
         <>
-          <div className="field inline">
-            <label>
-              {tr('Floor')}
-              <Hint text={`${WORLDS.find((w) => w.id === (robot.world ?? 'flat'))?.help(unit) ?? ''} ${tr('Only under the test drive: every export stands the robot on a flat floor.')}`} />
-            </label>
-            <Select value={robot.world ?? 'flat'} label={tr('Floor')} options={WORLDS.map((w) => ({ value: w.id, label: w.name }))} onChange={(w) => setWorld(w as World)} />
-          </div>
           <div className="field">
             <button type="button" className="chip" disabled={stopped || !robot.root} title={tr("Builds the robot's MuJoCo model and runs it on the plate")} onClick={() => void testDrive()}>
               {tr('Test drive')}
@@ -985,6 +978,96 @@ function JointPanel({ joint }: { joint: RobotJoint }) {
   );
 }
 
+/** Several joints at once: what they can all be given, each setting empty where they differ. */
+function JointsPanel({ joints }: { joints: RobotJoint[] }) {
+  const { nodes } = useRobot();
+  const ids = joints.map((j) => j.id);
+  /** What they all have, or null where they differ. */
+  const shared = <T,>(of: (joint: RobotJoint) => T): T | null => (joints.every((j) => of(j) === of(joints[0])) ? of(joints[0]) : null);
+  const type = shared((j) => j.type);
+  const moving = joints.every((j) => j.type !== 'fixed');
+  const angular = joints.every((j) => j.type === 'revolute' || j.type === 'continuous');
+  // Degrees and newton-meters for some and millimeters and newtons for others have no one figure between them.
+  const alike = moving && (angular || type === 'prismatic');
+  const unit = angular ? '°' : 'mm';
+  const axis = shared((j) => {
+    const child = nodes.find((n) => n.id === j.child);
+    const at = child ? jointInDesign(j, child).axis : j.axis;
+    return AXES.findIndex((a) => Math.abs(dot(at, a.vector) - 1) < 1e-6);
+  });
+  const motor = shared((j) => j.motor ?? '');
+  const figure = (key: 'lower' | 'upper' | 'effort' | 'velocity' | 'damping' | 'friction', label: string, box: { unit: string; length?: boolean; min?: number; step: number; places: number }) => (
+    <div className="field inline">
+      <label>{label}</label>
+      <NumberBox label={label} value={joints[0][key]} mixed={shared((j) => j[key]) === null} {...box} onChange={(v) => updateJoints(ids, { [key]: v }, `joints-${key}`)} />
+    </div>
+  );
+  return (
+    <>
+      <header className="params-head">
+        <div className="grow">
+          <h1>{plural(joints.length, '{n} joint', '{n} joints')}</h1>
+          <p>{joints.map((j) => j.name).join(', ')}</p>
+        </div>
+        <button type="button" className="icon-button" title={tr('Delete these joints ({key})', { key: 'Delete' })} aria-label={tr('Delete these joints')} onClick={() => deleteJoints(ids)}>
+          <TrashIcon />
+        </button>
+      </header>
+      <fieldset className="group">
+        <legend>{tr('Joint')}</legend>
+        <div className="field">
+          <div className="segmented small" role="radiogroup" aria-label={tr('Joint type')}>
+            {JOINT_TYPES.map((t) => (
+              <button key={t.id} type="button" role="radio" aria-checked={type === t.id} className={type === t.id ? 'on' : ''} title={t.help} onClick={() => updateJoints(ids, { type: t.id })}>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        </div>
+        {moving && (
+          <div className="field">
+            <label>
+              {tr('Axis')}
+              <Hint text={tr("The line it turns about or slides along, in the design's coordinates.")} />
+            </label>
+            <div className="segmented small" role="radiogroup" aria-label={tr('Axis')}>
+              {AXES.map((a, i) => (
+                <button key={a.label} type="button" role="radio" aria-checked={axis === i} className={axis === i ? 'on' : ''} onClick={() => setJointAxes(ids, a.vector)}>
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </fieldset>
+      {alike && (
+        <fieldset className="group motion">
+          <legend>{tr('Motion')}</legend>
+          {angular && (
+            <div className="field inline">
+              <label>
+                {tr('Motor')}
+                <Hint text={tr("Sets the effort, speed and damping to the figures of a motor or of another joint; typing any of them makes it custom again.")} />
+              </label>
+              <Select value={motor ?? ''} label={tr('Motor')} placeholder={motor === null ? '–' : trx('motor', 'Custom')} options={MOTORS.map((m) => ({ value: m.id, label: `${m.name} · ${m.torque} N·m, ${m.speed}°/s` }))} onChange={(id) => setJointMotors(ids, id)} />
+            </div>
+          )}
+          {joints.every((j) => j.type !== 'continuous') && (
+            <>
+              {figure('lower', tr('Lower limit'), { unit, length: !angular, step: angular ? 5 : 1, places: 2 })}
+              {figure('upper', tr('Upper limit'), { unit, length: !angular, step: angular ? 5 : 1, places: 2 })}
+            </>
+          )}
+          {figure('effort', tr('Effort'), { unit: angular ? 'N·m' : 'N', min: 0, step: angular ? 0.5 : 5, places: 6 })}
+          {figure('velocity', tr('Velocity'), { unit: angular ? '°/s' : 'mm/s', min: 0, step: angular ? 10 : 5, places: 2 })}
+          {figure('damping', tr('Damping'), { unit: angular ? 'N·m·s' : 'N·s/m', min: 0, step: 0.1, places: 6 })}
+          {figure('friction', tr('Friction'), { unit: angular ? 'N·m' : 'N', min: 0, step: 0.1, places: 6 })}
+        </fieldset>
+      )}
+    </>
+  );
+}
+
 const DIRECTIONS: { label: string; vector: Vec3 }[] = [
   { label: '+X', vector: [1, 0, 0] },
   { label: '−X', vector: [-1, 0, 0] },
@@ -1184,8 +1267,14 @@ export function RobotInspector() {
   const selection = useEditor((s) => s.selection);
   const jointId = useEditor((s) => s.joint);
   const joint = useEditor((s) => s.doc.robot?.joints.find((j) => j.id === jointId));
+  const jointIds = useEditor((s) => s.joints);
+  const joints = useEditor((s) => s.doc.robot?.joints);
   const sensorId = useEditor((s) => s.sensor);
   const sensor = useEditor((s) => s.doc.robot?.sensors.find((x) => x.id === sensorId));
+  // Those of the picked that are still there: an undo can take a joint away under them.
+  const together = joints?.filter((j) => jointIds.includes(j.id)) ?? [];
+  if (together.length === 1) return <JointPanel joint={together[0]} />;
+  if (together.length) return <JointsPanel joints={together} />;
   if (joint) return <JointPanel joint={joint} />;
   if (sensor) return <SensorPanel sensor={sensor} />;
   const nodes = scene.filter((n) => selection.includes(n.id));

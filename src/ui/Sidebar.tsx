@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { APP_NAME } from '../appInfo';
 import { tr, trx } from '../i18n';
@@ -35,8 +35,7 @@ import {
 import { About } from './About';
 import { ExportPanel } from './ExportPanel';
 import { EyeIcon, EyeOffIcon, GhostIcon, ImportIcon, LockIcon, Logo, MenuIcon, MoonIcon, ProjectsIcon, RobotIcon, SunIcon, UnlockIcon } from './icons';
-import { LONG_PRESS_MS } from '../viewer/gesture';
-import { RobotExport, RobotModeBar, RobotPanel } from './RobotPanel';
+import { RobotExport, RobotModeBar, RobotPanel, UrdfImportRow } from './RobotPanel';
 import { CommitInput } from './Fields';
 import { useSyncStatus } from '../sync/sync';
 import { shortcut, tip } from './keymap';
@@ -48,6 +47,7 @@ import { Popover } from './Popover';
 import { CATEGORIES, GENERATORS, getGenerator } from '../parts/generators';
 import { partThumbnail } from './partThumbnails';
 import { Structure } from './Structure';
+import { useHold } from './useHold';
 import { PART_THUMBNAILS, partsBinThumbnail, pictureThumbnail, shapeThumbnail, textThumbnail } from './thumbnails';
 
 /**
@@ -245,24 +245,7 @@ function Objects() {
   const scene = useEditor((s) => s.doc.scene);
   const selection = useEditor((s) => s.selection);
   // A finger held on a row toggles the object into the selection, and the tap that follows is not a click.
-  const hold = useRef<{ timer: ReturnType<typeof setTimeout>; id: string } | null>(null);
-  const held = useRef<string | null>(null);
-  const endHold = () => {
-    if (hold.current) clearTimeout(hold.current.timer);
-    hold.current = null;
-  };
-  const startHold = (e: ReactPointerEvent, id: string) => {
-    if (e.pointerType !== 'touch') return;
-    endHold();
-    hold.current = {
-      id,
-      timer: setTimeout(() => {
-        hold.current = null;
-        held.current = id;
-        toggleSelected(id);
-      }, LONG_PRESS_MS),
-    };
-  };
+  const hold = useHold(toggleSelected);
   return (
     <section className="objects">
       <h2>
@@ -282,18 +265,9 @@ function Objects() {
                   type="button"
                   className="object-main"
                   title={node.ghost ? tr('{kind} (ghost)', { kind: kindOf(node) }) : kindOf(node)}
-                  onPointerDown={(e) => {
-                    if (!away) startHold(e, node.id);
-                  }}
-                  onPointerUp={endHold}
-                  onPointerCancel={endHold}
-                  onPointerLeave={endHold}
+                  {...(away ? {} : hold.on(node.id))}
                   onClick={(e) => {
-                    if (held.current === node.id) {
-                      held.current = null;
-                      return;
-                    }
-                    if (away) return;
+                    if (hold.spent(node.id) || away) return;
                     if (e.shiftKey || e.ctrlKey || e.metaKey) toggleSelected(node.id);
                     else select([node.id]);
                   }}
@@ -398,6 +372,7 @@ export function Sidebar() {
         <nav className="catalog structure-pane" aria-label={tr('Robot')}>
           <RobotPanel />
         </nav>
+        <UrdfImportRow />
         <RobotExport />
       </aside>
     );
@@ -422,7 +397,6 @@ export function Sidebar() {
       {tab === 'library' ? (
         <nav className="catalog library" aria-label={tr('Shapes and parts')}>
           <Shapes />
-          <ImportRow />
         </nav>
       ) : tab === 'objects' ? (
         <nav className="catalog objects-tab" aria-label={tr('Objects')}>
@@ -433,6 +407,7 @@ export function Sidebar() {
           <StructureTab />
         </nav>
       )}
+      <ImportRow />
       <ExportPanel />
     </aside>
   );

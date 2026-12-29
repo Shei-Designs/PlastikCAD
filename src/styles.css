@@ -344,14 +344,20 @@ ul {
   padding: 2px 8px 10px;
 }
 
-/* The library never scrolls: the grids fit the panel, and the import row sits at the bottom. */
+/* The library fits the panel without scrolling at the window's usual sizes. */
 .library > section {
   flex: none;
 }
 
+/* The import row under it brings its own room. */
+.library {
+  padding-bottom: 0;
+}
+
+/* Between what scrolls and the export, so that it is there however long the list over it is. */
 .import-row {
-  margin-top: auto;
-  padding: 8px 8px 0;
+  flex: none;
+  padding: 8px 16px 10px;
 }
 
 /* A plain button, raised off the panel like the export button but in the panel's own colors. */

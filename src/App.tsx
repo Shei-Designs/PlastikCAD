@@ -11,6 +11,7 @@ import {
   clearMeasure,
   copySelected,
   deleteJoint,
+  deleteJoints,
   deleteSelected,
   deleteSensor,
   dismissNotice,
@@ -145,8 +146,9 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
   selectAll: () => (getState().edging ? pickAllEdges() : selectAll()),
   // In Robot mode a picked joint or sensor goes before any object.
   delete: () => {
-    const { joint, sensor } = getState();
-    if (joint) deleteJoint(joint);
+    const { joint, joints, sensor } = getState();
+    if (joints.length) deleteJoints(joints);
+    else if (joint) deleteJoint(joint);
     else if (sensor) deleteSensor(sensor);
     else deleteSelected();
   },

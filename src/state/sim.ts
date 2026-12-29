@@ -9,13 +9,12 @@ import { FaultWatch, floorLinks, linkLooks } from '../robot/collisionCheck';
 import type { KeptFault } from '../robot/collisionCheck';
 import { buildMjcfModel } from '../robot/export';
 import type { DriveSpec } from '../robot/export';
-import { linkNodes, linkOf, piecesOf, robotForward, robotOf } from '../robot/model';
+import { linkNodes, linkOf, piecesOf, robotOf } from '../robot/model';
 import { standIns, standInsOnFloor, trackOf } from '../robot/tracks';
 import type { TrackFigures } from '../parts/generators/track';
 import { BeltWatch, beltAxis, beltWheels } from '../sim/belts';
 import type { BeltTrack } from '../sim/belts';
 import type { TrackLooks } from '../worker/protocol';
-import type { World } from '../robot/types';
 import type { SimActuator } from '../sim/mujoco';
 import type { SimRequest, SimResponse } from '../sim/protocol';
 import { geometry } from './geometry';
@@ -39,9 +38,6 @@ interface SimState {
   /** The controls the model offers: servos by the design joint they move, motors by theirs. */
   actuators: (SimActuator & { jointId: string | null })[];
   drive: DriveSpec | null;
-  /** The way the robot faces, along ±X or ±Y of the design: a course of steps or a ramp lies ahead of it. */
-  forward: Vec3;
-  world: World;
   /** The base is free to move, and so can be held in the air. */
   floating: boolean;
   /** The base is held still in the air, for the joints to move without the robot falling. */
@@ -82,7 +78,7 @@ const DRIVE_KEYS: Record<string, string> = {
   e: 'slide-right',
 };
 
-const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, forward: [0, 1, 0], world: 'flat', floating: false, held: false, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
+const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, floating: false, held: false, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
 
 /** The transform taking a link from where it is designed to where the simulation has its body: a turn by the quaternion about the body's frame origin, and a move. */
 export function frameOf(poses: Float64Array, at: number, origin: Vec3): Mat {
@@ -119,7 +115,7 @@ class SimStore {
   private lidars: { name: string; id: string; rays: number }[] = [];
   /** The touch sensors the worker reads with every frame, in the order their forces arrive. */
   private touches: { name: string; id: string }[] = [];
-  /** The links whose collision shape is a plain one, or none, to judge against the floor as the drive runs; none on a floor that is not flat. */
+  /** The links whose collision shape is a plain one, or none, to judge against the floor as the drive runs. */
   private watch = new FaultWatch();
   /** The tracks whose belts are followed, until the model's bodies are known: each track's body by name, and what turns its belt. */
   private beltTracks: (Omit<BeltTrack, 'body' | 'wheels'> & { name: string })[] = [];
@@ -157,7 +153,7 @@ class SimStore {
     const turn = ++this.starts;
     const robot = robotOf(doc);
     this.built = { scene: doc.scene, robot: doc.robot };
-    this.set({ ...OFF, status: 'loading', world: robot.world ?? 'flat' });
+    this.set({ ...OFF, status: 'loading' });
     try {
       const nodes = linkNodes(doc.scene);
       const worker = await geometry.prepare(nodes, doc.assets);
@@ -165,11 +161,11 @@ class SimStore {
       const geo = await worker.robotGeometry(nodes, collisions, false, piecesOf(robot));
       if (turn !== this.starts) return;
       // The collision shapes are watched against the floor as the drive runs, by the corners of each link's looks: its hull.
-      const hulls = (robot.world ?? 'flat') === 'flat' ? await worker.collisionMeshes(nodes, {}) : [];
+      const hulls = await worker.collisionMeshes(nodes, {});
       if (turn !== this.starts) return;
       this.watch = new FaultWatch(hulls.length ? floorLinks(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id)])), hulls) : [], linkLooks(nodes, hulls));
       // The plate draws the links itself: the model needs no visual meshes.
-      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, robot.world ?? 'flat', true);
+      const pkg = buildMjcfModel(doc, new Map(geo.map((g) => [g.id, { ...g, visual: [] }])), robot, true);
       const xml = new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes);
       const files = pkg.files.filter((f) => f.name.startsWith('meshes/'));
       this.bodies = new Map(pkg.bodies.map((b) => [b.body, { node: b.node, frame: b.frame }]));
@@ -191,7 +187,7 @@ class SimStore {
       this.jointIds = new Map(pkg.joints.map((j) => [j.name, j.id]));
       this.lidars = pkg.lidars;
       this.touches = pkg.touches;
-      this.set({ drive: pkg.drive, forward: robotForward(robot, new Map(nodes.map((n) => [n.id, n]))) });
+      this.set({ drive: pkg.drive });
       this.send({ type: 'load', id: turn, xml, files, drive: pkg.drive, lidars: pkg.lidars.map(({ name, rays }) => ({ name, rays })), touches: pkg.touches.map((t) => t.name) });
       this.listen(true);
     } catch (e) {

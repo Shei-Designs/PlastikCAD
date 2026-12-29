@@ -38,14 +38,14 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { CanvasTexture, Object3D, WebGLRenderTarget } from 'three';
+import type { CanvasTexture, WebGLRenderTarget } from 'three';
 import { tr } from '../i18n';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Mat } from '../model/math';
 import type { Asset, Vec3 } from '../model/types';
 import { CameraRig, VIEW_DIRECTIONS, stepOnPlate } from './camera';
-import { disposeGround, gridLines, groundMesh, plateGrid } from './ground';
+import { gridLines, plateGrid } from './ground';
 import { DONE_DOT, Handles } from './handles';
 import type { HandleParts } from './handles';
 import { MARKER_ARROW, moveArrow } from './markers';
@@ -65,7 +65,7 @@ import type { HandleKind, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } fr
 
 export type { HandleKind, HandlePrompt, Marker, SnapPoint, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
-const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, ground: null, preview: null, measure: null, edging: null, objectAxes: false, aboutOrigin: false, frozen: false, fixed: false };
+const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, preview: null, measure: null, edging: null, objectAxes: false, aboutOrigin: false, frozen: false, fixed: false };
 export const GIZMO_SIZE = 92;
 const GIZMO_MARGIN = 8;
 const PLATE_HALF = 100;
@@ -99,8 +99,6 @@ export class Viewer {
   private gridMinor!: LineSegments<BufferGeometry, LineBasicMaterial>;
   private axes!: LineSegments<BufferGeometry, LineBasicMaterial>;
   private gridHalf = 0;
-  private ground: Object3D | null = null;
-  private groundKey = '';
   private gridStep = 0;
 
   private triadScene!: Scene;
@@ -315,9 +313,6 @@ export class Viewer {
     this.input.removeOverlays();
     if (this.raf) cancelAnimationFrame(this.raf);
     this.input.endHold();
-    if (this.ground) {
-      disposeGround(this.ground);
-    }
     this.depthMaterial.dispose();
     this.resizeObserver.disconnect();
     const canvas = this.renderer.domElement;
@@ -633,19 +628,6 @@ export class Viewer {
     this.robot.syncMarkers();
     this.robot.syncCollisions();
     if (touched('contacts')) this.robot.syncContacts();
-    const groundKey = this.options.ground ? `${theme}:${this.options.ground.world}:${this.options.ground.forward.join(',')}` : '';
-    if (groundKey !== this.groundKey) {
-      this.groundKey = groundKey;
-      if (this.ground) {
-        this.scene.remove(this.ground);
-        disposeGround(this.ground);
-        this.ground = null;
-      }
-      if (this.options.ground) {
-        this.ground = groundMesh(this.options.ground, theme === 'dark' ? 0x4a4639 : 0xd8ccb0);
-        this.scene.add(this.ground);
-      }
-    }
     // Colors and edge lines are the only things about an object's look the options decide.
     if (touched('theme', 'edges')) for (const d of this.objects.drawn.values()) this.objects.style(d, d.item.selected);
     // After the parts' own look: the belts are drawn with it.
