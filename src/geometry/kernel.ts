@@ -447,12 +447,23 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
     const { mesh, surface } = surfaceOf(base, sized, node.size);
     const made = edgeTools(surface, edges, node.size, fine);
     outcomes = made.outcomes;
-    const bodies = made.tools.map((tool) => {
-      const body = keep(checked(keep(new k.Manifold(new k.Mesh({ numProp: 3, vertProperties: tool.mesh.positions, triVerts: tool.mesh.triangles })))).asOriginal());
+    const bodies = made.tools.flatMap((tool) => {
+      const raw = keep(new (rawManifold(k))(new k.Mesh({ numProp: 3, vertProperties: tool.mesh.positions, triVerts: tool.mesh.triangles })));
+      // On a jagged mesh one of thousands may come out unsound. Its edge is left as it is, and told of, for the sake of the rest.
+      if (raw.status() !== 'NoError') {
+        const outcome = outcomes[tool.set];
+        if (tool.line === null) outcome.unsound.corners++;
+        else {
+          outcome.unsound.edges++;
+          outcome.sharp.push(tool.line);
+        }
+        return [];
+      }
+      const body = keep(raw.asOriginal());
       const beside = sources.length ? sourceAt(mesh.runs, tool.beside, sources) : null;
       if (beside) sources.push({ id: body.originalID(), path: beside.path });
       own?.used.add(body.originalID());
-      return { add: tool.add, corner: tool.corner, body };
+      return [{ add: tool.add, corner: tool.corner, body }];
     });
     const those = (corner: boolean, add: boolean): Manifold[] => bodies.filter((b) => b.corner === corner && b.add === add).map((b) => b.body);
     let out = sized;

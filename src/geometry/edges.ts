@@ -540,6 +540,9 @@ export interface EdgeTool {
   corner: boolean;
   /** A triangle of the surface beside the edge: the new surface looks like it. */
   beside: number;
+  /** The set it is of, by its number, and the line it finishes; null for a corner. */
+  set: number;
+  line: number | null;
 }
 
 function sweep(run: Pick<EdgeRun, 'closed'>, { all, corner }: Sections): MeshData {
@@ -580,6 +583,8 @@ export interface EdgeOutcome {
   largest: number;
   /** The lines of its edges left sharp, as they have next to no room and others have more. */
   sharp: number[];
+  /** How many edges (which are among `sharp`) and corners were left as they are, as no sound body could be made for them. */
+  unsound: { edges: number; corners: number };
   /** Corners that were to be smooth and are not: a face there is curved, or edges meet in a way there is no smooth corner for. */
   creased: number;
   /** Smooth corners of a kind only this app makes, which have no exact form in a STEP file. */
@@ -638,19 +643,29 @@ function straight(s: EdgeSurface, run: EdgeRun, atEnd: boolean): { length: numbe
 
 function cornersWithin(s: EdgeSurface, rounded: ReadonlySet<number>, finished: ReadonlySet<number>): Corners {
   const { corners, creased } = cornersOf(s, rounded, finished);
-  let largest = Infinity;
-  const reach = new Map<number, number>();
-  for (const c of corners) {
-    c.spokes.forEach(({ run, atEnd }, i) => {
-      if (!(c.reach[i] > 0)) return;
-      const { length: room, whole } = straight(s, s.runs[run], atEnd);
-      // An edge straight from end to end is shared by the corners at both.
-      const sum = c.reach[i] + (whole ? reach.get(run) ?? 0 : 0);
-      if (whole) reach.set(run, sum);
-      largest = Math.min(largest, room / sum);
-    });
-  }
-  return { corners, creased, largest: Math.floor(largest * 100 + 1e-6) / 100 };
+  /** What each corner has room for. */
+  const roomOf = (among: Corner[]): Map<Corner, number> => {
+    const most = new Map(among.map((c) => [c, Infinity]));
+    const reach = new Map<number, { sum: number; of: Corner[] }>();
+    for (const c of among) {
+      c.spokes.forEach(({ run, atEnd }, i) => {
+        if (!(c.reach[i] > 0)) return;
+        const { length: room, whole } = straight(s, s.runs[run], atEnd);
+        // An edge straight from end to end is shared by the corners at both.
+        const had = whole ? reach.get(run) : undefined;
+        const shared = { sum: c.reach[i] + (had?.sum ?? 0), of: [...(had?.of ?? []), c] };
+        if (whole) reach.set(run, shared);
+        for (const o of shared.of) most.set(o, Math.min(most.get(o)!, room / shared.sum));
+      });
+    }
+    return most;
+  };
+  const all = roomOf(corners);
+  // As with the edges: a corner with next to no room keeps its crease, instead of holding the others to it.
+  const roomy = corners.filter((c) => all.get(c)! >= LEAST);
+  const smooth = roomy.length ? roomy : corners;
+  const largest = Math.min(Infinity, ...(smooth === corners ? all : roomOf(smooth)).values());
+  return { corners: smooth, creased: creased + corners.length - smooth.length, largest: Math.floor(largest * 100 + 1e-6) / 100 };
 }
 
 /** The mesh of a corner's body: as its outlines are swept, or from its triangles, each turned to face the way it should. */
@@ -676,7 +691,7 @@ function bodyMesh({ rings, hub, faces }: CornerBody): MeshData {
 }
 
 /** The bodies that make corners smooth, and how far short of them the runs there stop, by run. */
-function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: boolean): { tools: EdgeTool[]; short: Map<number, Short>; own: number } {
+function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: boolean, set: number): { tools: EdgeTool[]; short: Map<number, Short>; own: number } {
   const short = new Map<number, Short>();
   const tools: EdgeTool[] = [];
   let own = 0;
@@ -690,7 +705,7 @@ function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: bool
     });
     const made = cornerBody(c, size, clear, (angle) => stepsOf(angle, fine), (run) => arcSteps(s, s.runs[run], fine), room);
     if (!made) continue;
-    tools.push({ mesh: bodyMesh(made), add: made.add, corner: c.kind !== 'ball', beside: made.beside });
+    tools.push({ mesh: bodyMesh(made), add: made.add, corner: c.kind !== 'ball', beside: made.beside, set, line: null });
     if (c.kind === 'blend' || (c.kind === 'roll' && !c.third)) own++;
     if (c.kind === 'blend') continue;
     for (const [i, { run, atEnd }] of c.spokes.entries()) {
@@ -731,18 +746,18 @@ export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boo
     let creased = corners?.creased ?? 0;
     let own = 0;
     if (at > 0) {
-      const made = corners && cornerTools(s, corners.corners, at, fine);
+      const made = corners && cornerTools(s, corners.corners, at, fine, i);
       if (made) {
         creased += corners.corners.length - made.tools.length;
         own = made.own;
       }
       for (const { run, faces } of work) {
         const sections = rings(s, run, faces, set.style, at, fine, made?.short.get(s.runs.indexOf(run)));
-        if (sections) tools.push({ mesh: sweep(run, sections), add: !run.convex, corner: false, beside: run.segments[0].left });
+        if (sections) tools.push({ mesh: sweep(run, sections), add: !run.convex, corner: false, beside: run.segments[0].left, set: i, line: s.runs.indexOf(run) });
       }
       if (made) tools.push(...made.tools);
     }
-    return { missing: found[i].filter((r) => r < 0).length, largest, sharp, creased, own };
+    return { missing: found[i].filter((r) => r < 0).length, largest, sharp, unsound: { edges: 0, corners: 0 }, creased, own };
   });
   return { tools, outcomes };
 }

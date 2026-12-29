@@ -251,6 +251,10 @@ export const editor: Catalog = {
   'Smooth corners': 'Coins lissés',
   'Rounds the corners where these edges meet': 'Arrondit les coins où ces arêtes se rejoignent',
   '{n} edges stay sharp: the faces beside them are too narrow.': { one: '{n} arête reste vive\u00a0: les faces qui la bordent sont trop étroites.', other: '{n} arêtes restent vives\u00a0: les faces qui les bordent sont trop étroites.' },
+  '{n} places stay as they were: the mesh is too uneven there.': { one: '{n} endroit reste tel quel\u00a0: le maillage y est trop irrégulier.', other: '{n} endroits restent tels quels\u00a0: le maillage y est trop irrégulier.' },
+  'Selects the object': 'Sélectionne l’objet',
+  'Make its edges sharp': 'Rendre ses arêtes vives',
+  'Takes the fillets and chamfers off the object': 'Retire les congés et les chanfreins de l’objet',
   '{n} corners keep their crease: they have no room or a curved face.': { one: '{n} coin garde son pli\u00a0: il manque de place ou a une face courbe.', other: '{n} coins gardent leur pli\u00a0: ils manquent de place ou ont une face courbe.' },
   '{n} edges not found: the object no longer has them.': { one: '{n} arête introuvable\u00a0: l’objet ne l’a plus.', other: '{n} arêtes introuvables\u00a0: l’objet ne les a plus.' },
 

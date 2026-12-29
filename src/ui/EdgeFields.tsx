@@ -77,9 +77,12 @@ export function EdgeFields({ node }: { node: SceneNode }) {
   const left = (s: EdgeSet, i: number): string[] => {
     const o = outcomes?.[i];
     if (!o || o.largest === 0) return [];
+    const narrow = o.sharp.length - o.unsound.edges;
+    const unsound = o.unsound.edges + o.unsound.corners;
     return [
-      ...(o.sharp.length ? [plural(o.sharp.length, '{n} edge stays sharp: the faces beside it are too narrow.', '{n} edges stay sharp: the faces beside them are too narrow.')] : []),
+      ...(narrow > 0 ? [plural(narrow, '{n} edge stays sharp: the faces beside it are too narrow.', '{n} edges stay sharp: the faces beside them are too narrow.')] : []),
       ...(s.style === 'round' && o.creased ? [plural(o.creased, '{n} corner keeps its crease: it has no room or a curved face.', '{n} corners keep their crease: they have no room or a curved face.')] : []),
+      ...(unsound ? [plural(unsound, '{n} place stays as it was: the mesh is too uneven there.', '{n} places stay as they were: the mesh is too uneven there.')] : []),
     ];
   };
   // A ball has nothing to pick. The lines drawn on an object are its sharp edges, so without any there are none.

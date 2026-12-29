@@ -2,12 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { geomKey } from '../model/geomKey';
 import { apply, boundsSize, builtSize, nodeMatrix } from '../model/math';
 import { dissolve, makeGroup, regroup, ungroup } from '../model/ops';
-import type { EdgeSet, EdgeSpot, GroupNode, PartNode, SceneNode, ShapeKind, ShapeNode, Vec3 } from '../model/types';
+import type { EdgeSet, EdgeSpot, GroupNode, ImportNode, PartNode, SceneNode, ShapeKind, ShapeNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
 import { defaultParams as partDefaults } from '../parts/generators/types';
 import { meshProperties } from '../robot/inertia';
 import { wheelParts } from '../robot/wheels';
-import { build, clearCache, edgeLines, exportColored, exportNodes, initKernel, measure, partBox, robotGeometry } from './kernel';
+import { meshAsset } from '../worker/importing';
+import { build, clearCache, edgeLines, exportColored, exportNodes, initKernel, measure, partBox, robotGeometry, setAssets } from './kernel';
 import { defaultParams, shapeDef } from './shapes';
 import { skinOf } from './skin';
 
@@ -341,6 +342,19 @@ describe('smooth corners', () => {
     expect(sharp.length).toBeGreaterThan(0);
     expect(largest).toBeGreaterThanOrEqual(0.1);
     expect(make(n).volume).not.toBe(make(node).volume);
+  });
+
+  it('keep the crease at a corner with next to no room, instead of holding every edge to it', () => {
+    // A hipped roof, steep at its ends, whose ridge is two hundredths of a millimeter long.
+    const at: Vec3[] = [[-4, -10, -5], [4, -10, -5], [4, 10, -5], [-4, 10, -5], [-0.01, 0, 5], [0.01, 0, 5]];
+    const triangles = [0, 2, 1, 0, 3, 2, 0, 1, 5, 0, 5, 4, 1, 2, 5, 2, 3, 4, 2, 4, 5, 3, 0, 4];
+    const { key, asset } = meshAsset({ positions: Float32Array.from(at.flat()), triangles: Uint32Array.from(triangles) });
+    setAssets({ [key]: asset });
+    const roof: ImportNode = { id: `n${nextId++}`, name: 'roof', pos: [0, 0, 0], rot: [0, 0, 0], hole: false, color: '#8fa3bf', type: 'import', asset: key, natural: [8, 20, 10], size: [8, 20, 10] };
+    const n = smooth(roof, all, 1);
+    expect(outcome(n)).toMatchObject({ creased: 2, unsound: { edges: 0, corners: 0 } });
+    expect(outcome(n).largest).toBeGreaterThan(1);
+    expect(make(n).watertight).toBe(true);
   });
 });
 
