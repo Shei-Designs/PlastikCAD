@@ -1,24 +1,19 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, JSX } from 'react';
 import { plural, tr, trx } from '../i18n';
-import { rich } from '../i18n/rich';
 import { geometry } from '../state/geometry';
 import {
   beginGesture,
-  cancelEditing,
   commitAlign,
   commitPlacing,
   deleteSelected,
   dropSelected,
   duplicateSelected,
   endGesture,
-  finishEditing,
   getState,
   ghostSelected,
   hasGhosts,
-  alignOrigins,
   jointSnaps,
-  stopMeasuring,
   pickJointSnap,
   dragMarker,
   endMarkerDrag,
@@ -43,14 +38,10 @@ import {
   setMeasureKinds,
   pickMeasure,
   findEdges,
-  allPicked,
   linesOfSets,
-  pickAllEdges,
   pickEdge,
   findRims,
   fillRim,
-  stopFilling,
-  stopEdging,
   toggleSelected,
   undo,
   ungroupSelected,
@@ -113,6 +104,7 @@ import type { CommandId } from './keymap';
 import { Popover } from './Popover';
 import { LoopMotorsPanel } from './LoopMotorsPanel';
 import { MatePanel } from './MatePanel';
+import { ModeBar } from './ModeBar';
 import { viewing } from '../viewing';
 import { placeReadout } from './readout';
 import { TransformBox } from './TransformBox';
@@ -233,7 +225,12 @@ function MeasureBar({ kinds, picks, result }: { kinds: FeatureKind[]; picks: num
           );
         })}
       </div>
-      <span className="measure-result">{result ? result.join(' · ') : picks === 0 ? (viewing() ? tr('Tap a point, edge, face or circle, then another') : tr('Click a point, edge, face or circle, then another · Esc to finish')) : viewing() ? tr('Tap another feature to measure to it') : tr('Click another feature to measure to it')}</span>
+      {result ? (
+        <span className="measure-result">{result.join(' · ')}</span>
+      ) : (
+        // Elsewhere the mode's bar over the plate says it.
+        viewing() && <span className="measure-result">{picks === 0 ? tr('Tap a point, edge, face or circle, then another') : tr('Tap another feature to measure to it')}</span>
+      )}
     </div>
   );
 }
@@ -648,7 +645,6 @@ export function Viewport() {
   const prefs = useEditor((s) => s.prefs);
   const placing = useEditor((s) => s.placing);
   const selection = useEditor((s) => s.selection);
-  const busy = useEditor((s) => s.busy);
   const aligning = useEditor((s) => s.aligning);
   const editing = useEditor((s) => s.editing);
   const mating = useEditor((s) => s.mating);
@@ -897,67 +893,7 @@ export function Viewport() {
       {!viewing() && <Toolbar />}
       {!viewing() && <ViewWidget viewer={viewer} />}
 
-      {editing && (
-        <div className="mode-banner" role="status">
-          <span>{rich('Editing inside {name}', { name: <strong>{editing.layers[0]?.name}</strong> })}</span>
-          <button type="button" className="chip on" disabled={Boolean(busy)} onClick={() => void finishEditing()}>
-            {tr('Done')}
-          </button>
-          <button type="button" className="chip" disabled={Boolean(busy)} onClick={cancelEditing}>
-            {tr('Cancel')}
-          </button>
-        </div>
-      )}
-      {edging && (
-        <div className="mode-banner" role="status">
-          <span>{edging.lines ? tr('Click the edges to fillet or chamfer') : tr('Finding the edges…')}</span>
-          {edging.lines && edged && (
-            <button type="button" className="chip" title={allPicked(edged, edging.lines) ? tr('Lets go of every edge of this set ({keys})', { keys: groupKeys('Select all') }) : tr('Picks every edge that is in no other set ({keys})', { keys: groupKeys('Select all') })} disabled={edging.set === null && allPicked(edged, edging.lines)} onClick={pickAllEdges}>
-              {edging.set !== null && allPicked(edged, edging.lines) ? tr('Select none') : tr('Select all')}
-            </button>
-          )}
-          <button type="button" className="chip on" onClick={stopEdging}>
-            {tr('Done')}
-          </button>
-        </div>
-      )}
-      {repairing?.rims && (
-        <div className="mode-banner" role="status">
-          <span>{plural(repairing.rims.length, 'Click the outline of the hole to fill it', 'Click the outline of a hole to fill it · {n} left')}</span>
-          {repairing.rims.length > 1 && (
-            <button type="button" className="chip" disabled={Boolean(busy)} onClick={() => void fillRim('all')}>
-              {tr('Fill all')}
-            </button>
-          )}
-          <button type="button" className="chip on" onClick={stopFilling}>
-            {tr('Done')}
-          </button>
-        </div>
-      )}
-      {placing && <div className="hint-bar">{tr('Click on the plate to place the {name} · Esc to cancel', { name: placing.name.toLowerCase() })}</div>}
-      {aligning && !placing && (
-        <div className="hint-bar">
-          {aligning.marker ? tr('Aligning to the anchor · click an object to set the anchor · Esc to finish') : aligning.anchor ? tr('Aligning to the anchor · click a dot to align, a bar to set side by side · Esc to finish') : tr('Click a dot to align, a bar to set side by side · click an object to set the anchor · Esc to finish')}
-          {!aligning.marker && (
-            <span className="align-origins" role="group" aria-label={tr('Line up origins')}>
-              {tr('Origins')}
-              {([[0], [1], [2], [0, 1, 2]] as (0 | 1 | 2)[][]).map((axes) => (
-                <button key={axes.length === 1 ? axes[0] : 'all'} type="button" className="chip" disabled={!aligning.anchor} title={aligning.anchor ? (axes.length === 1 ? tr("Moves the others so their origins match the anchor's on {axis}", { axis: 'XYZ'[axes[0]] }) : tr("Moves the others so their origins meet the anchor's")) : tr('Set an anchor first')} onClick={() => alignOrigins(axes)}>
-                  {axes.length === 1 ? 'XYZ'[axes[0]] : tr('All')}
-                </button>
-              ))}
-            </span>
-          )}
-        </div>
-      )}
-      {measuring?.origin && (
-        <div className="mode-banner" role="status">
-          <span>{tr('Click a point, circle or center to put the origin there')}</span>
-          <button type="button" className="chip" onClick={stopMeasuring}>
-            {tr('Cancel')}
-          </button>
-        </div>
-      )}
+      {!viewing() && <ModeBar />}
       {measuring && !measuring.origin && !placing && <MeasureBar kinds={measuring.kinds} picks={measuring.picks.length} result={measureResult?.lines ?? null} />}
 
       {mating && <MatePanel key={mating.id} />}

@@ -39,7 +39,7 @@ test('a wide hole is outlined and filled when its outline is clicked', { tag: '@
   // The top and the front are gone: one hole, round a corner.
   await bring(page, 'corner.stl', openCube([1, 2]));
   await page.getByRole('button', { name: 'Repair mesh' }).click();
-  const banner = page.locator('.mode-banner');
+  const banner = page.locator('.mode-bar');
   await expect(banner).toContainText('Click the outline of the hole to fill it');
   // Escape leaves it as it is.
   await page.keyboard.press('Escape');

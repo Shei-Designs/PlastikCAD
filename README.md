@@ -853,6 +853,11 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
 
 ## Mouse and keyboard
 
+While a click does something other than select (placing, aligning, measuring,
+picking edges or holes, working inside a group), a line runs round the
+workspace and a bar at its top names the tool, says what a click does and
+holds the way out, *Done* or *Cancel*.
+
 | | |
 | --- | --- |
 | Orbit / pan / zoom | Right drag / middle drag (or Shift + right drag) / wheel |

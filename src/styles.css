@@ -2267,32 +2267,130 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.mode-banner,
+/* While a click does something other than select: a line round the plate, and a bar that says what it does. */
+.mode-frame {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  pointer-events: none;
+}
+
+/* One soft pulse as the mode begins, then the line stands still. */
+.mode-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 36px 4px color-mix(in srgb, var(--accent) 60%, transparent);
+  opacity: 0;
+  animation: mode-pulse 900ms ease-out;
+}
+
+@keyframes mode-pulse {
+  0% {
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-frame::after {
+    animation: none;
+  }
+}
+
+.mode-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(var(--bar, 36px) + 16px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: var(--accent-text);
+  box-shadow: var(--shadow);
+  color: var(--on-accent);
+}
+
+.mode-title,
+.mode-buttons,
+.align-origins {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mode-title {
+  font-weight: 600;
+}
+
+.mode-title svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mode-text {
+  overflow-wrap: anywhere;
+}
+
+.align-origins {
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.mode-bar .chip,
+.mode-bar .chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
+  background: none;
+  color: var(--on-accent);
+}
+
+.mode-bar .chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on-accent) 16%, transparent);
+}
+
+.mode-bar .chip.on {
+  border-color: var(--on-accent);
+  background: var(--on-accent);
+  color: var(--accent-text);
+}
+
+.mode-bar .chip.on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--on-accent) 88%, var(--accent-text));
+  color: var(--accent-text);
+}
+
+.mode-bar .chip:focus-visible {
+  outline: 2px solid var(--on-accent);
+  outline-offset: 1px;
+}
+
+/* The measure tool's snaps and what its picks measure. */
 .hint-bar {
   position: absolute;
   left: 50%;
-  top: calc(var(--bar, 36px) + 16px);
+  bottom: 56px;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 8px;
   max-width: calc(100% - 24px);
-  padding: 6px 6px 6px 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border));
-  border-radius: 10px;
+  border: 1px solid var(--border);
   background: var(--panel);
   box-shadow: var(--shadow);
-  white-space: nowrap;
-}
-
-.hint-bar {
-  top: auto;
-  bottom: 56px;
-  padding: 6px 14px;
-  border-color: var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  pointer-events: none;
 }
 
 /* The test drive's pads, where there is no keyboard: one at each side of the plate, low, where the thumbs fall on a
@@ -2368,21 +2466,6 @@ kbd {
 }
 
 /* The Measure tool's bar takes clicks: chips for what to take hold of, then the figures. */
-.hint-bar:has(.align-origins) {
-  flex-wrap: wrap;
-  justify-content: center;
-  border-radius: 14px;
-  white-space: normal;
-}
-
-/* The buttons that line up origins, in the align mode's bar. */
-.align-origins {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  pointer-events: auto;
-}
-
 .hint-bar.measure {
   pointer-events: auto;
   flex-wrap: wrap;
@@ -3438,7 +3521,7 @@ kbd {
   }
 
   /* Under the taller toolbar, and clear of the taller view row. */
-  .mode-banner {
+  .mode-bar {
     top: 72px;
   }
 
@@ -4030,7 +4113,7 @@ button.export-note.problems > span {
   }
 
   /* Under the bar, however many rows it takes (the bar says how tall it is). */
-  .mode-banner,
+  .mode-bar,
   .mate-panel {
     top: calc(var(--bar, 50px) + 22px);
   }
