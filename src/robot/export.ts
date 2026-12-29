@@ -266,7 +266,7 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
     } else {
       warnings.push(`"${node.name}" has no mass or volume; it was written without inertia, which a simulator may reject.`);
     }
-    if (!geo.props.watertight && !(figures.typed.center && figures.typed.inertia)) warnings.push(`"${node.name}" is not a closed mesh; its inertia is an estimate.`);
+    if (!geo.props.watertight && !(figures.typed.center && figures.typed.inertia)) warnings.push(`"${node.name}" is not a closed mesh; its inertia is estimated from its convex hull.`);
     links.push({ name, inertial, visual, collision, friction: link.friction, frame, node });
   }
 

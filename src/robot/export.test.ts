@@ -264,14 +264,16 @@ describe('a center of mass and an inertia typed for a weighed link', () => {
     const found = gathered(checkRobot(d, open));
     expect(found.map((g) => g.problems[0].level)).toEqual([...found.map((g) => g.problems[0].level)].sort());
     const { text: said, problems } = found.find((g) => g.problems[0].alike?.kind === 'open')!;
-    expect(problems).toHaveLength(d.scene.length);
-    expect(said).toBe(`${d.scene.length} links are not closed meshes, so their mass and inertia are estimates.`);
+    // The wheel is weighed: its mass is known, and only what is not is said to be estimated.
+    expect(problems).toHaveLength(d.scene.length - 1);
+    expect(found.find((g) => g.problems[0].alike?.kind === 'openWeighed')!.problems.map((p) => p.link)).toEqual([wheel.id]);
+    expect(said).toBe(`${d.scene.length - 1} links are not closed meshes. Their mass and inertia will be estimated from their convex hulls.`);
     expect(gathered([problems[0]])).toEqual([{ text: problems[0].text, problems: [problems[0]] }]);
   });
 
   it('leave nothing to estimate on an open mesh, and are refused when no body could have them', () => {
     const open = new Map([...geometry()].map(([id, g]) => [id, { ...g.props, watertight: id !== wheel.id }]));
-    expect(checkRobot(doc(), open).map((p) => p.text)).toEqual(['Left wheel: not a closed mesh, so its mass and inertia are estimates.']);
+    expect(checkRobot(doc(), open).map((p) => p.text)).toEqual(['Left wheel: not a closed mesh. Its center of mass and inertia will be estimated from its convex hull.']);
     expect(checkRobot(typed(), open)).toEqual([]);
     // One moment larger than the other two together.
     const wrong = checkRobot(typed([100, 100, 900, 0, 0, 0]), open);
