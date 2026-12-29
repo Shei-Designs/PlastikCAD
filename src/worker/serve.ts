@@ -1,7 +1,7 @@
 // The worker's side of the protocol: requests answered one at a time, in the
 // order they arrived (so imported data is always in before the nodes that use
 // it). Apart from the worker file itself so that it can run under vitest.
-import { build, collisionMeshes, edgeLines, exportColored, exportNodes, finishedEdges, forgetAssets, massProperties, measure, openRims, partBox, repair, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
+import { build, collisionMeshes, edgeLines, exportColored, exportNodes, finishedEdges, forgetAssets, massProperties, measure, openHoles, partBox, repair, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
 import { indexFeatures } from '../geometry/features';
 import { tr } from '../i18n';
 import { writeStep } from '../io/stepExport';
@@ -41,8 +41,8 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
       const { mesh, ...rest } = repair(req.asset, req.fill);
       return { type: 'repaired', id: req.id, result: { ...meshAsset(mesh), ...rest } };
     }
-    case 'openRims':
-      return { type: 'openRims', id: req.id, result: openRims(req.node) };
+    case 'openHoles':
+      return { type: 'openHoles', id: req.id, result: openHoles(req.node) };
     case 'partBox':
       return { type: 'partBoxed', id: req.id, bounds: partBox(req.node) };
     case 'trackLooks':

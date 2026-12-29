@@ -40,8 +40,9 @@ import {
   findEdges,
   linesOfSets,
   pickEdge,
-  findRims,
-  fillRim,
+  findHoles,
+  fillHole,
+  showHole,
   toggleSelected,
   undo,
   ungroupSelected,
@@ -733,13 +734,13 @@ export function Viewport() {
     const on = linesOfSets(edged, edging.lines);
     return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: Math.max(0, ...(edged.edges ?? []).map((s) => s.size)) };
   }, [edging, edged]);
-  // The holes left in a mesh being repaired are picked in the same way, all of them lit.
+  // The holes left in a mesh being repaired are picked in the same way, the one asked about lit.
   const repairing = useEditor((s) => s.repairing);
   const holed = useMemo(() => (repairing ? doc.scene.find((n) => n.id === repairing.node) : undefined), [repairing, doc.scene]);
   useEffect(() => {
-    void findRims();
+    void findHoles();
   }, [holed, repairing?.node]);
-  const holes = useMemo(() => (repairing?.rims && holed ? { node: holed, lines: repairing.rims.map((points) => ({ points })), picked: repairing.rims.map((_, i) => i), others: [], clearance: 0, holes: true } : null), [repairing?.rims, holed]);
+  const holes = useMemo(() => (repairing?.holes && holed ? { node: holed, lines: repairing.holes, picked: [repairing.at], others: [], clearance: 0, holes: true } : null), [repairing?.holes, repairing?.at, holed]);
   const aboutOrigin = useEditor((s) => s.aboutOrigin);
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
@@ -788,7 +789,12 @@ export function Viewport() {
         onMarkerMove: dragMarker,
         onMarkerDrop: endMarkerDrag,
         onMeasurePick: pickMeasure,
-        onEdgePick: (line) => (getState().repairing ? void fillRim(line) : pickEdge(line)),
+        onEdgePick: (line) => {
+          const asked = getState().repairing;
+          if (!asked) pickEdge(line);
+          else if (asked.at === line) void fillHole();
+          else showHole(line);
+        },
         featuresOf: (positions, matrix) => geometry.worker().features(positions, matrix),
         // Two fingers tapped on the plate undo and three redo; the viewer is told whether there was a step to take.
         onHistory: (step) => {
@@ -853,11 +859,12 @@ export function Viewport() {
     viewer.current?.setItems(items, assets);
   }, [items, assets]);
 
-  // Each time holes are shown, the first of them is turned to.
-  const rims = repairing?.rims;
+  // The hole asked about is turned to.
+  const askedOf = repairing?.holes;
+  const askedAt = repairing?.at;
   useEffect(() => {
-    if (rims) viewer.current?.faceHole();
-  }, [rims]);
+    if (askedOf && askedAt !== undefined) viewer.current?.faceHole(askedAt);
+  }, [askedOf, askedAt]);
 
   // A different design on screen: frame it.
   const shownKey = useEditor((s) => s.epoch);

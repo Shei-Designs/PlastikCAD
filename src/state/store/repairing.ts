@@ -1,9 +1,9 @@
 // Repairing an imported mesh that is not closed: what has one sensible way to be closed is closed at once, and the
-// holes that are left are shown on the plate, to be filled at a click. The repaired mesh takes the place of the old
+// holes that are left are shown on the plate one by one with what would fill them, to be filled or left. The repaired mesh takes the place of the old
 // one in every copy of the object, so that a leg mended once is mended four times. Each step can be undone.
 import { plural, tr } from '../../i18n';
 import type { ImportNode, SceneNode } from '../../model/types';
-import type { Fill } from '../../geometry/repair';
+import type { Fill, Hole } from '../../geometry/repair';
 import type { Repaired } from '../../worker/protocol';
 import { geometry } from '../geometry';
 import { abortAlignPreview, commit, endWork, fail, getState, notify, replaceState, set, startWork } from './core';
@@ -36,6 +36,10 @@ function put(repaired: Map<string, Repaired>): void {
   replaceState({ ...getState(), doc: { ...doc, assets: { ...doc.assets, ...assets } } });
   commit(withMeshes(doc.scene, keys));
 }
+
+/** Says which objects are closed now. */
+const closedNow = (nodes: SceneNode[]): string =>
+  nodes.length === 1 ? tr('{name} is a closed mesh now.', { name: nodes[0].name }) : plural(nodes.length, '{n} object is a closed mesh now.', '{n} objects are closed meshes now.');
 
 /** Repairs the meshes of these objects as one step, then shows what holes are left in the first that has any. */
 export async function repairObjects(ids: string[]): Promise<void> {
@@ -70,48 +74,70 @@ export async function repairObjects(ids: string[]): Promise<void> {
   else if (beyond) notify(tr('{name} is too damaged to be closed.', { name: beyond.name }), 'error');
   else if (wide.length && !alone.length) notify(tr('{name} has parts with holes left. Open the group and repair them there.', { name: wide[0].name }));
   // Said of those that are done even while the rest is shown.
-  else if (closed.length) notify(closed.length === 1 ? tr('{name} is a closed mesh now.', { name: closed[0].name }) : plural(closed.length, '{n} object is a closed mesh now.', '{n} objects are closed meshes now.'), 'ok');
+  else if (closed.length) notify(alone.length ? `${closedNow(closed)} ${plural(alone.length, '{n} object has a wide hole to decide on.', '{n} objects have wide holes to decide on.')}` : closedNow(closed), 'ok');
 }
 
 function startFilling([node, ...rest]: string[]): void {
-  set({ repairing: { node, rest, key: '', rims: null }, aligning: null, measuring: null, placing: null, edging: null, selection: [node] });
+  set({ repairing: { node, rest, key: '', holes: null, at: 0 }, aligning: null, measuring: null, placing: null, edging: null, selection: [node] });
 }
 
 export function stopFilling(): void {
   if (getState().repairing) set({ repairing: null });
 }
 
+/** Goes on to the next object that still has holes: a copy of this one was gone through along with it. */
+function nextObject(): void {
+  const { repairing } = getState();
+  if (!repairing) return;
+  const assetOf = (id: string) => (nodeOf(id) as ImportNode | undefined)?.asset;
+  const next = repairing.rest.filter((id) => assetOf(id) && assetOf(id) !== assetOf(repairing.node));
+  if (next.length) startFilling(next);
+  else stopFilling();
+}
+
 /** Finds the holes left in the object as it stands; called whenever the design changes. */
-export async function findRims(): Promise<void> {
+export async function findHoles(): Promise<void> {
   const { repairing } = getState();
   if (!repairing) return;
   const node = nodeOf(repairing.node);
   if (node?.type !== 'import') return stopFilling();
   const key = `${node.asset}|${node.size.join('x')}`;
   if (key === repairing.key) return;
-  set({ repairing: { ...repairing, key, rims: null } });
-  let rims: Float32Array[] = [];
+  set({ repairing: { ...repairing, key, holes: null } });
+  let holes: Hole[] = [];
   try {
     const worker = await geometry.prepare([node], getState().doc.assets);
-    rims = await worker.openRims(node);
+    holes = await worker.openHoles(node);
   } catch (e) {
     fail(e);
   }
   const now = getState().repairing;
   if (now?.key !== key) return;
-  if (rims.length) return set({ repairing: { ...now, rims } });
-  // The next that still has holes: a copy of this one has been filled along with it.
-  const next = now.rest.filter((id) => (nodeOf(id) as ImportNode | undefined)?.asset !== node.asset);
-  if (next.length) startFilling(next);
-  else stopFilling();
+  // The holes that are left keep their order, so the one after a hole that was filled has its number now.
+  if (now.at < holes.length) set({ repairing: { ...now, holes } });
+  else nextObject();
 }
 
-/** Fills one of the holes shown, or all of them. */
-export async function fillRim(which: number | 'all'): Promise<void> {
+/** Asks about this hole. */
+export function showHole(at: number): void {
+  const { repairing } = getState();
+  if (repairing?.holes?.[at]) set({ repairing: { ...repairing, at } });
+}
+
+/** Leaves the hole asked about as it is, or every one of this object, and goes on. */
+export function leaveHole(all = false): void {
+  const { repairing, busy } = getState();
+  if (busy || !repairing?.holes) return;
+  if (!all && repairing.at + 1 < repairing.holes.length) showHole(repairing.at + 1);
+  else nextObject();
+}
+
+/** Fills the hole asked about, or every one of this object. */
+export async function fillHole(all = false): Promise<void> {
   const { repairing, busy } = getState();
   const node = repairing && nodeOf(repairing.node);
-  if (busy || !repairing?.rims || node?.type !== 'import') return;
-  const fill: Fill = which === 'all' ? 'all' : [which];
+  if (busy || !repairing?.holes || node?.type !== 'import') return;
+  const fill: Fill = all ? 'all' : [repairing.at];
   const { scene } = getState().doc;
   let repaired: Repaired;
   startWork(tr('Repairing the mesh…'));
@@ -125,7 +151,8 @@ export async function fillRim(which: number | 'all'): Promise<void> {
   }
   if (getState().doc.scene !== scene) return;
   if (repaired.sheet) return notify(tr('{name} is a sheet with no inside, so it cannot be made a closed mesh.', { name: node.name }), 'error');
+  const copies = scene.filter((n) => n.type === 'import' && n.asset === node.asset);
   put(new Map([[node.asset, repaired]]));
-  if (repaired.closed) notify(tr('{name} is a closed mesh now.', { name: node.name }), 'ok');
+  if (repaired.closed) notify(closedNow(copies), 'ok');
   else if (!repaired.left) notify(tr('{name} is too damaged to be closed.', { name: node.name }), 'error');
 }

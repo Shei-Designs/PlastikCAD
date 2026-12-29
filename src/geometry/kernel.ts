@@ -16,8 +16,8 @@ import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
 import { edgeTools, lineAt, linesOf, readEdges } from './edges';
-import { repairMesh } from './repair';
-import type { Fill } from './repair';
+import { capOf, repairMesh } from './repair';
+import type { Fill, Hole } from './repair';
 import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
 import { splitConvex } from './convex';
 import type { Corner } from './convex';
@@ -1035,12 +1035,13 @@ export function repair(key: string, fill: Fill): { mesh: MeshWithUV; closed: boo
   );
 }
 
-/** The holes of an imported mesh that a repair leaves open, each as a closed line in the object's own frame, at its size. */
-export function openRims(node: ImportNode): Float32Array[] {
+/** The holes of an imported mesh that a repair leaves open, with what would fill them, in the object's own frame at its size. */
+export function openHoles(node: ImportNode): Hole[] {
   const asset = assets.get(node.asset);
   if (asset?.kind !== 'mesh') return [];
   const scale = node.size.map((s, i) => s / node.natural[i]);
-  return repairMesh(decodeMesh(asset)).open.map((rim) => Float32Array.from([...rim, rim[0]].flatMap((p) => p.map((x, i) => x * scale[i]))));
+  const flat = (corners: Vec3[]) => Float32Array.from(corners.flatMap((p) => p.map((x, i) => x * scale[i])));
+  return repairMesh(decodeMesh(asset)).open.map((rim) => ({ points: flat([...rim, rim[0]]), cap: flat(capOf(rim).flat().map((i) => rim[i])) }));
 }
 
 /** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size. */

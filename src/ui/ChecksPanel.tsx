@@ -13,12 +13,13 @@ const goTo = (p: Problem): void => (p.joint ? selectJoint(p.joint) : p.sensor ? 
 
 /** The way out of a problem that the app has one for: a Mecanum wheel part for a wheel that is none, a closed mesh for an open one. */
 function Fix({ problem }: { problem: Problem }) {
-  const busy = useEditor((s) => s.busy);
+  // One question at a time: while a hole is asked about, no other repair is begun.
+  const busy = useEditor((s) => Boolean(s.busy || s.repairing));
   const { fix, link } = problem;
   if (!fix || !link) return null;
   if (fix === 'repair') {
     return (
-      <button type="button" className="chip" disabled={Boolean(busy)} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects([link])}>
+      <button type="button" className="chip" disabled={busy} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects([link])}>
         {tr('Repair')}
       </button>
     );
@@ -51,7 +52,7 @@ export function ChecksPanel() {
   const { problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
   const picked = useEditor((s) => s.joint ?? s.sensor ?? (s.selection.length === 1 ? s.selection[0] : null));
-  const busy = useEditor((s) => s.busy);
+  const busy = useEditor((s) => Boolean(s.busy || s.repairing));
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (kind: string) => setOpen((o) => (o.includes(kind) ? o.filter((k) => k !== kind) : [...o, kind]));
   return (
@@ -95,7 +96,7 @@ export function ChecksPanel() {
                   <ChevronIcon />
                 </button>
                 {p.fix === 'repair' && (
-                  <button type="button" className="chip" disabled={Boolean(busy)} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects(g.problems.map((q) => q.link!))}>
+                  <button type="button" className="chip" disabled={busy} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects(g.problems.map((q) => q.link!))}>
                     {tr('Repair all')}
                   </button>
                 )}

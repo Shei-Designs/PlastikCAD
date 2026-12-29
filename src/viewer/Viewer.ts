@@ -237,9 +237,9 @@ export class Viewer {
     }
   }
 
-  /** Turns to the first of the holes on offer, seen from outside the object and a little to the side, so that its depth shows. */
-  faceHole(): void {
-    const ring = this.ok && !this.disposed ? this.edging.ring(0) : null;
+  /** Turns to the hole of this number, seen from outside the object and a little to the side, so that its depth shows. */
+  faceHole(at: number): void {
+    const ring = this.ok && !this.disposed ? this.edging.ring(at) : null;
     if (!ring) return;
     const from = ring.out.clone().add(new Vector3(0.2, -0.2, 0.3));
     this.rig.animateTo(poseToward(from.normalize(), this.rig.fitDistance(ring.radius * 2.2), ring.center));

@@ -82,6 +82,29 @@ describe('repairing a mesh', () => {
     expect(closed(repairMesh(mesh, 'all').mesh)).toBe(true);
   });
 
+  it('fills a narrow slit that runs round a corner', () => {
+    // A box of 100 mm whose front and right sides stop 0.4 mm short of its top.
+    const [s, h] = [100, 99.6];
+    const [a, b, c, d]: number[][] = [[0, 0], [s, 0], [s, s], [0, s]];
+    const at = ([x, y]: number[], z: number) => [x, y, z];
+    const quads = [
+      [at(a, 0), at(d, 0), at(c, 0), at(b, 0)],
+      [at(a, s), at(b, s), at(c, s), at(d, s)],
+      [at(a, 0), at(b, 0), at(b, h), at(a, h)],
+      [at(b, 0), at(c, 0), at(c, h), at(b, h)],
+      [at(c, 0), at(d, 0), at(d, s), at(c, s)],
+      [at(d, 0), at(a, 0), at(a, s), at(d, s)],
+    ];
+    // The two sides that stand whole meet the short ones part of the way up.
+    const corners = quads.flatMap(([p, q, r, t]) => [p, q, r, p, r, t]);
+    corners.push(at(a, 0), at(a, h), at(a, s), at(c, 0), at(c, s), at(c, h));
+    const mesh = { positions: Float32Array.from(corners.flat()), triangles: Uint32Array.from(corners, (_, i) => i) };
+    const r = repairMesh(mesh);
+    expect(r.open).toEqual([]);
+    expect(closed(r.mesh)).toBe(true);
+    expect(volume(r.mesh)).toBeCloseTo(s ** 3, -1);
+  });
+
   it('keeps the texture of the faces, and gives a cap the color beside it', () => {
     const mesh = cube(FACES.slice(1));
     mesh.uv = Float32Array.from({ length: mesh.triangles.length * 2 }, (_, i) => (i % 2 ? 0.25 : 0.5));
