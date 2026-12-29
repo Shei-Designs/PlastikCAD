@@ -103,6 +103,11 @@ export interface EditorState {
    * are the edges to pick from, for the object as `key` says it is; null while they are being found.
    */
   edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; smooth: boolean; key: string; lines: EdgeLine[] | null } | null;
+  /**
+   * The holes left in the repaired mesh of `node`, to be filled at a click: closed lines in its own frame, null while
+   * they are looked for (`key` says of what). `rest` are the objects that come after it.
+   */
+  repairing: { node: string; rest: string[]; key: string; rims: Float32Array[] | null } | null;
   /** The phone's viewer: how the design on show is scaled; null as it was opened. Never saved. */
   scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */
@@ -165,6 +170,7 @@ let state: EditorState = {
   arraying: false,
   measuring: null,
   edging: null,
+  repairing: null,
   scaling: null,
   objectAxes: false,
   aboutOrigin: false,
@@ -199,6 +205,8 @@ export function set(patch: Partial<EditorState>): void {
   if (state.joints.length && patch.joints === undefined && (patch.joint !== undefined || patch.sensor || patch.selection?.length)) patch = { ...patch, joints: [] };
   // Edges are picked on the one object selected: with another, or none, that is over.
   if (state.edging && patch.edging === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, edging: null };
+  // So it is with the holes of a mesh, and any other tool takes their place.
+  if (state.repairing && patch.repairing === undefined && ((patch.selection && !sameIds(patch.selection, state.selection)) || patch.edging || patch.aligning || patch.measuring || patch.placing || patch.arraying)) patch = { ...patch, repairing: null };
   // So is the origin put on the one object selected.
   if (state.measuring?.origin && patch.measuring === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, measuring: null };
   // A measurement is of the objects as they stood: once one of them changes, its picks are dropped.

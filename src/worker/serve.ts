@@ -1,12 +1,12 @@
 // The worker's side of the protocol: requests answered one at a time, in the
 // order they arrived (so imported data is always in before the nodes that use
 // it). Apart from the worker file itself so that it can run under vitest.
-import { build, collisionMeshes, edgeLines, exportColored, exportNodes, finishedEdges, forgetAssets, massProperties, measure, partBox, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
+import { build, collisionMeshes, edgeLines, exportColored, exportNodes, finishedEdges, forgetAssets, massProperties, measure, openRims, partBox, repair, resetKernel, robotGeometry, setAssets, trackLooks } from '../geometry/kernel';
 import { indexFeatures } from '../geometry/features';
 import { tr } from '../i18n';
 import { writeStep } from '../io/stepExport';
 import { unpackZip } from '../io/zip';
-import { readFile, readHeld } from './importing';
+import { meshAsset, readFile, readHeld } from './importing';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 import { transferOf } from './transfer';
 
@@ -37,6 +37,12 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
       return { type: 'measured', id: req.id, bounds: measure(req.nodes, req.overlap) };
     case 'edgeLines':
       return { type: 'edgeLines', id: req.id, result: edgeLines(req.node) };
+    case 'repair': {
+      const { mesh, ...rest } = repair(req.asset, req.fill);
+      return { type: 'repaired', id: req.id, result: { ...meshAsset(mesh), ...rest } };
+    }
+    case 'openRims':
+      return { type: 'openRims', id: req.id, result: openRims(req.node) };
     case 'partBox':
       return { type: 'partBoxed', id: req.id, bounds: partBox(req.node) };
     case 'trackLooks':

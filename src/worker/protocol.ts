@@ -1,10 +1,11 @@
 import type { Bvh } from '../geometry/bvh';
 import type { EdgeLine, EdgeOutcome } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
+import type { Fill } from '../geometry/repair';
 import type { Faces, MeshData, RenderMesh } from '../geometry/mesh';
 import type { Companion } from '../io/import';
 import type { Bounds } from '../model/math';
-import type { Asset, PartNode, Polygon, SceneNode } from '../model/types';
+import type { Asset, ImportNode, MeshAsset, PartNode, Polygon, SceneNode } from '../model/types';
 import type { MeshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import type { ImportResult } from './importing';
@@ -29,6 +30,10 @@ export type WorkerRequest =
   | { type: 'measure'; id: number; nodes: SceneNode[]; overlap?: boolean }
   /** The edges of an object that can be finished, all of them sharp (see `edgeLines`). */
   | { type: 'edgeLines'; id: number; node: SceneNode }
+  /** An imported mesh closed as far as it can be, by its key (see `repairMesh`). */
+  | { type: 'repair'; id: number; asset: string; fill: Fill }
+  /** The holes a repair leaves open in an imported object (see `openRims`). */
+  | { type: 'openRims'; id: number; node: ImportNode }
   /** Bounds of a part as its generator makes it, before it is centered: where its origin sits in its box. */
   | { type: 'partBox'; id: number; node: PartNode }
   /** A Track part in the pieces that move against each other, for a test drive to show its belt run; null for any other part. */
@@ -153,10 +158,24 @@ export interface LinkGeometry {
   props: LinkProperties;
 }
 
+/** What became of a mesh that was repaired, as an asset with its key. */
+export interface Repaired {
+  key: string;
+  asset: MeshAsset;
+  /** Whether it is a solid now. */
+  closed: boolean;
+  /** It is a sheet with no inside, which closing would not make a body of. */
+  sheet: boolean;
+  /** Holes too wide to be filled without being asked. */
+  left: number;
+}
+
 export type WorkerResponse =
   | { type: 'built'; id: number; result: BuildResult }
   | { type: 'measured'; id: number; bounds: Bounds | null }
   | { type: 'edgeLines'; id: number; result: EdgeLine[] | null }
+  | { type: 'repaired'; id: number; result: Repaired }
+  | { type: 'openRims'; id: number; result: Float32Array[] }
   | { type: 'partBoxed'; id: number; bounds: Bounds | null }
   | { type: 'trackLooks'; id: number; result: TrackLooks | null }
   | { type: 'exported'; id: number; result: ExportResult }

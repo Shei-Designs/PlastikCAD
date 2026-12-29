@@ -9,6 +9,7 @@ import { centerMesh, centerOutline, checkedModel, fileKind, guarded, importFile,
 import type { Companion, Imported, ImportedImage } from '../io/import';
 import { parseStep } from '../io/importStep';
 import { hashString } from '../model/geomKey';
+import type { MeshWithUV } from '../geometry/mesh';
 import type { MeshAsset, OutlineAsset, Vec2, Vec3 } from '../model/types';
 import { asOne } from '../io/oneObject';
 
@@ -54,6 +55,14 @@ const TINY = 5;
 
 /** What was read of a file whose unit is being asked, and the request it came with. */
 let held: { id: number; data: Imported } | null = null;
+
+/** A mesh as a design keeps it, under a key made from its contents, so that the same thing twice is kept once. */
+export function meshAsset(mesh: MeshWithUV): { key: string; asset: MeshAsset } {
+  const asset: MeshAsset = { kind: 'mesh', positions: encodeFloat32(mesh.positions), triangles: encodeUint32(mesh.triangles) };
+  if (mesh.uv) asset.uv = encodeFloat32(mesh.uv);
+  const text = asset.positions + asset.triangles + (asset.uv ?? '');
+  return { key: `mesh-${hashString(text)}-${text.length.toString(36)}`, asset };
+}
 
 /** The size of everything in a model taken together. */
 function extentOf(data: Imported): Vec3 {
@@ -136,10 +145,7 @@ function kept(data: Imported, scale: number): ImportResult {
     const { positions } = part.mesh;
     if (scale !== 1) for (let i = 0; i < positions.length; i++) positions[i] *= scale;
     const { size, center } = centerMesh(part.mesh);
-    const asset: MeshAsset = { kind: 'mesh', positions: encodeFloat32(positions), triangles: encodeUint32(part.mesh.triangles) };
-    if (part.mesh.uv) asset.uv = encodeFloat32(part.mesh.uv);
-    const text = asset.positions + asset.triangles + (asset.uv ?? '');
-    const mesh: ImportedMesh = { name: part.name, key: `mesh-${hashString(text)}-${text.length.toString(36)}`, asset, size, center };
+    const mesh: ImportedMesh = { name: part.name, ...meshAsset(part.mesh), size, center };
     if (part.color) mesh.color = part.color;
     if (part.image) mesh.image = part.image;
     return mesh;

@@ -16,6 +16,8 @@ import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
 import { edgeTools, lineAt, linesOf, readEdges } from './edges';
+import { repairMesh } from './repair';
+import type { Fill } from './repair';
 import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
 import { splitConvex } from './convex';
 import type { Corner } from './convex';
@@ -1002,6 +1004,43 @@ export function build(key: string, node: SceneNode): BuildResult {
     if (entry.outcomes) result.outcomes = entry.outcomes;
     return result;
   });
+}
+
+/** A closed mesh with less in it than this part of its hull is a sheet with its back covered, and no body. */
+const NO_BODY = 0.002;
+
+/**
+ * An imported mesh closed as far as it can be (see `repairMesh`): the mesh, whether the kernel takes it as a
+ * solid now, and how many holes are left. `sheet` is a mesh that closing only covers the back of: it is left as it is.
+ */
+export function repair(key: string, fill: Fill): { mesh: MeshWithUV; closed: boolean; sheet: boolean; left: number } {
+  return operation((k) =>
+    scoped((keep) => {
+      const asset = assets.get(key);
+      if (asset?.kind !== 'mesh') throw new Error(tr('The mesh to repair is missing.'));
+      const given = decodeMesh(asset);
+      const sound = meshSolid(k, given.positions, given.triangles);
+      if (sound) {
+        keep(sound);
+        return { mesh: given, closed: true, sheet: false, left: 0 };
+      }
+      const { mesh, open } = repairMesh(given, fill);
+      if (open.length) return { mesh, closed: false, sheet: false, left: open.length };
+      const [hull] = convexHulls(k, keep, mesh, 1, IDENTITY);
+      if (!hull || meshProperties(mesh).volume <= NO_BODY * hull.volume()) return { mesh, closed: false, sheet: true, left: 0 };
+      const solid = meshSolid(k, mesh.positions, mesh.triangles);
+      if (solid) keep(solid);
+      return { mesh, closed: Boolean(solid), sheet: false, left: 0 };
+    }),
+  );
+}
+
+/** The holes of an imported mesh that a repair leaves open, each as a closed line in the object's own frame, at its size. */
+export function openRims(node: ImportNode): Float32Array[] {
+  const asset = assets.get(node.asset);
+  if (asset?.kind !== 'mesh') return [];
+  const scale = node.size.map((s, i) => s / node.natural[i]);
+  return repairMesh(decodeMesh(asset)).open.map((rim) => Float32Array.from([...rim, rim[0]].flatMap((p) => p.map((x, i) => x * scale[i]))));
 }
 
 /** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size. */

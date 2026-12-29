@@ -14,6 +14,7 @@ import { inUnit, lengthText, sizeText } from '../units';
 import { EdgeFields } from './EdgeFields';
 import { CommitInput, NumberBox, SliderField } from './Fields';
 import { Hint } from './Hint';
+import { RepairFields } from './RepairFields';
 import { shortcutRows, tip } from './keymap';
 import { useCoarsePointer, useKeyboardAttached } from './inputMode';
 import { partFigures } from '../parts/figures';
@@ -489,6 +490,7 @@ function Design() {
       </header>
       {node.type === 'picture' ? <PictureFields node={node} /> : <Appearance nodes={nodes} />}
       {node.type === 'group' && <GroupFields node={node} />}
+      <RepairFields node={node} />
       {node.type !== 'picture' && <EdgeFields node={node} />}
       {node.type === 'part' ? <PartFields node={node} /> : <Sections legend={tr('Settings')} reset={node.id} sections={own} />}
     </>

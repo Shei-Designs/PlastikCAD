@@ -210,6 +210,7 @@ export {
 export {
   exportDesign,
 } from './store/exporting';
+export { repairObjects, findRims, fillRim, stopFilling } from './store/repairing';
 export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, pickAllEdges, allPicked, setEdges, removeEdges } from './store/edges';
 export {
   startViewer,

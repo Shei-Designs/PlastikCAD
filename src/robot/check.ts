@@ -25,8 +25,8 @@ export interface Problem {
   joint?: string;
   /** Id of the sensor it is about. */
   sensor?: string;
-  /** What the app can do about it itself, for the link it is about: make the object a Mecanum wheel part. */
-  fix?: 'mecanum-wheel';
+  /** What the app can do about it itself, for the link it is about: make the object a Mecanum wheel part, or close its mesh. */
+  fix?: 'mecanum-wheel' | 'repair';
   /** For a warning many links or joints can have alike: which it is, and whose. */
   alike?: { kind: keyof typeof ALIKE; name: string };
 }
@@ -76,7 +76,7 @@ const HEAVY_COLLISION = 20_000;
 export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: Robot = robotOf(doc)): Problem[] {
   const out: Problem[] = [];
   const error = (text: string, at: { link?: string; joint?: string; sensor?: string; fix?: Problem['fix'] } = {}) => out.push({ level: 'error', text, ...at });
-  const warn = (text: string, at: { link?: string; joint?: string; sensor?: string; alike?: Problem['alike'] } = {}) => out.push({ level: 'warning', text, ...at });
+  const warn = (text: string, at: { link?: string; joint?: string; sensor?: string; alike?: Problem['alike']; fix?: Problem['fix'] } = {}) => out.push({ level: 'warning', text, ...at });
   const nodes = linkNodes(doc.scene);
   const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? 'an object';
   if (nodes.length === 0) {
@@ -234,8 +234,8 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
     // Nothing is estimated for a link whose mass, center and inertia were all typed.
     if (!p.watertight && !(link.mass.kind === 'measured' && typed.center && typed.inertia)) {
       // A weighed link has its mass; only how it is spread is taken from the hull.
-      if (link.mass.kind === 'measured') warn(tr('{name}: not a closed mesh. Its center of mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, alike: { kind: 'openWeighed', name: node.name } });
-      else warn(tr('{name}: not a closed mesh. Its mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, alike: { kind: 'open', name: node.name } });
+      if (link.mass.kind === 'measured') warn(tr('{name}: not a closed mesh. Its center of mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, fix: 'repair', alike: { kind: 'openWeighed', name: node.name } });
+      else warn(tr('{name}: not a closed mesh. Its mass and inertia will be estimated from its convex hull.', { name: node.name }), { link: node.id, fix: 'repair', alike: { kind: 'open', name: node.name } });
     }
     if (!(mass > 0)) {
       if (link.mass.kind === 'material' && !(p.volume > 0)) error(tr('"{name}" has no volume to weigh; give it a measured mass.', { name: node.name }), { link: node.id });

@@ -47,6 +47,9 @@ import {
   linesOfSets,
   pickAllEdges,
   pickEdge,
+  findRims,
+  fillRim,
+  stopFilling,
   stopEdging,
   toggleSelected,
   undo,
@@ -668,8 +671,9 @@ export function Viewport() {
   const highlight = useEditor((s) => s.highlight);
   // The joint markers sit where the design has the joints; while the simulation moves the links they would mislead, so they rest.
   // The sensors ride their links instead, a lidar's rays reaching to what they read, so a tilt or a range can be judged on the move.
-  const marker = useMemo(() => (simFrames ? null : robotMarker(state)), [state, simFrames]);
-  const markers = useMemo(() => (simFrames ? drivenMarkers(state, simFrames, driven.readings) : robotMarkers(state)), [state, simFrames, driven.readings]);
+  const mending = useEditor((s) => s.repairing !== null);
+  const marker = useMemo(() => (simFrames || mending ? null : robotMarker(state)), [state, simFrames, mending]);
+  const markers = useMemo(() => (simFrames ? drivenMarkers(state, simFrames, driven.readings) : mending ? null : robotMarkers(state)), [state, simFrames, driven.readings, mending]);
   // The picked camera's picture, from where the design has it or, while the test drive runs, from where the simulation carries it.
   const preview = useMemo(() => {
     if (!state.robot || !state.sensor) return null;
@@ -733,6 +737,13 @@ export function Viewport() {
     const on = linesOfSets(edged, edging.lines);
     return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: Math.max(0, ...(edged.edges ?? []).map((s) => s.size)) };
   }, [edging, edged]);
+  // The holes left in a mesh being repaired are picked in the same way, all of them lit.
+  const repairing = useEditor((s) => s.repairing);
+  const holed = useMemo(() => (repairing ? doc.scene.find((n) => n.id === repairing.node) : undefined), [repairing, doc.scene]);
+  useEffect(() => {
+    void findRims();
+  }, [holed, repairing?.node]);
+  const holes = useMemo(() => (repairing?.rims && holed ? { node: holed, lines: repairing.rims.map((points) => ({ points })), picked: repairing.rims.map((_, i) => i), others: [], clearance: 0, holes: true } : null), [repairing?.rims, holed]);
   const aboutOrigin = useEditor((s) => s.aboutOrigin);
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
@@ -781,7 +792,7 @@ export function Viewport() {
         onMarkerMove: dragMarker,
         onMarkerDrop: endMarkerDrag,
         onMeasurePick: pickMeasure,
-        onEdgePick: pickEdge,
+        onEdgePick: (line) => (getState().repairing ? void fillRim(line) : pickEdge(line)),
         featuresOf: (positions, matrix) => geometry.worker().features(positions, matrix),
         // Two fingers tapped on the plate undo and three redo; the viewer is told whether there was a step to take.
         onHistory: (step) => {
@@ -812,8 +823,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edging: edges, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edges, objectAxes, aboutOrigin, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying]);
 
   const carrying = Boolean(placing);
   useEffect(() => {
@@ -824,6 +835,8 @@ export function Viewport() {
     geometry.ensure(placing ? [...scene, placing] : scene, assets);
   }, [scene, placing, assets]);
 
+  // While its holes are filled a mesh is looked at by itself, the rest faint around it.
+  const mended = repairing?.node;
   const items = useMemo<ViewItem[]>(() => {
     const picked = new Set(selection);
     const ready = (node: ViewItem['node']) => {
@@ -834,15 +847,21 @@ export function Viewport() {
     const shown = simFrames ? posedScene(scene, simFrames) : pose ? posedScene(scene, pose.solved.frames) : scene;
     // A ghosted object is drawn faintly and ignored by picking, like a shape being placed.
     // A track whose belt runs is drawn as its piece that holds still, in the part's place; its wheels and lugs are drawn over it.
-    const list: ViewItem[] = shown.map((node) => ({ node, result: belted?.get(node.id)?.looks.still ?? ready(node), selected: picked.has(node.id), ...(node.ghost ? { ghost: true } : {}) }));
+    const list: ViewItem[] = shown.map((node) => ({ node, result: belted?.get(node.id)?.looks.still ?? ready(node), selected: picked.has(node.id), ...(node.ghost || (mended && node.id !== mended) ? { ghost: true } : {}) }));
     if (placing) list.push({ node: placing, result: ready(placing), selected: false, ghost: true });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is not read here: it changes when geometry arrives, which `ready` then finds
-  }, [scene, selection, placing, revision, pose, simFrames, belted]);
+  }, [scene, selection, placing, revision, pose, simFrames, belted, mended]);
 
   useEffect(() => {
     viewer.current?.setItems(items, assets);
   }, [items, assets]);
+
+  // Each time holes are shown, the first of them is turned to.
+  const rims = repairing?.rims;
+  useEffect(() => {
+    if (rims) viewer.current?.faceHole();
+  }, [rims]);
 
   // A different design on screen: frame it.
   const shownKey = useEditor((s) => s.epoch);
@@ -898,6 +917,19 @@ export function Viewport() {
             </button>
           )}
           <button type="button" className="chip on" onClick={stopEdging}>
+            {tr('Done')}
+          </button>
+        </div>
+      )}
+      {repairing?.rims && (
+        <div className="mode-banner" role="status">
+          <span>{plural(repairing.rims.length, 'Click the outline of the hole to fill it', 'Click the outline of a hole to fill it · {n} left')}</span>
+          {repairing.rims.length > 1 && (
+            <button type="button" className="chip" disabled={Boolean(busy)} onClick={() => void fillRim('all')}>
+              {tr('Fill all')}
+            </button>
+          )}
+          <button type="button" className="chip on" onClick={stopFilling}>
             {tr('Done')}
           </button>
         </div>

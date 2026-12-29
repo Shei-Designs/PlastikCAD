@@ -44,7 +44,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Mat } from '../model/math';
 import type { Asset, Vec3 } from '../model/types';
-import { CameraRig, VIEW_DIRECTIONS, stepOnPlate } from './camera';
+import { CameraRig, VIEW_DIRECTIONS, stepOnPlate, poseToward } from './camera';
 import { gridLines, plateGrid } from './ground';
 import { DONE_DOT, Handles } from './handles';
 import type { HandleParts } from './handles';
@@ -235,6 +235,14 @@ export class Viewer {
     } else {
       this.rig.animateTo(pose);
     }
+  }
+
+  /** Turns to the first of the holes on offer, seen from outside the object and a little to the side, so that its depth shows. */
+  faceHole(): void {
+    const ring = this.ok && !this.disposed ? this.edging.ring(0) : null;
+    if (!ring) return;
+    const from = ring.out.clone().add(new Vector3(0.2, -0.2, 0.3));
+    this.rig.animateTo(poseToward(from.normalize(), this.rig.fitDistance(ring.radius * 2.2), ring.center));
   }
 
   /** Abandon the drag in progress, if any. Returns whether there was one. */

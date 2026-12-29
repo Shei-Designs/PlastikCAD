@@ -105,6 +105,13 @@ export const EdgeIcon = () => (
     <path d="M4 9V4H9" strokeWidth="1.4" strokeDasharray="2 2.4" />
   </Icon>
 );
+/** A hole in a mesh with its patch: a broken outline and a plus. */
+export const RepairIcon = () => (
+  <Icon>
+    <path d="M12 3 20 7.5V16.5L12 21 4 16.5V7.5Z" strokeDasharray="9 2.6" />
+    <path d="M12 8.8V15.2M8.8 12H15.2" strokeWidth="2.2" />
+  </Icon>
+);
 export const UngroupIcon = () => (
   <Icon>
     <rect x="3" y="3" width="8" height="8" rx="1.5" />
