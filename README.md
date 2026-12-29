@@ -548,7 +548,8 @@ in the design file and synced with it.
   the Isaac Sim stage its
   drive has no gains, and `/joint_command` carries its effort. The test
   drive holds every joint by position.
-- **Checks.** The overview lists what stops an export (no base, a link no
+- **Checks.** The line over the export button counts what the checks found and
+  opens the list over the plate: what stops an export (no base, a link no
   joint reaches, limits the wrong way round, a drive missing a wheel on a
   side, a mecanum wheel whose rollers lean the wrong way for its corner,
   a wheel of a mecanum drive that is not the Mecanum wheel part, is
@@ -559,7 +560,9 @@ in the design file and synced with it.
   with a note (a joint with no effort or speed,
   drive wheels whose axles do not run the same way, a camera whose near
   plane clips the floor out of its picture, an open mesh, a heavy collision
-  mesh), each with a *Show* button. Neither says how the robot might be
+  mesh). *Show* goes to the link or joint. Warnings of one kind share a line,
+  which opens to the names it is about. What is said of a link, joint or
+  sensor also heads its own panel. Neither says how the robot might be
   designed better: a motor far stronger than its part needs is the builder's
   choice and passes in silence.
 - **Test drive.** *Test drive* in the overview builds the MuJoCo model of the

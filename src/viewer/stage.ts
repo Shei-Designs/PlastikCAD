@@ -12,8 +12,8 @@ import type { ViewItem, ViewerEvents, ViewerOptions } from './types';
 export const FOV = 35;
 
 export const THEMES = {
-  dark: { grid: 0x879390, major: 0.3, minor: 0.1, accent: 0x17cdd3, edge: 0.85, stage: ['#263130', '#0a0d0d'] },
-  light: { grid: 0x5f6b68, major: 0.34, minor: 0.12, accent: 0x0d9297, edge: 0.7, stage: ['#ffffff', '#d3dbd8'] },
+  dark: { grid: 0x879390, major: 0.3, minor: 0.1, accent: 0x17cdd3, picked: 0xff9f4d, edge: 0.85, stage: ['#263130', '#0a0d0d'] },
+  light: { grid: 0x5f6b68, major: 0.34, minor: 0.12, accent: 0x0d9297, picked: 0xe2570b, edge: 0.7, stage: ['#ffffff', '#d3dbd8'] },
 };
 
 export const AXIS_COLORS = ['#e5484d', '#3fae5a', '#4c8dff'];

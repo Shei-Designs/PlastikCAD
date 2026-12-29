@@ -60,6 +60,8 @@ export interface EditorState {
   joint: string | null;
   /** The joints picked together in Robot mode, two or more of them; empty with one, which is `joint`, or none. */
   joints: string[];
+  /** Whether the list of what the robot's checks found is open over the plate. */
+  checks: boolean;
   /** The sensor picked in Robot mode (nothing else is selected while one is). */
   sensor: string | null;
   /** The picked joint or sensor is being placed: the plate offers the snap points of its links. */
@@ -153,6 +155,7 @@ let state: EditorState = {
   robot: false,
   joint: null,
   joints: [],
+  checks: false,
   sensor: null,
   jointPick: null,
   pose: null,

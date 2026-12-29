@@ -3,7 +3,7 @@
 // or will misbehave in the file, never for how the robot might be designed
 // better. Each problem points at the link or joint it is about, so the panel
 // can take the user there.
-import { tr, trx } from '../i18n';
+import { plural, tr, trx } from '../i18n';
 import type { Doc } from '../model/types';
 import type { LinkProperties } from '../worker/protocol';
 import { inertialOf, plausibleInertia } from './inertia';
@@ -27,6 +27,34 @@ export interface Problem {
   sensor?: string;
   /** What the app can do about it itself, for the link it is about: make the object a Mecanum wheel part. */
   fix?: 'mecanum-wheel';
+  /** For a warning many links or joints can have alike: which it is, and whose. */
+  alike?: { kind: keyof typeof ALIKE; name: string };
+}
+
+/** What a warning says of several at once. */
+const ALIKE = {
+  loose: (n: number) => plural(n, '{n} link is not joined to the base, so it is left out.', '{n} links are not joined to the base, so they are left out.'),
+  open: (n: number) => plural(n, '{n} link is not a closed mesh, so its mass and inertia are estimates.', '{n} links are not closed meshes, so their mass and inertia are estimates.'),
+  still: (n: number) => plural(n, '{n} joint has an Effort or Velocity of 0, so nothing can move it.', '{n} joints have an Effort or Velocity of 0, so nothing can move them.'),
+  heavy: (n: number) => plural(n, '{n} link has an exact collision mesh that will be slow. A hull is close.', '{n} links have exact collision meshes that will be slow. A hull is close.'),
+};
+
+/** The problems as they are listed: errors first, each alone, then the warnings, those of one kind as one with what it says of them all. */
+export function gathered(problems: Problem[]): { text: string; problems: Problem[] }[] {
+  const out: Problem[][] = problems.filter((p) => p.level === 'error').map((p) => [p]);
+  const kinds = new Map<string, Problem[]>();
+  for (const p of problems) {
+    if (p.level === 'error') continue;
+    const same = p.alike && kinds.get(p.alike.kind);
+    if (same) {
+      same.push(p);
+      continue;
+    }
+    const group = [p];
+    if (p.alike) kinds.set(p.alike.kind, group);
+    out.push(group);
+  }
+  return out.map((group) => ({ text: group.length > 1 ? ALIKE[group[0].alike!.kind](group.length) : group[0].text, problems: group }));
 }
 
 /** Why a follower's leader will not do, as the checks say it of the two joints by name. */
@@ -47,7 +75,7 @@ const HEAVY_COLLISION = 20_000;
 export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: Robot = robotOf(doc)): Problem[] {
   const out: Problem[] = [];
   const error = (text: string, at: { link?: string; joint?: string; sensor?: string; fix?: Problem['fix'] } = {}) => out.push({ level: 'error', text, ...at });
-  const warn = (text: string, at: { link?: string; joint?: string; sensor?: string } = {}) => out.push({ level: 'warning', text, ...at });
+  const warn = (text: string, at: { link?: string; joint?: string; sensor?: string; alike?: Problem['alike'] } = {}) => out.push({ level: 'warning', text, ...at });
   const nodes = linkNodes(doc.scene);
   const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? 'an object';
   if (nodes.length === 0) {
@@ -59,7 +87,7 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
   const ids = new Set(nodes.map((n) => n.id));
   const tree = spanningTree(robot, [...ids]);
   if (robot.root && ids.has(robot.root)) {
-    for (const id of tree.unreached) warn(tr('{name}: not joined to the base, so it is left out.', { name: nameOf(id) }), { link: id });
+    for (const id of tree.unreached) warn(tr('{name}: not joined to the base, so it is left out.', { name: nameOf(id) }), { link: id, alike: { kind: 'loose', name: nameOf(id) } });
   }
   // Two joints between the same two links can only lock or repeat each other; a third is told of the first as well.
   const doubled = new Set<string>();
@@ -85,7 +113,7 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
     if ((j.type === 'revolute' || j.type === 'prismatic') && !(j.lower < j.upper)) error(tr('"{name}": the lower limit must be below the upper one.', { name: j.name }), { joint: j.id });
     // A simulator pushes a joint that begins past a limit back inside it at once, hard enough to throw the robot over.
     if ((j.type === 'revolute' || j.type === 'prismatic') && j.lower < j.upper && !j.mimic && ((j.start ?? 0) < j.lower || (j.start ?? 0) > j.upper)) error(j.start === undefined ? tr('"{name}" is outside its limits as designed. Give it a start inside them.', { name: j.name }) : tr('"{name}" starts outside its limits.', { name: j.name }), { joint: j.id });
-    if (j.type !== 'fixed' && !j.passive && !(j.effort > 0 && j.velocity > 0)) warn(tr('{name}: Effort or Velocity is 0, so nothing can move it.', { name: j.name }), { joint: j.id });
+    if (j.type !== 'fixed' && !j.passive && !(j.effort > 0 && j.velocity > 0)) warn(tr('{name}: Effort or Velocity is 0, so nothing can move it.', { name: j.name }), { joint: j.id, alike: { kind: 'still', name: j.name } });
     if (j.mimic) {
       const leader = jointById.get(j.mimic.joint);
       if (j.mimic.joint === j.id) error(tr('"{name}" follows itself.', { name: j.name }), { joint: j.id });
@@ -203,7 +231,7 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
     if (!p) continue;
     const { mass, inertia, typed } = inertialOf(link.mass, node, p);
     // Nothing is estimated for a link whose mass, center and inertia were all typed.
-    if (!p.watertight && !(link.mass.kind === 'measured' && typed.center && typed.inertia)) warn(tr('{name}: not a closed mesh, so its mass and inertia are estimates.', { name: node.name }), { link: node.id });
+    if (!p.watertight && !(link.mass.kind === 'measured' && typed.center && typed.inertia)) warn(tr('{name}: not a closed mesh, so its mass and inertia are estimates.', { name: node.name }), { link: node.id, alike: { kind: 'open', name: node.name } });
     if (!(mass > 0)) {
       if (link.mass.kind === 'material' && !(p.volume > 0)) error(tr('"{name}" has no volume to weigh; give it a measured mass.', { name: node.name }), { link: node.id });
       else error(tr('"{name}" has no mass.', { name: node.name }), { link: node.id });
@@ -211,7 +239,7 @@ export function checkRobot(doc: Doc, props: Map<string, LinkProperties>, robot: 
       if (typed.inertia) error(tr('"{name}" has a typed inertia no real body could have.', { name: node.name }), { link: node.id });
       else error(tr('"{name}" has an inertia no real body could have (is it flat or very thin?).', { name: node.name }), { link: node.id });
     }
-    if (link.collision === 'mesh' && p.triangles > HEAVY_COLLISION) warn(tr('{name}: {count} triangles as an exact collision mesh will be slow. A hull is close.', { name: node.name, count: p.triangles }), { link: node.id });
+    if (link.collision === 'mesh' && p.triangles > HEAVY_COLLISION) warn(tr('{name}: {count} triangles as an exact collision mesh will be slow. A hull is close.', { name: node.name, count: p.triangles }), { link: node.id, alike: { kind: 'heavy', name: node.name } });
   }
   return out;
 }

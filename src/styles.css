@@ -3671,6 +3671,127 @@ kbd {
   border-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 
+/* Over the plate beside the export, above the view buttons and clear of the tab on the plate's edge. */
+.checks-panel {
+  position: absolute;
+  z-index: 5;
+  left: 36px;
+  bottom: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100% - 72px));
+  max-height: min(440px, calc(100% - 150px - var(--bar, 36px) - 28px));
+  padding: 8px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  box-shadow: var(--shadow);
+}
+
+.checks-panel > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.checks-panel > .problems {
+  overflow-y: auto;
+}
+
+.checks-panel .problem {
+  flex: none;
+}
+
+.checks-panel .empty {
+  margin: 0;
+}
+
+.problem.several {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.problem-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.problem-group > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.problem-group > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.problem-group > svg:last-child {
+  transition: transform 0.15s;
+}
+
+.problem-group[aria-expanded='false'] > svg:last-child {
+  transform: rotate(-90deg);
+}
+
+.problem-names {
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: none;
+}
+
+.problem-names button {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.problem-names button:hover,
+.problem-names button.on {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.problem-names button.on {
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .problem-names button {
+    min-height: 40px;
+  }
+}
+
+/* What they say of the one thing picked: a quiet line under its name, not a box. */
+.problems.own {
+  margin: 0 0 12px;
+}
+
+.problems.own .problem.warn {
+  padding: 0;
+  background: none;
+}
+
 /* The status line over the robot export button doubles as the way to the list. */
 .export-note.problems {
   /* A row, against the `.problems` list it shares a class with. */
