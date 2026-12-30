@@ -700,7 +700,8 @@ in the design file and synced with it.
   variable is left empty, with a note). Every link with a shape becomes an object standing where the file
   puts it, its meshes (STL, OBJ or Collada) read from `meshes/` beside the
   file as a package keeps them, or asked for when they are not there (an OBJ
-  brings its `.mtl`);
+  brings its `.mtl`; a Collada mesh stands on the axes it is drawn on,
+  whichever it says is up, as in RViz);
   each link's mass comes as weighed, with the center of mass and the
   inertia the file gives it (an inertia no real body could have is left to
   the shape);

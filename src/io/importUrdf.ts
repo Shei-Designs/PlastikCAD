@@ -235,7 +235,9 @@ function shapeOf(link: Link, companions: Companion[], warnings: string[], missin
       }
       let parts: { mesh: MeshData; color?: string }[];
       try {
-        const data = importFile(file.name, file.bytes, companions);
+        // A robot's Collada meshes are drawn in their links' frames, and ROS puts them there as they are drawn:
+        // the axis such a file says is up is not turned to, and often is not true.
+        const data = importFile(file.name, file.bytes, companions, { asDrawn: true });
         parts = data.kind === 'model' ? data.parts : [];
       } catch (e) {
         warnings.push(tr('"{link}" is drawn with "{file}", which could not be read: {reason}', { link: link.name, file: name, reason: e instanceof Error ? e.message : String(e) }));

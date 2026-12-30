@@ -33,7 +33,8 @@ interface Inputs {
   texcoord?: { source: Source; offset: number };
 }
 
-export function parseCollada(bytes: Uint8Array, name = 'Model', companions: Companion[] = []): ImportedModel {
+/** `asDrawn` leaves the parts on the file's own axes, whichever it says is up. */
+export function parseCollada(bytes: Uint8Array, name = 'Model', companions: Companion[] = [], asDrawn = false): ImportedModel {
   if (bytes.length === 0) throw new Error(tr('This Collada file is empty.'));
   const root = xmlTree(bytes);
   if (!root || localName(root.name) !== 'COLLADA') throw new Error(tr('This is not a Collada file.'));
@@ -51,7 +52,7 @@ export function parseCollada(bytes: Uint8Array, name = 'Model', companions: Comp
   const asset = childOf(root, 'asset');
   const meter = parseFloat(asset && childOf(asset, 'unit')?.attrs.meter ? childOf(asset, 'unit')!.attrs.meter : '1');
   const unit = (Number.isFinite(meter) && meter > 0 ? meter : 1) * 1000;
-  const up = (asset && childOf(asset, 'up_axis')?.text) || 'Y_UP';
+  const up = asDrawn ? 'Z_UP' : (asset && childOf(asset, 'up_axis')?.text) || 'Y_UP';
   const placed = (x: number, y: number, z: number): [number, number, number] => (up === 'Z_UP' ? [x, y, z] : up === 'X_UP' ? [-y, -z, x] : [x, -z, y]);
 
   const numbers = (text: string): Float64Array => {

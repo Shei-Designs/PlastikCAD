@@ -151,8 +151,8 @@ function holds(bytes: Uint8Array, word: string): boolean {
   return false;
 }
 
-/** Reads a file by its extension, or by its contents when the name has none. Throws an Error with a message fit to show the user. `companions` are the other files picked with it; `tools` what was loaded for the file. */
-export function importFile(fileName: string, bytes: Uint8Array, companions: Companion[] = [], tools: { draco?: DracoDecode } = {}): Imported {
+/** Reads a file by its extension, or by its contents when the name has none. Throws an Error with a message fit to show the user. `companions` are the other files picked with it; `tools` what was loaded for the file, and whether a Collada mesh keeps the axes it is drawn on. */
+export function importFile(fileName: string, bytes: Uint8Array, companions: Companion[] = [], tools: { draco?: DracoDecode; asDrawn?: boolean } = {}): Imported {
   const extension = fileKind(fileName, bytes);
   const base = fileName.slice(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1);
   const name = extensionOf(base) ? base.replace(/\.[^.]+$/, '') : base || trx('object name', 'Import');
@@ -167,7 +167,7 @@ export function importFile(fileName: string, bytes: Uint8Array, companions: Comp
     case 'gltf':
       return guarded('glTF', () => checkedModel(parseGlb(bytes, name, companions, tools.draco)));
     case 'dae':
-      return guarded('Collada', () => checkedModel(parseCollada(bytes, name, companions)));
+      return guarded('Collada', () => checkedModel(parseCollada(bytes, name, companions, tools.asDrawn)));
     case 'ply':
       return guarded('PLY', () => checkedModel(parsePly(bytes, name, companions)));
     case 'step':
