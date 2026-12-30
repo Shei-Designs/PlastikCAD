@@ -583,6 +583,13 @@ describe('finished edges', () => {
     expect(rim.faces).toBeGreaterThan(100);
   });
 
+  it('go out as true surfaces where one was made by another', () => {
+    const once = edged(shape('box', [40, 30, 10]), 'chamfer', 4, (p) => p[1] < -14 && p[2] > 4);
+    const spots = edgeLines(once, 1)!.map((l) => l.spot).filter(({ at }) => Math.abs(at[1] * 30 + 11) < 0.01 && Math.abs(at[2] * 10 - 5) < 0.01);
+    expect(spots).toHaveLength(1);
+    expect(roundTrip({ ...once, edges: [...once.edges!, { style: 'round', size: 2, step: 1, spots }] })).toMatchObject({ exact: true, cylinders: 1, planes: 7, faces: 8 });
+  });
+
   it('are there in the file when it has facets instead', () => {
     // An oval's rim has no simple surface, and a round run into a straight cut is not tried.
     const oval = edged(shape('cylinder', [40, 20, 30]), 'round', 2, top(15));

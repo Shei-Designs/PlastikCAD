@@ -15,7 +15,7 @@
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 import { clampParams, regularPolygon, ROUND } from '../geometry/shapes';
 import type { FinishedEdges } from '../geometry/edges';
-import { flipSigns, rotation, withoutEdges } from '../model/math';
+import { beforeStep, flipSigns, lastStep, rotation } from '../model/math';
 import type { Bounds } from '../model/math';
 import type { GroupNode, PartNode, SceneNode, ShapeNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
@@ -31,7 +31,7 @@ type Shape = InstanceType<Oc['TopoDS_Shape']>;
 type Deletable = { delete(): void };
 export type Keep = <T extends Deletable>(o: T) => T;
 
-/** What the kernel knows of an object that its description does not say: a part's box as its generator makes it, and where an object's finished edges run. */
+/** What the kernel knows of an object that its description does not say: a part's box as its generator makes it, and where the edges finished in its last step run. */
 export interface ExactTools {
   partBox(node: PartNode): Bounds | null;
   finishedEdges(node: SceneNode): FinishedEdges[];
@@ -978,7 +978,7 @@ class Builder {
 
   /** A node at its built size, centered on the origin. */
   built(node: SceneNode): Shape {
-    if (node.edges?.length) return this.finished(this.built(withoutEdges(node)), this.tools.finishedEdges(node), node.size);
+    if (node.edges?.length) return this.finished(this.built(beforeStep(node, lastStep(node))), this.tools.finishedEdges(node), node.size);
     switch (node.type) {
       case 'shape':
         // Built at its size rather than stretched to it: only a round rim or a ring's width depend on the size, and both are read from it.

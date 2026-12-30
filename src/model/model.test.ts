@@ -1049,6 +1049,10 @@ describe('finished edges', () => {
     expect(parseDoc(text).scene[0].edges).toEqual(edges);
     expect(text.match(/"spots"/g)).toHaveLength(1);
     expect(parseDoc(text).scene[1]).not.toHaveProperty('edges');
+    // Steps are written without gaps, and the first not at all: an earlier build opens what has only one.
+    const at = (...steps: (number | undefined)[]) => parseDoc(serializeDoc({ ...doc, scene: [shape('box', { edges: steps.map((step) => ({ ...edges![0], ...(step ? { step } : {}) })) })] })).scene[0].edges!.map((s) => s.step);
+    expect(at(undefined, 1, 1, 3)).toEqual([undefined, 1, 1, 2]);
+    expect(at(2)).toEqual([undefined]);
   });
 
   it('that make no sense are left out', () => {

@@ -36,7 +36,7 @@ function answer(req: WorkerRequest, occ: Occ, draco: Draco): WorkerResponse | nu
     case 'measure':
       return { type: 'measured', id: req.id, bounds: measure(req.nodes, req.overlap) };
     case 'edgeLines':
-      return { type: 'edgeLines', id: req.id, result: edgeLines(req.node) };
+      return { type: 'edgeLines', id: req.id, result: edgeLines(req.node, req.step) };
     case 'repair': {
       const { mesh, ...rest } = repair(req.asset, req.fill);
       return { type: 'repaired', id: req.id, result: { ...meshAsset(mesh), ...rest } };

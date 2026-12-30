@@ -177,6 +177,17 @@ export function withoutEdges<T extends SceneNode>(node: T): T {
   return sharp as T;
 }
 
+/** The step a set of finished edges belongs to (see `EdgeSet.step`). */
+export const stepOf = (set: EdgeSet): number => set.step ?? 0;
+/** The last step an object's edges are finished in; -1 with all of them sharp. */
+export const lastStep = (node: SceneNode): number => Math.max(-1, ...(node.edges ?? []).map(stepOf));
+
+/** The object as the edges of `step` are picked from it: with those of the lower steps finished, and no others. */
+export function beforeStep<T extends SceneNode>(node: T, step: number): T {
+  const edges = node.edges?.filter((s) => stepOf(s) < step);
+  return edges?.length === node.edges?.length ? node : edges?.length ? { ...node, edges } : withoutEdges(node);
+}
+
 /**
  * Transform from what an object is made of (a group's children, a file's own coordinates, a part as its settings
  * have it) to its parent's coordinates. The same as `nodeMatrix`, except where finished edges have the object

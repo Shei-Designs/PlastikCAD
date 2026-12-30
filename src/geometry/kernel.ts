@@ -8,7 +8,7 @@ import Module from 'manifold-3d';
 import type { CrossSection, Manifold, ManifoldToplevel, Mat4, Mesh } from 'manifold-3d';
 import { geomKey, isTextAsset, textAssetKey, textThickness } from '../model/geomKey';
 import { paintOf } from '../model/ops';
-import { apply, builtSize, determinant, emptyBounds, expandBounds, IDENTITY, invert, isEmptyBounds, multiply, nodeMatrix, unionBounds, withoutEdges } from '../model/math';
+import { apply, beforeStep, builtSize, determinant, emptyBounds, expandBounds, IDENTITY, invert, isEmptyBounds, lastStep, multiply, nodeMatrix, stepOf, unionBounds, withoutEdges } from '../model/math';
 import type { Bounds, Mat } from '../model/math';
 import type { Asset, EdgeSet, GroupNode, ImportNode, MeshAsset, OutlineAsset, PartNode, PictureNode, Polygon, SceneNode, TextNode, Vec2, Vec3 } from '../model/types';
 import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResult, LinkGeometry, LinkProperties, PieceMesh, TrackLooks } from '../worker/protocol';
@@ -433,17 +433,20 @@ const fromElsewhere = (node: SceneNode): boolean => node.type === 'import' || (n
 
 /**
  * An object with its edges finished: made sharp first, at the size it has (see `builtSize`), then the inside
- * edges filled and the outside ones cut. The new surface goes by the color of the part it is beside.
+ * edges filled and the outside ones cut. The new surface goes by the color of the part it is beside. Edges finished in
+ * several steps (see `EdgeSet.step`) are done a step at a time, each on what the ones before it left.
  */
-function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: boolean, own?: { sources: Source[]; used: Set<number> }): Built {
-  const plain = withoutEdges(node);
+function finished(k: ManifoldToplevel, node: SceneNode, all: EdgeSet[], fine: boolean, own?: { sources: Source[]; used: Set<number> }): Built {
+  const step = lastStep(node);
+  const plain = beforeStep(node, step);
+  const edges = all.filter((s) => stepOf(s) === step);
   const sources: Source[] = own?.sources ?? [];
   const built = own ? null : builtOf(k, plain, fine);
   if (built && !built.solid) throw new Error(tr('"{name}" is not a watertight mesh, so its edges cannot be finished.', { name: node.name }));
   if (built?.solid && built.sources) sources.push(...built.sources);
   let outcomes: EdgeOutcome[] = [];
   const solid = scoped((keep) => {
-    const base = built?.solid ?? keep(groupSolid(k, plain as GroupNode, keep, fine, sources, own?.used));
+    const base = built?.solid ?? (plain.edges?.length ? keep(finished(k, plain, plain.edges, fine, own).solid!) : groupSolid(k, plain as GroupNode, keep, fine, sources, own?.used));
     const from = builtSize(plain);
     const sized = keep(base.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]]));
     // Read once for all the sizes its edges are tried at.
@@ -482,7 +485,13 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
     if (isNothing(out)) throw new Error(tr('"{name}" has nothing left: its edges take all of it away.', { name: node.name }));
     return out;
   });
-  return { solid, triangles: solid.numTri(), ...(node.type === 'group' ? { sources } : {}), ...(built?.solid && built.box ? { box: built.box } : {}), outcomes };
+  return { solid, triangles: solid.numTri(), ...(node.type === 'group' ? { sources } : {}), ...(built?.solid && built.box ? { box: built.box } : {}), outcomes: inOrder(all, step, built?.outcomes ?? [], outcomes) };
+}
+
+/** What became of each of `sets`, in their order: of those of the last step, and of the others. */
+function inOrder(sets: EdgeSet[], last: number, others: EdgeOutcome[], own: EdgeOutcome[]): EdgeOutcome[] {
+  let [i, j] = [0, 0];
+  return sets.map((s) => (stepOf(s) === last ? own[i++] : others[j++]));
 }
 
 /** The surface of a sharp object at the size it was last finished at; let go with the object. */
@@ -1058,11 +1067,11 @@ export function openHoles(node: ImportNode): Hole[] {
   return repairMesh(decodeMesh(asset)).open.map((rim) => ({ points: flat([...rim, rim[0]]), cap: flat(capOf(rim).flat().map((i) => rim[i])) }));
 }
 
-/** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size; with `room`, those too narrow to finish are marked. */
-export function edgeLines(node: SceneNode, room = true): EdgeLine[] | null {
+/** The edges an object has, to pick from, as the edges finished in the steps below `step` left it (with none finished, for 0): null for a mesh that is not watertight. In its own frame, at its size; with `room`, those too narrow to finish are marked. */
+export function edgeLines(node: SceneNode, step = 0, room = true): EdgeLine[] | null {
   return operation((k) =>
     scoped((keep) => {
-      const plain = withoutEdges(node);
+      const plain = beforeStep(node, step);
       const { solid } = builtOf(k, plain, false);
       if (!solid) return null;
       const from = builtSize(plain);
@@ -1073,18 +1082,24 @@ export function edgeLines(node: SceneNode, room = true): EdgeLine[] | null {
   );
 }
 
-/** An object's finished edges as they are made: every set with the lines it is on (its own frame, at its size) and the size it has there. Edges that are gone are left out. */
+/**
+ * The edges finished in an object's last step as they are made: every set with the lines it is on (its own frame, at
+ * its size) and the size it has there. Edges that are gone are left out. For the steps before, ask for `beforeStep`.
+ */
 export function finishedEdges(node: SceneNode): FinishedEdges[] {
-  const lines = edgeLines(node, false);
+  const step = lastStep(node);
+  const lines = step < 0 ? null : edgeLines(node, step, false);
   if (!lines || !node.edges) return [];
-  const outcomes = operation((k) => {
+  const all = operation((k) => {
     const built = builtOf(k, node, false);
     return built.solid ? built.outcomes : undefined;
   });
+  const outcomes = all?.filter((_, i) => stepOf(node.edges![i]) === step);
+  const edges = node.edges.filter((s) => stepOf(s) === step);
   // An edge in two sets goes by the later one (see `edgeTools`).
   const last = new Map<number, number>();
-  node.edges.forEach((set, i) => linesAt(lines, set.spots, node.size).forEach((line) => last.set(line, i)));
-  return node.edges.map((set, i) => ({
+  edges.forEach((set, i) => linesAt(lines, set.spots, node.size).forEach((line) => last.set(line, i)));
+  return edges.map((set, i) => ({
     style: set.style,
     size: Math.min(set.size, outcomes?.[i]?.largest ?? 0),
     own: (outcomes?.[i]?.own ?? 0) > 0,

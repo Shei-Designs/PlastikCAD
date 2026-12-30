@@ -129,6 +129,9 @@ turned into a hole that cuts into the others:
   rounds the corners where filleted edges meet: a ball where every edge there is
   filleted, a taper into an edge that stays sharp. Without it they meet in a
   crease, as they do at a corner with a curved face.
+  Opened again, the tool offers the edges the object has by then, those a chamfer
+  made among them; a fillet or chamfer clicked in the panel is changed on the
+  edges it was picked from, and later ones follow.
 - **Solid or hole** – any object can add material or cut it away.
 - **Group** – merges the selected solids and cuts the holes out of them. Groups
   can be grouped again, turned into holes themselves, and taken apart at any

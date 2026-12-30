@@ -100,10 +100,11 @@ export interface EditorState {
   } | null;
   /**
    * Edge mode: the edges of one object are offered to be rounded or chamfered. `set` is the one of its sets that is
-   * being changed, null until the first edge of a new one is picked, which then takes `style`, `size` and `smooth`. `lines`
+   * being changed, null until the first edge of a new one is picked, which then takes `style`, `size` and `smooth`. `step`
+   * is the one it belongs to (see `EdgeSet.step`): a new one is picked from the object as it is, finished edges and all. `lines`
    * are the edges to pick from, for the object as `key` says it is; null while they are being found.
    */
-  edging: { node: string; set: number | null; style: EdgeSet['style']; size: number; smooth: boolean; key: string; lines: EdgeLine[] | null } | null;
+  edging: { node: string; set: number | null; step: number; style: EdgeSet['style']; size: number; smooth: boolean; key: string; lines: EdgeLine[] | null } | null;
   /**
    * The holes left in the repaired mesh of `node`, to be filled or left: null while they are looked for (`key` says of
    * what). `at` is the one asked about; those before it were left. `rest` are the objects that come after this one.

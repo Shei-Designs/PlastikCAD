@@ -62,6 +62,11 @@ export interface EdgeSet {
   size: number;
   /** Rounded edges that meet do so in a smooth corner, instead of a crease. */
   smooth?: boolean;
+  /**
+   * Which edges it was picked from: those of the object as the sets of every lower step left it, so that the edges a
+   * chamfer makes can be finished in turn. Absent for 0, the object with all its edges sharp.
+   */
+  step?: number;
   spots: EdgeSpot[];
 }
 

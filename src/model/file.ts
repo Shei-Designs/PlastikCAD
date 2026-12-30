@@ -12,6 +12,7 @@ import { GENERATORS, getGenerator } from '../parts/generators';
 import { sanitizeParams } from '../parts/generators/types';
 import { everyId, newId, usedAssets } from './ops';
 import { TEXT_FONTS } from './types';
+import { stepOf } from './math';
 import type { Asset, Doc, EdgeSet, OutlineShape, PartParamValue, Scene, SceneNode, ShapeKind, Texture, Vec3 } from './types';
 import { COLLISION_KINDS, DRIVE_KINDS, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS, defaultSensor } from '../robot/types';
 import type { CollisionKind, CollisionShape, Drive, DriveRole, JointType, MassSpec, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
@@ -82,7 +83,7 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     hole: node.hole || undefined,
     color: node.color,
     texture: node.texture ? { asset: node.texture.asset, mode: node.texture.mode, scale: node.texture.scale, turn: node.texture.turn || undefined } : undefined,
-    edges: node.edges?.length ? node.edges.map((set) => ({ style: set.style, size: set.size, ...(set.smooth ? { smooth: true } : {}), spots: set.spots.map(({ at, out }) => ({ at, out })) })) : undefined,
+    edges: node.edges?.length ? node.edges.map((set) => ({ style: set.style, size: set.size, ...(set.smooth ? { smooth: true } : {}), ...(stepRank(node.edges!, set) ? { step: stepRank(node.edges!, set) } : {}), spots: set.spots.map(({ at, out }) => ({ at, out })) })) : undefined,
     hidden: node.hidden || undefined,
     locked: node.locked || undefined,
     ghost: node.ghost || undefined,
@@ -92,6 +93,9 @@ export function canonical(node: SceneNode): Record<string, unknown> {
     children: node.type === 'group' ? node.children.map(canonical) : undefined,
   };
 }
+
+/** The step of a set as it is written: counted without gaps, so that one step alone, whichever it was, is none to an earlier build. */
+const stepRank = (sets: EdgeSet[], set: EdgeSet): number => new Set(sets.map(stepOf).filter((s) => s < stepOf(set))).size;
 
 const sortKeys = <T>(o: Record<string, T>): Record<string, T> => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
 
@@ -240,7 +244,7 @@ function only(record: Record<string, unknown>, known: ReadonlySet<string>): void
 /** The fields this build writes for an object: those of `canonical`, whatever the object. */
 const NODE_FIELDS: ReadonlySet<string> = new Set(Object.keys(canonical({ id: '', name: '', pos: [0, 0, 0], rot: [0, 0, 0], size: [1, 1, 1], hole: false, color: '', type: 'shape', shape: 'box', params: {} })));
 const TEXTURE_FIELDS = new Set(['asset', 'mode', 'scale', 'turn']);
-const EDGE_FIELDS = new Set(['style', 'size', 'smooth', 'spots']);
+const EDGE_FIELDS = new Set(['style', 'size', 'smooth', 'step', 'spots']);
 const SPOT_FIELDS = new Set(['at', 'out']);
 const CURVE_FIELDS = new Set(['kind', 'angle', 'flip', 'thickness']);
 /** The fields this build writes for a robot and what is in it (see `canonicalRobot`; a test holds the two together). */
@@ -392,7 +396,7 @@ function readEdgeSets(raw: unknown): { edges: EdgeSet[] } | null {
       const [at, out] = [point(spot.at), point(spot.out)];
       return at && out ? [{ at, out }] : [];
     });
-    return spots.length ? [{ style, size: set.size, ...(set.smooth === true ? { smooth: true } : {}), spots }] : [];
+    return spots.length ? [{ style, size: set.size, ...(set.smooth === true ? { smooth: true } : {}), ...(Number.isInteger(set.step) && (set.step as number) > 0 ? { step: set.step as number } : {}), spots }] : [];
   });
   return edges.length ? { edges } : null;
 }

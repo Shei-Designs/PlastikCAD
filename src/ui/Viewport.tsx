@@ -49,7 +49,7 @@ import {
   unghostAll,
   useEditor,
 } from '../state/store';
-import { apply, cross, multiply, rotation, unit } from '../model/math';
+import { apply, cross, multiply, rotation, stepOf, unit } from '../model/math';
 import { FEATURE_KINDS } from '../geometry/features';
 import type { FeatureKind } from '../geometry/features';
 import { describe as describeFeature, measure as measureBetween } from '../geometry/measure';
@@ -57,7 +57,7 @@ import { skinOf } from '../geometry/skin';
 import type { TrackFigures } from '../parts/generators/track';
 import type { TrackLooks } from '../worker/protocol';
 import type { Mat } from '../model/math';
-import type { SceneNode, Vec3 } from '../model/types';
+import type { EdgeSet, SceneNode, Vec3 } from '../model/types';
 import { posedScene } from '../robot/kinematics';
 import { jointInDesign, linkNodes, linkOf, robotOf, sensorInDesign } from '../robot/model';
 import type { RobotJoint, RobotSensor } from '../robot/types';
@@ -636,6 +636,13 @@ const Busy = memo(function Busy() {
   );
 });
 
+/** How far finished edges may stand in front of the lines of `step`: as far as that step takes off or adds, and every one after it. */
+function clearanceOf(sets: EdgeSet[], step: number): number {
+  const most = new Map<number, number>();
+  for (const s of sets) if (stepOf(s) >= step) most.set(stepOf(s), Math.max(most.get(stepOf(s)) ?? 0, s.size));
+  return [...most.values()].reduce((sum, size) => sum + size, 0);
+}
+
 export function Viewport() {
   const host = useRef<HTMLDivElement>(null);
   const [prompt, setPrompt] = useState<HandlePrompt | null>(null);
@@ -731,8 +738,8 @@ export function Viewport() {
   }, [edged, edging?.node, edging?.set]);
   const edges = useMemo(() => {
     if (!edging?.lines || !edged) return null;
-    const on = linesOfSets(edged, edging.lines);
-    return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: Math.max(0, ...(edged.edges ?? []).map((s) => s.size)) };
+    const on = linesOfSets(edged, edging.lines, edging.step);
+    return { node: edged, lines: edging.lines, picked: edging.set === null ? [] : on[edging.set] ?? [], others: on.flatMap((l, i) => (i === edging.set ? [] : l)), clearance: clearanceOf(edged.edges ?? [], edging.step) };
   }, [edging, edged]);
   // The holes left in a mesh being repaired are picked in the same way, the one asked about lit.
   const repairing = useEditor((s) => s.repairing);

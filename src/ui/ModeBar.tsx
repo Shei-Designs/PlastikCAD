@@ -113,7 +113,7 @@ function useMode(): Mode | null {
     };
   }
   if (edging) {
-    const all = Boolean(edging.lines && edged && allPicked(edged, edging.lines));
+    const all = Boolean(edging.lines && edged && allPicked(edged, edging.lines, edging.step));
     return {
       id: 'edges',
       Icon: EdgeIcon,

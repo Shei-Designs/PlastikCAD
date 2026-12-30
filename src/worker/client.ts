@@ -187,8 +187,8 @@ export class GeometryClient {
   }
 
   /** The edges of an object that can be rounded or chamfered, in its own frame at its size; null for a mesh that is not watertight. */
-  edgeLines(node: SceneNode): Promise<EdgeLine[] | null> {
-    return this.send({ type: 'edgeLines', node });
+  edgeLines(node: SceneNode, step: number): Promise<EdgeLine[] | null> {
+    return this.send({ type: 'edgeLines', node, step });
   }
 
   /** An imported mesh closed as far as it can be, by its key among the assets. */
