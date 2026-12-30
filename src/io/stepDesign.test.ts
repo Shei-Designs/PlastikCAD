@@ -498,6 +498,14 @@ describe('the design as a STEP file', () => {
       expect(duct.tori).toBe(8);
     }, 120_000);
 
+    it('writes a bent bar as its lengths and its bends, in its plane and out of it', () => {
+      expect(roundTrip(partNode('bar'))).toMatchObject({ exact: true, tori: 1, cylinders: 2, planes: 2 });
+      expect(roundTrip(partNode('bar', { bends: 3, turn2: 90, turn3: -35, angle3: 50 }))).toMatchObject({ exact: true, tori: 3, cylinders: 4, planes: 2 });
+      expect(roundTrip(partNode('bar', { bends: 2, turn2: 60, wall: 2 }))).toMatchObject({ exact: true, tori: 4, cylinders: 6, planes: 2 });
+      // A flat bar, bent the easy way and then askew.
+      expect(roundTrip(partNode('bar', { section: 'rect', width: 20, height: 5, bends: 2, turn1: 90, turn2: 40 })).exact).toBe(true);
+    }, 120_000);
+
     it('writes a reducer as a cone, and one off its axis or between rectangles as straight lines from end to end', () => {
       expect(roundTrip(partNode('reducer'))).toMatchObject({ exact: true, cones: 2, planes: 2 });
       expect(roundTrip(partNode('reducer', { offset: 4.5 })).exact).toBe(true);

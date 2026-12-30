@@ -16,9 +16,9 @@ import { lengthInfo, num, str, unitInfo } from './types';
 import type { BuildResult, GeneratorDef, InfoItem, ParamGroup, Params } from './types';
 
 /** A cross-section in its own plane, CCW. */
-type Ring = Vec2[];
+export type Ring = Vec2[];
 
-interface Section {
+export interface Section {
   round: boolean;
   /** Outer width across the section's u axis (the bend plane) and height across v. */
   w: number;
@@ -58,13 +58,13 @@ function ring(s: Section, n: number, nc: number): Ring {
 const inner = (s: Section, wall: number): Section => ({ round: s.round, w: s.w - 2 * wall, h: s.h - 2 * wall, corner: Math.max(0, s.corner - wall) });
 
 /** Where a ring goes: its center and the directions its u and v axes map to. */
-interface Station {
+export interface Station {
   p: Vec3;
   u: Vec3;
   v: Vec3;
 }
 
-const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+export const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 
 /**
  * A closed mesh through the rings placed at the stations: quads between
@@ -73,7 +73,7 @@ const add = (a: Vec3, b: Vec3, s = 1): Vec3 => [a[0] + b[0] * s, a[1] + b[1] * s
  * rectangles are), and the triangles are turned to face outwards whichever
  * way the path runs.
  */
-function loft(stations: Station[], rings: Ring[]): Solid {
+export function loft(stations: Station[], rings: Ring[]): Solid {
   const n = rings[0].length;
   const positions: number[] = [];
   const triangles: number[] = [];
@@ -124,24 +124,28 @@ function stretched(stations: Station[], by: number): Station[] {
   return [...end(stations[0], stations[1]), ...stations.slice(1, last), ...end(stations[last], stations[last - 1]).reverse()];
 }
 
-/** A sweep of one section along the stations: solid, or a wall around the same sweep of the inner section. */
-function sweep(stations: Station[], outer: Section, wall: number, q: Quality, rings?: (s: Section) => Ring[]): Solid {
+/**
+ * A sweep of one section along the stations: solid, or a wall around the same sweep of the inner section. `lofts` makes
+ * the solid of a path and its rings, when that is not the one mesh through them all.
+ */
+export function sweep(stations: Station[], outer: Section, wall: number, q: Quality, rings?: (s: Section) => Ring[], lofts: (stations: Station[], rings: Ring[]) => Solid = loft): Solid {
   const n = q.circle;
   const nc = Math.max(2, Math.round(q.circle / 16));
   // A ring for every station of the path it is for: the bore's path may have one more at either end.
   const of = (path: Station[], s: Section): Ring[] => (rings ? rings(s) : path.map(() => ring(s, n, nc)));
-  const body = loft(stations, of(stations, outer));
+  const body = lofts(stations, of(stations, outer));
   if (wall <= 0) return body;
   const bore = stretched(stations, 0.5);
-  return difference(body, loft(bore, of(bore, inner(outer, wall))));
+  return difference(body, lofts(bore, of(bore, inner(outer, wall))));
 }
 
 // --- parameters ----------------------------------------------------------------
 
-const isRound = (p: Params) => str(p, 'section') !== 'rect';
+export const isRound = (p: Params) => str(p, 'section') !== 'rect';
 const isRect = (p: Params) => !isRound(p);
 
-function sectionGroup(): ParamGroup {
+/** The settings of a section; `start` gives the sizes a part begins with when they are not a pipe's. */
+export function sectionGroup(start: { diameter?: number; width?: number; height?: number; corner?: number; wall?: number } = {}): ParamGroup {
   return {
     title: tr('Section'),
     params: [
@@ -155,17 +159,17 @@ function sectionGroup(): ParamGroup {
           { value: 'rect', label: tr('Rectangular') },
         ],
       },
-      { key: 'diameter', label: tr('Diameter'), type: 'number', default: 25, min: 2, max: 400, step: 0.5, unit: 'mm', help: tr('Sets the outside diameter.'), visible: isRound },
-      { key: 'width', label: tr('Width'), type: 'number', default: 50, min: 2, max: 600, step: 0.5, unit: 'mm', help: tr('Sets the outside width, across the plane of a bend.'), visible: isRect },
-      { key: 'height', label: tr('Height'), type: 'number', default: 30, min: 2, max: 600, step: 0.5, unit: 'mm', help: tr('Sets the outside height.'), visible: isRect },
-      { key: 'corner', label: tr('Corner radius'), type: 'number', default: 5, min: 0, max: 100, step: 0.5, unit: 'mm', help: tr('Rounds the four corners. 0 for a sharp box.'), visible: isRect },
-      { key: 'wall', label: tr('Wall'), type: 'number', default: 2, min: 0, max: 50, step: 0.1, unit: 'mm', help: tr('Sets the wall thickness. 0 makes the pipe solid.') },
+      { key: 'diameter', label: tr('Diameter'), type: 'number', default: start.diameter ?? 25, min: 2, max: 400, step: 0.5, unit: 'mm', help: tr('Sets the outside diameter.'), visible: isRound },
+      { key: 'width', label: tr('Width'), type: 'number', default: start.width ?? 50, min: 2, max: 600, step: 0.5, unit: 'mm', help: tr('Sets the outside width, across the plane of a bend.'), visible: isRect },
+      { key: 'height', label: tr('Height'), type: 'number', default: start.height ?? 30, min: 2, max: 600, step: 0.5, unit: 'mm', help: tr('Sets the outside height.'), visible: isRect },
+      { key: 'corner', label: tr('Corner radius'), type: 'number', default: start.corner ?? 5, min: 0, max: 100, step: 0.5, unit: 'mm', help: tr('Rounds the four corners. 0 for a sharp box.'), visible: isRect },
+      { key: 'wall', label: tr('Wall'), type: 'number', default: start.wall ?? 2, min: 0, max: 50, step: 0.1, unit: 'mm', help: tr('Sets the wall thickness. 0, or half the size, makes it solid.') },
     ],
   };
 }
 
 /** The section from the parameters; `suffix` picks the far end of a taper or the branch of a tee. */
-function section(p: Params, suffix = ''): Section {
+export function section(p: Params, suffix = ''): Section {
   const round = isRound(p);
   return {
     round,
@@ -175,14 +179,18 @@ function section(p: Params, suffix = ''): Section {
   };
 }
 
-/** The wall, kept thinner than half the smallest side so that there is always a bore; says so when it had to be. */
-function wallOf(p: Params, sections: Section[], warnings: string[]): number {
+/**
+ * The wall, 0 for a solid part. One that reaches the middle leaves no bore, so the part is solid; where it does so in
+ * the smaller of two sizes only, it is thinned to keep the bore open all the way, and says so.
+ */
+export function wallOf(p: Params, sections: Section[], warnings: string[]): number {
   const wall = num(p, 'wall');
   if (wall <= 0) return 0;
-  const least = Math.min(...sections.map((s) => Math.min(s.w, s.h)));
-  const most = least / 2 - 0.2;
+  const sides = sections.map((s) => Math.min(s.w, s.h));
+  if (wall >= Math.max(...sides) / 2 - 0.2) return 0;
+  const most = Math.min(...sides) / 2 - 0.2;
   if (wall <= most) return wall;
-  warnings.push(said((unit) => tr('The wall is as thick as the pipe: it was thinned to {wall} so that a bore is left.', { wall: lengthFixed(most, unit, 1) })));
+  warnings.push(said((unit) => tr('The wall fills the smaller size: it was thinned to {wall} so that a bore is left.', { wall: lengthFixed(most, unit, 1) })));
   return most;
 }
 
@@ -190,7 +198,7 @@ function wallOf(p: Params, sections: Section[], warnings: string[]): number {
 const sizeFigures = (s: Section, units: Unit) => (s.round ? `Ø${figureFixed(s.w, units, 1)}` : `${figureFixed(s.w, units, 1)} × ${figureFixed(s.h, units, 1)}`);
 const sizeText = (s: Section, units: Unit) => `${sizeFigures(s, units)} ${unitName(units)}`;
 
-function sizeInfo(s: Section, wall: number): InfoItem[] {
+export function sizeInfo(s: Section, wall: number): InfoItem[] {
   const out = [unitInfo(tr('Outside'), (units) => sizeText(s, units))];
   if (wall > 0) out.push(unitInfo(tr('Inside'), (units) => sizeText(inner(s, wall), units)));
   return out;

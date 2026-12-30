@@ -119,6 +119,7 @@ const FAMILY_NAMES: Record<string, string> = {
   bearings: tr('Bearing'),
   frames: tr('Rail'),
   ducts: tr('Pipe'),
+  bars: tr('Bar'),
   boards: tr('Board'),
   fans: tr('Fan'),
   cutouts: tr('Cutout'),

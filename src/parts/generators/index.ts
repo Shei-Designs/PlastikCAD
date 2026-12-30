@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import { bar } from './bars';
 import { bearingSeat } from './bearings';
 import { bevelGear } from './bevel';
 import { BOARDS } from './boards';
@@ -44,6 +45,7 @@ export const GENERATORS: GeneratorDef[] = [
   bearingSeat,
   extrusion,
   ...DUCTS,
+  bar,
   ...BOARDS,
   ...FAN_PARTS,
   ...CUTOUTS,
@@ -59,6 +61,7 @@ export const CATEGORIES: { id: Category; label: string; summary: string }[] = [
   { id: 'bearings', label: tr('Bearing seats'), summary: tr('Seats for ball bearings and linear bearings.') },
   { id: 'frames', label: tr('Rails & frames'), summary: tr('Aluminum extrusion rails for frames and structures.') },
   { id: 'ducts', label: tr('Pipes & ducts'), summary: tr('Pipe and duct sections for routing air or cables.') },
+  { id: 'bars', label: tr('Bars'), summary: tr('Round and rectangular bars, straight or bent.') },
   { id: 'boards', label: tr('Dev boards'), summary: tr('Mounts and cutouts for common dev boards.') },
   { id: 'fans', label: tr('Fans'), summary: tr('Cutouts, grills and mounting holes for axial fans.') },
   { id: 'cutouts', label: tr('Panel cutouts'), summary: tr('Panel cutouts for common connectors and switches.') },
