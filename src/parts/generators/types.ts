@@ -63,7 +63,7 @@ export interface BuildResult {
   warnings: string[];
 }
 
-export type Category = 'gears' | 'pulleys' | 'screws' | 'bearings' | 'frames' | 'ducts' | 'boards' | 'fans' | 'cutouts' | 'motors' | 'wheels';
+export type Category = 'gears' | 'pulleys' | 'screws' | 'bearings' | 'frames' | 'ducts' | 'bars' | 'boards' | 'fans' | 'cutouts' | 'motors' | 'wheels';
 
 export interface GeneratorDef {
   id: string;

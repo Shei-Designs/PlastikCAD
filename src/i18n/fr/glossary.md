@@ -124,6 +124,7 @@ and every catalog entry that uses it together.
 | aluminum rail | profilé aluminium | |
 | slot | rainure | |
 | pipe | tuyau | elbow: coude; tee: té; reducer: réduction |
+| bar | barre | bend (of a bar): cintrage |
 | flange (of a nut) | bride | a timing pulley's flange is a flasque |
 | board | carte | |
 | standoff | entretoise | |

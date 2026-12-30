@@ -129,6 +129,13 @@ export const PART_THUMBNAILS: Record<string, ReactNode> = {
       <path d="M5 11l-1.5 8M27 31v-7" />
     </>,
   ),
+  bars: glyph(
+    <>
+      <path d="M5 27h13a9 9 0 0 0 9-9V7" />
+      <path d="M5 20h13a2 2 0 0 0 2-2V7" />
+      <path d="M5 20v7M20 7h7" />
+    </>,
+  ),
   screws: glyph(
     <>
       <path d="M10 5h16v7H10z" />

@@ -80,15 +80,26 @@ describe('pipes and ducts', () => {
     expect(extent(duct.stats, 0)).toBeCloseTo(40 + 25, 1);
   });
 
-  it('refuses a bend tighter than the pipe and a wall thicker than the bore', () => {
+  it('refuses a bend tighter than the pipe', () => {
     const tight = made(elbow, { diameter: 25, bendRadius: 5 });
     expect(tight.warnings).toHaveLength(1);
     expect(tight.warnings[0]).toMatch(/bend radius was raised/);
     expect(tight.stats.volume).toBeGreaterThan(0);
     expect(tight.info.find((i) => i.label === 'Bend radius')?.value).toBe('12.7 mm');
-    const thick = made(pipe, { diameter: 10, wall: 6 });
-    expect(thick.warnings[0]).toMatch(/thinned/);
-    expect(thick.stats.volume).toBeLessThan((Math.PI / 4) * 100 * 40);
+  });
+
+  it('is solid when the wall reaches the middle, with no pinhole left', () => {
+    const solid = made(pipe, { diameter: 10, wall: 0 });
+    for (const wall of [4.9, 5, 6]) {
+      const thick = made(pipe, { diameter: 10, wall });
+      expect(thick.warnings).toEqual([]);
+      expect(thick.stats.volume).toBeCloseTo(solid.stats.volume, 6);
+      expect(thick.info.some((i) => i.label === 'Inside')).toBe(false);
+    }
+    expect(made(elbow, { section: 'rect', width: 50, height: 10, wall: 5 }).stats.volume).toBeCloseTo(made(elbow, { section: 'rect', width: 50, height: 10, wall: 0 }).stats.volume, 6);
+    // Where only the small end would close up, the bore is kept open all the way.
+    const taper = made(reducer, { diameter: 25, diameter2: 10, wall: 6 });
+    expect(taper.warnings[0]).toMatch(/thinned to 4.8 mm/);
   });
 
   it('tapers a reducer between its two ends, in line or offset', () => {

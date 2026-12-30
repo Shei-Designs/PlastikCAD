@@ -62,6 +62,7 @@ export const app: Catalog = {
   Bearing: 'Roulement',
   Rail: 'Profilé',
   Pipe: 'Tuyau',
+  Bar: 'Barre',
   Board: 'Carte',
   Fan: 'Ventilateur',
   Cutout: 'Découpe',

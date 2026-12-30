@@ -630,16 +630,24 @@ class Builder {
       const [face] = this.faces([rings[i]], place(stations[i]));
       return face;
     };
-    /** The bend two stations are on, if they are on one: the section's plane turned about an axis along `v`. */
-    const bend = (a: Station, b: Station): { center: Vec3; angle: number } | null => {
-      if (!close(a.v, b.v)) return null;
-      const turn = sub(a.u, b.u);
-      if (length(turn) < 1e-9) return null;
-      // The one point both sections stand off by the same distance along their `u`: the middle of the bend.
-      const off = dot(sub(b.p, a.p), turn) / dot(turn, turn);
-      const center = along(a.p, a.u, off);
-      if (!close(center, along(b.p, b.u, off), 1e-6 * Math.max(1, Math.abs(off)))) return null;
-      return { center, angle: Math.atan2(dot(cross(a.u, b.u), a.v), dot(a.u, b.u)) };
+    /** The bend two stations are on, if they are on one: the section's plane turned about an axis that lies in it. */
+    const bend = (a: Station, b: Station): { center: Vec3; axis: Vec3; angle: number } | null => {
+      const [na, nb] = [cross(a.u, a.v), cross(b.u, b.v)];
+      const across = cross(na, nb);
+      const sine = length(across);
+      if (sine < 1e-9) return null;
+      const axis = along([0, 0, 0], across, 1 / sine);
+      const angle = Math.atan2(sine, dot(na, nb));
+      // The section goes round whole: both of its directions turn with it.
+      const turned = (d: Vec3): Vec3 => along(along(along([0, 0, 0], d, Math.cos(angle)), cross(axis, d), Math.sin(angle)), axis, dot(axis, d) * (1 - Math.cos(angle)));
+      if (!close(turned(a.u), b.u) || !close(turned(a.v), b.v)) return null;
+      // The middle of the bend: on the line that halves the step from the one station to the other, as far off as the angle says.
+      const step = sub(b.p, a.p);
+      const off = 1 / (2 * Math.tan(angle / 2));
+      const center = along(along(a.p, step, 0.5), cross(axis, step), off);
+      const reach = Math.max(1, length(sub(center, a.p)));
+      if (Math.abs(dot(step, axis)) > 1e-6 * reach || Math.abs(dot(sub(center, a.p), na)) > 1e-6 * reach) return null;
+      return { center, axis, angle };
     };
     const pieces: Shape[] = [];
     let i = 0;
@@ -659,20 +667,19 @@ class Builder {
       }
       // Turned: every station from here on that is on the same bend makes one piece with it.
       const first = sameRing(rings[i], rings[i + 1]) ? bend(a, b) : null;
-      if (!first || first.angle === 0) return none();
+      if (!first) return none();
       let total = first.angle;
       let j = i + 1;
       while (j + 1 < stations.length && sameRing(rings[j], rings[j + 1])) {
         const next = bend(stations[j], stations[j + 1]);
-        if (!next || !close(next.center, first.center, 1e-6 * Math.max(1, length(first.center))) || next.angle * first.angle <= 0) break;
+        if (!next || !close(next.center, first.center, 1e-6 * Math.max(1, length(first.center))) || !close(next.axis, first.axis)) break;
         total += next.angle;
         j++;
       }
       // A full turn or more would run into itself.
-      if (Math.abs(total) >= 2 * Math.PI - 1e-9) none();
-      const way = total > 0 ? 1 : -1;
-      const axis = this.keep(new oc.gp_Ax1(this.point(...first.center), this.keep(new oc.gp_Dir(a.v[0] * way, a.v[1] * way, a.v[2] * way))));
-      pieces.push(this.result(new oc.BRepPrimAPI_MakeRevol(section(i), axis, Math.abs(total), false)));
+      if (total >= 2 * Math.PI - 1e-9) none();
+      const axis = this.keep(new oc.gp_Ax1(this.point(...first.center), this.keep(new oc.gp_Dir(...first.axis))));
+      pieces.push(this.result(new oc.BRepPrimAPI_MakeRevol(section(i), axis, total, false)));
       i = j;
     }
     return this.fuse(pieces);

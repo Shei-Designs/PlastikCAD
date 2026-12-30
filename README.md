@@ -83,7 +83,7 @@ turned into a hole that cuts into the others:
 - **Shapes** – box, cylinder, sphere, cone, pyramid, wedge, roof, round roof,
   polygon prism, torus and dome. Click one, then click on the plate (or on top of another object) to put it down.
 - **Parts** – a tile for each family (gears, pulleys and sprockets, screws
-  and threads, bearing seats, rails, pipes and ducts, dev boards, fans, panel
+  and threads, bearing seats, rails, pipes and ducts, bars, dev boards, fans, panel
   cutouts, motor mounts) places a parametric part. The panel shows what it is for, a picture
   menu of the kinds in that family, the parameters in tabs (gear, tooth form,
   hub, bore; thread, head; and so on), the dimensions that follow from them
@@ -213,16 +213,16 @@ turned into a hole that cuts into the others:
 
 ## Parts
 
-| Gears | Pulleys & sprockets | Screws & threads | Bearing seats | Rails & frames | Pipes & ducts | Dev boards | Fans | Panel cutouts | Motor mounts | Wheels |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Spur gear | GT2 timing pulley (2 / 3 / 5 mm) | Metric bolt / threaded rod (M3–M20) | Bearing seat: 623–626, 608, 688, 698, 6000–6002, 6200–6202, 6800–6802, LM6UU–LM12UU, or any size | Aluminum rail: 20, 30 and 40 mm series, V-slot or T-slot, one to four cells in one or two rows (2020, 2040, 4040, 3030, 3060, 6060, 4080...) | Straight pipe or duct | Raspberry Pi 5, 4, 3, Zero 2 W, Pico | Fan, 25–140 mm: the cutout (clear, or with a guard pattern of rings, slots, honeycomb or grid cut into the wall) | Panel connector: Neutrik D-series, IEC C14 / C13 / C8, D-sub 9 / 15 / 25, XT60, with their screw holes | Stepper: NEMA 8, 11, 14, 17, 23 and the 28BYJ-48 | Plain wheel: flat or rounded tread, solid or dished, with a hub and a bore |
-| Helical gear | HTD timing pulley (3M / 5M / 8M) | Metric nut |  | | Elbow (any angle and bend radius, legs either side) | Arduino Uno R3/R4, Mega 2560, Nano | Screw holes only, for an opening of your own | | Gearmotor: N20, TT, 25 mm (JGA25), 37 mm (JGB37) | Mecanum wheel, left or right (mirroring one makes the other): 48, 60, 80, 100, 152 and 203 mm, or any diameter, width and roller count |
-| Herringbone gear | T-series timing pulley (T2.5 / T5 / T10) | Trapezoidal lead screw (multi-start) |  | | Reducer (in line or eccentric) | ESP32-DevKitC V4, DevKit V1, NodeMCU-32S | Printed grill with the same patterns, to screw over the fan | | Servo: SG90, MG996R | Track: a belt round a sprocket, an idler and any number of road wheels on a rail, flat or with either end raised, standing on its belt |
-| Internal ring gear | MXL / XL timing pulley | Lead screw nut (flanged) |  | | Tee / wye (branch at any angle) | NVIDIA Jetson Nano, Orin Nano / Orin NX and Xavier NX developer kits | The fan itself: frame, hub and blades of a typical fan, to check clearance | | DC motor: 775, 130 | |
-| Gear rack (straight, helical, herringbone) | Chain sprocket (#25–#41, 05B–08B, bicycle) | Screw hole (M2–M20): clearance, threaded or for a heat-set insert, with a counterbore, countersink or nut trap |  | | | | | | | |
-| Bevel gear (90° shafts) | V-belt pulley (Z, A, B, C, SPZ–SPC, one groove or several) | Inch bolt / threaded rod (#6–3/4", UNC or UNF) | | |  | | | | | |
-| Worm | Timing belt section: a straight piece of any of the belts above, to show a belt or, as a hole, to cut a slot that holds its end | Inch nut | | |  | | | | | |
-| Throated worm wheel (its teeth wrap round the worm) | | Inch screw hole (#6–3/4"): as the metric one, with an 82° countersink | | |  | | | | | |
+| Gears | Pulleys & sprockets | Screws & threads | Bearing seats | Rails & frames | Pipes & ducts | Bars | Dev boards | Fans | Panel cutouts | Motor mounts | Wheels |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Spur gear | GT2 timing pulley (2 / 3 / 5 mm) | Metric bolt / threaded rod (M3–M20) | Bearing seat: 623–626, 608, 688, 698, 6000–6002, 6200–6202, 6800–6802, LM6UU–LM12UU, or any size | Aluminum rail: 20, 30 and 40 mm series, V-slot or T-slot, one to four cells in one or two rows (2020, 2040, 4040, 3030, 3060, 6060, 4080...) | Straight pipe or duct | Round or rectangular bar, straight or bent up to six times, in or out of plane | Raspberry Pi 5, 4, 3, Zero 2 W, Pico | Fan, 25–140 mm: the cutout (clear, or with a guard pattern of rings, slots, honeycomb or grid cut into the wall) | Panel connector: Neutrik D-series, IEC C14 / C13 / C8, D-sub 9 / 15 / 25, XT60, with their screw holes | Stepper: NEMA 8, 11, 14, 17, 23 and the 28BYJ-48 | Plain wheel: flat or rounded tread, solid or dished, with a hub and a bore |
+| Helical gear | HTD timing pulley (3M / 5M / 8M) | Metric nut |  | | Elbow (any angle and bend radius, legs either side) | | Arduino Uno R3/R4, Mega 2560, Nano | Screw holes only, for an opening of your own | | Gearmotor: N20, TT, 25 mm (JGA25), 37 mm (JGB37) | Mecanum wheel, left or right (mirroring one makes the other): 48, 60, 80, 100, 152 and 203 mm, or any diameter, width and roller count |
+| Herringbone gear | T-series timing pulley (T2.5 / T5 / T10) | Trapezoidal lead screw (multi-start) |  | | Reducer (in line or eccentric) | | ESP32-DevKitC V4, DevKit V1, NodeMCU-32S | Printed grill with the same patterns, to screw over the fan | | Servo: SG90, MG996R | Track: a belt round a sprocket, an idler and any number of road wheels on a rail, flat or with either end raised, standing on its belt |
+| Internal ring gear | MXL / XL timing pulley | Lead screw nut (flanged) |  | | Tee / wye (branch at any angle) | | NVIDIA Jetson Nano, Orin Nano / Orin NX and Xavier NX developer kits | The fan itself: frame, hub and blades of a typical fan, to check clearance | | DC motor: 775, 130 | |
+| Gear rack (straight, helical, herringbone) | Chain sprocket (#25–#41, 05B–08B, bicycle) | Screw hole (M2–M20): clearance, threaded or for a heat-set insert, with a counterbore, countersink or nut trap |  | | | | | | | | |
+| Bevel gear (90° shafts) | V-belt pulley (Z, A, B, C, SPZ–SPC, one groove or several) | Inch bolt / threaded rod (#6–3/4", UNC or UNF) | | |  | | | | | | |
+| Worm | Timing belt section: a straight piece of any of the belts above, to show a belt or, as a hole, to cut a slot that holds its end | Inch nut | | |  | | | | | | |
+| Throated worm wheel (its teeth wrap round the worm) | | Inch screw hole (#6–3/4"): as the metric one, with an 82° countersink | | |  | | | | | | |
 
 Rotating parts share the same options for the shaft: round, D-shaft, hex or
 keyed bore with a fit clearance, plus an optional hub with set-screw holes.
@@ -233,7 +233,9 @@ as the bearing is wide, over a narrower hole that the outer ring rests on and
 the inner ring turns clear of.
 Pipes and ducts are round or rectangular (with rounded corners), hollow with a
 wall or solid, and the bends are true arcs, the tapers true frustums; a solid
-elbow makes a good hole to cut a curved channel with.
+elbow makes a good hole to cut a curved channel with. A bar is the same, solid to
+begin with, and takes up to six bends, each with its own angle, radius, turn
+about the bar and straight length after it: a hook, a handle, a U or a frame.
 A dev board part knows the board's outline, mounting holes and sockets from
 its maker's drawing and makes one of five things from them: standoffs at the
 holes, drilled for the screw to cut its thread, for a clearance fit or for a
@@ -1317,7 +1319,7 @@ src/
   worker/             runs the kernel off the UI thread
   state/              the editor: selection, undo, projects, preferences, the test drive (store.ts is the one door to it, over the modules in store/)
   viewer/             three.js view: Viewer.ts and its parts (drawing, picking, handles, pointer input, measuring, the robot overlay)
-  parts/              the part generators (gears, pulleys, screws and threads, bearings, rails, ducts, boards, fans, cutouts, motors, wheels) and the mating maths
+  parts/              the part generators (gears, pulleys, screws and threads, bearings, rails, ducts, bars, boards, fans, cutouts, motors, wheels) and the mating maths
   io/                 STL, 3MF, OBJ, PLY, GLB, STEP, SVG, DXF, URDF, SDF, MJCF, USD writers; STL, OBJ, PLY, 3MF, GLB, Collada, STEP, SVG, DXF, URDF and xacro readers, and zip
   robot/              Robot mode: links and joints, materials and mass properties, checks, the export packages
   sim/                the test drive: MuJoCo (WebAssembly) in a worker
