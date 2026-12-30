@@ -238,6 +238,10 @@ describe('parseUrdf', () => {
     // A 100 mm cube, stretched to 200 along X by the URDF's scale, standing on the floor.
     close(boundsSize(boxBounds(imported.scene[0])), [200, 100, 100]);
     close([boxBounds(imported.scene[0]).min[2]], [0]);
+    // One that says Y is up stands the same: ROS puts it in the link's frame as it is drawn.
+    const said = parseUrdf(encode(urdf), [{ name: 'meshes/box.dae', bytes: encode(dae.replace('Z_UP', 'Y_UP')) }]);
+    expect(said.scene[0].pos).toEqual(imported.scene[0].pos);
+    close([boxBounds(said.scene[0]).min[2]], [0]);
   });
 
   it('brings the arm back bolted to the world, with its joints turning where they did', () => {
