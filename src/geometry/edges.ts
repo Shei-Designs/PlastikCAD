@@ -15,6 +15,8 @@ import type { EdgeSet, EdgeSpot, Vec3 } from '../model/types';
 
 /** Positions this close (mm) are one vertex. */
 const WELD = 1e-4;
+/** A point this near (mm) to the line between two others is on it. */
+const IN_LINE = 1e-3;
 /** How far (mm) a cutter stands out of the surface it cuts from, so that nothing is left as thin as a rounding error. */
 const CLEAR = 0.01;
 /** Facets round a ball: as fine as the round shapes are shown, and twice that for a fine export. */
@@ -39,6 +41,8 @@ interface Segment {
   along: Vec3;
   left: number;
   right: number;
+  /** The piece of it `left` and `right` are on, from vertex to vertex, where it is several in one line (see `inLine`). */
+  piece: [number, number];
 }
 
 /** Edge segments that carry on from one to the next without a corner, all outside edges or all inside ones. */
@@ -156,7 +160,7 @@ export function readEdges(mesh: MeshData): EdgeSurface {
     if (runsAlong(tris[0]) === runsAlong(tris[1])) return null;
     const [left, right] = runsAlong(tris[0]) ? tris : [tris[1], tris[0]];
     const span = sub(points[to], points[from]);
-    return { a: from, b: to, along: normalize(span), left, right };
+    return { a: from, b: to, along: normalize(span), left, right, piece: [from, to] };
   };
   const convex = (s: Segment): boolean => dot(cross(normals[s.left], normals[s.right]), s.along) > 0;
   const taken = new Set<number>();
@@ -167,7 +171,7 @@ export function readEdges(mesh: MeshData): EdgeSurface {
     const segment = segmentFrom(key, s.b);
     return segment && convex(segment) === convex(s) && dot(segment.along, s.along) > cosCrease ? { key, segment } : null;
   };
-  const turned = (s: Segment): Segment => ({ ...s, a: s.b, b: s.a, along: scale(s.along, -1), left: s.right, right: s.left });
+  const turned = (s: Segment): Segment => ({ ...s, a: s.b, b: s.a, along: scale(s.along, -1), left: s.right, right: s.left, piece: [s.b, s.a] });
   for (const key of sharp.keys()) {
     if (taken.has(key)) continue;
     let first = segmentFrom(key, Math.floor(key / points.length));
@@ -196,12 +200,44 @@ export function readEdges(mesh: MeshData): EdgeSurface {
       sharp.set(next.key, run);
       segments.push(next.segment);
     }
-    surface.runs.push({ segments, closed, convex: convex(first) });
+    surface.runs.push({ segments: inLine(surface, segments, closed), closed, convex: convex(first) });
   }
   return surface;
 }
 
-const middle = (s: EdgeSurface, seg: Segment): Vec3 => scale(add(s.points[seg.a], s.points[seg.b]), 0.5);
+/**
+ * The segments of a run with those that lie in one line, between the same two flat faces, made one. Cutting a mesh leaves
+ * points in the middle of its straight edges, some a hair from a corner: a piece that short next to a bend would leave no room for a finish.
+ */
+function inLine(s: EdgeSurface, segments: Segment[], closed: boolean): Segment[] {
+  const sameFaces = (a: Segment, b: Segment): boolean => dot(s.normals[a.left], s.normals[b.left]) > 0.99999 && dot(s.normals[a.right], s.normals[b.right]) > 0.99999;
+  // One that goes round is begun where its faces change, not in the middle of a line.
+  const start = closed ? Math.max(0, segments.findIndex((seg, i) => !sameFaces(segments[(i + segments.length - 1) % segments.length], seg))) : 0;
+  const out: Segment[] = [];
+  /** The points passed over in the last one of `out`. */
+  let passed: Vec3[] = [];
+  const long = ([a, b]: [number, number]): number => length(sub(s.points[b], s.points[a]));
+  for (const seg of [...segments.slice(start), ...segments.slice(0, start)]) {
+    const had = out[out.length - 1];
+    if (had && had.a !== seg.b && sameFaces(had, seg)) {
+      const from = s.points[had.a];
+      const along = normalize(sub(s.points[seg.b], from));
+      const over = [...passed, s.points[seg.a]];
+      if (over.every((p) => length(cross(sub(p, from), along)) < IN_LINE)) {
+        const { left, right, piece } = long(had.piece) >= long(seg.piece) ? had : seg;
+        out[out.length - 1] = { a: had.a, b: seg.b, along, left, right, piece };
+        passed = over;
+        continue;
+      }
+    }
+    out.push(seg);
+    passed = [];
+  }
+  return out;
+}
+
+/** The middle of a segment, or of the piece of it whose faces it goes by. */
+const middle = (s: EdgeSurface, { piece: [a, b] }: Segment): Vec3 => scale(add(s.points[a], s.points[b]), 0.5);
 const outward = (s: EdgeSurface, seg: Segment): Vec3 => normalize(add(s.normals[seg.left], s.normals[seg.right]));
 
 /** An edge as it is picked from: the points along it, the way out from each stretch between them (three numbers each), and how a design refers to it. */
@@ -293,7 +329,7 @@ function follow(s: EdgeSurface, seg: Segment, first: number, alike: ReadonlySet<
   const inSection = (n: Vec3): Vec3 => normalize(sub(n, scale(seg.along, dot(n, seg.along))));
   const out: Profile = { points: [origin], far: [0], normals: [], flat: true, end: null, room: 0 };
   let t = first;
-  let [p, q] = [seg.a, seg.b];
+  let [p, q] = seg.piece;
   const start = inSection(s.normals[first]);
   for (let step = 0; step < MAX_WALK; step++) {
     const corner = [0, 1, 2].map((k) => s.triangles[t * 3 + k]).find((v) => v !== p && v !== q);

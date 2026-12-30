@@ -93,6 +93,48 @@ test.describe('finishing edges', () => {
     expect(await store(page, (m) => m.getState().selection.length)).toBe(1);
   });
 
+  test('the edges a chamfer made are chamfered in turn, and the first one is still there to change', { tag: '@mouse' }, async ({ page, errors }) => {
+    await openApp(page);
+    await store(page, (m) => {
+      m.addShape('box');
+      m.updateNode(m.getState().doc.scene[0].id, { size: [40, 40, 40], pos: [0, 0, 20] });
+    });
+    await settled(page);
+    await startEdges(page);
+    await page.getByRole('radio', { name: 'Chamfer' }).click();
+    await store(page, (m) => m.setEdges(m.getState().doc.scene[0].id, null, { size: 10 }));
+    await page.mouse.click(...(await screenPoint(page, [5, -20, 40])));
+    await expect.poll(() => sets(page)).toEqual([['chamfer', 10, 1]]);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await settled(page);
+    // Where the slope meets the top there was no edge before.
+    await startEdges(page);
+    await store(page, (m) => m.setEdges(m.getState().doc.scene[0].id, null, { size: 3 }));
+    await page.mouse.click(...(await screenPoint(page, [5, -10, 40])));
+    await expect.poll(() => sets(page)).toEqual([
+      ['chamfer', 10, 1],
+      ['chamfer', 3, 1],
+    ]);
+    await settled(page);
+    await shot(page, 'twice');
+    await page.getByRole('button', { name: 'Done' }).click();
+    // The first one is opened on the edges it was picked from: its own is where the corner of the box was.
+    await page.getByRole('button', { name: 'Chamfer 10 mm, 1 edge' }).click();
+    await expect(page.getByText('Click the edges to fillet or chamfer')).toBeVisible();
+    await store(page, (m) => m.setEdges(m.getState().doc.scene[0].id, 0, { size: 11 }));
+    await settled(page);
+    await expect(page.locator('.edge-note')).toHaveCount(0);
+    await page.mouse.click(...(await screenPoint(page, [5, 20, 40])));
+    await expect.poll(() => sets(page)).toEqual([
+      ['chamfer', 11, 2],
+      ['chamfer', 3, 1],
+    ]);
+    await settled(page);
+    await shot(page, 'first');
+    expect((await notices(page)).filter((n) => n.kind === 'error')).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test('all edges at once make a box rounded all over, with a crease at its corners only when asked for', { tag: '@mouse' }, async ({ page, errors }) => {
     await openApp(page);
     await store(page, (m) => m.addShape('box'));

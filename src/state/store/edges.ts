@@ -1,11 +1,12 @@
 // Edge mode: rounding and chamfering the edges of one object. What is chosen
 // is kept on the object as sets of edges finished alike (see `EdgeSet`); each
 // change to them is an edit like any other, so that it shows at once and can
-// be undone.
+// be undone. A new set is picked from the object as it is, with the edges finished
+// so far; one made before is changed on what it was picked from (see `EdgeSet.step`).
 import { linesAt } from '../../geometry/edges';
 import type { EdgeLine } from '../../geometry/edges';
 import { geomKey } from '../../model/geomKey';
-import { withoutEdges } from '../../model/math';
+import { beforeStep, lastStep, stepOf } from '../../model/math';
 import type { EdgeSet, SceneNode } from '../../model/types';
 import { geometry } from '../geometry';
 import { abortAlignPreview, commit, fail, getState, notify, set } from './core';
@@ -18,17 +19,17 @@ let last: Finish | null = null;
 const firstSize = (): number => (getState().prefs.units === 'in' ? 1.5875 : 2);
 
 const nodeOf = (id: string): SceneNode | undefined => getState().doc.scene.find((n) => n.id === id);
-/** What decides where an object's edges are: its shape with none of them finished, and its size. */
-const linesKey = (node: SceneNode): string => `${geomKey(withoutEdges(node))}|${node.size.join('x')}`;
+/** What decides where the edges are that a step is picked from: the object's shape as the steps before left it, and its size. */
+const linesKey = (node: SceneNode, step: number): string => `${geomKey(beforeStep(node, step))}|${node.size.join('x')}`;
 
-/** Offers the edges of an object to pick: for the set numbered `index`, or for a new one. */
+/** Offers the edges of an object to pick: for the set numbered `index`, those it was picked from; for a new one, those the object has now. */
 export function startEdging(id: string, index: number | null = null): void {
   abortAlignPreview();
   const node = nodeOf(id);
   if (!node || node.type === 'picture' || node.locked) return;
   const own = index === null ? undefined : node.edges?.[index];
   set({
-    edging: { node: id, set: own ? index : null, style: own?.style ?? last?.style ?? 'round', size: own?.size ?? last?.size ?? firstSize(), smooth: own ? own.smooth === true : last?.smooth ?? true, key: '', lines: null },
+    edging: { node: id, set: own ? index : null, step: own ? stepOf(own) : lastStep(node) + 1, style: own?.style ?? last?.style ?? 'round', size: own?.size ?? last?.size ?? firstSize(), smooth: own ? own.smooth === true : last?.smooth ?? true, key: '', lines: null },
     aligning: null,
     measuring: null,
     placing: null,
@@ -48,10 +49,11 @@ export async function findEdges(): Promise<void> {
   const node = nodeOf(edging.node);
   if (!node || node.locked) return stopEdging();
   // Undo may have taken the set away that was being changed.
-  const index = edging.set !== null && node.edges?.[edging.set] ? edging.set : null;
-  const own = index === null ? undefined : node.edges![index];
+  const there = edging.set === null ? undefined : node.edges?.[edging.set];
+  const own = there && stepOf(there) === edging.step ? there : undefined;
+  const index = own ? edging.set : null;
   const next = { ...edging, set: index, style: own?.style ?? edging.style, size: own?.size ?? edging.size, smooth: own ? own.smooth === true : edging.smooth };
-  const key = linesKey(node);
+  const key = linesKey(node, edging.step);
   if (key === edging.key) {
     if (next.set !== edging.set || next.style !== edging.style || next.size !== edging.size || next.smooth !== edging.smooth) set({ edging: next });
     return;
@@ -60,7 +62,7 @@ export async function findEdges(): Promise<void> {
   let lines: EdgeLine[] | null = null;
   try {
     const worker = await geometry.prepare([node], getState().doc.assets);
-    lines = await worker.edgeLines(node);
+    lines = await worker.edgeLines(node, edging.step);
   } catch (e) {
     fail(e);
   }
@@ -74,8 +76,11 @@ export async function findEdges(): Promise<void> {
   set({ edging: { ...getState().edging!, lines } });
 }
 
-/** The numbers of the lines each set of an object is on. */
-export const linesOfSets = (node: SceneNode, lines: EdgeLine[]): number[][] => (node.edges ?? []).map((s) => linesAt(lines, s.spots, node.size));
+/** The numbers of the lines each set of an object is on, the lines being those of `step`: sets of another step are on none. */
+export const linesOfSets = (node: SceneNode, lines: EdgeLine[], step: number): number[][] => (node.edges ?? []).map((s) => (stepOf(s) === step ? linesAt(lines, s.spots, node.size) : []));
+
+/** Where in an object's sets a new one of `step` goes: they are in the order they are made. */
+const placeFor = (sets: EdgeSet[], step: number): number => sets.filter((s) => stepOf(s) <= step).length;
 
 /** Puts an object's sets in place of the ones it has; ones with no edge left are dropped, and edge mode keeps to the one numbered `index`. */
 function change(node: SceneNode, edges: EdgeSet[], index: number | null, merge?: string): void {
@@ -98,25 +103,23 @@ export function pickEdge(line: number): void {
   const node = edging && nodeOf(edging.node);
   if (!node || node.locked || !edging.lines?.[line]) return;
   // One with no room is not offered, though one picked before can be let go of.
-  const on = linesOfSets(node, edging.lines);
+  const on = linesOfSets(node, edging.lines, edging.step);
   const sets = node.edges ?? [];
-  const index = edging.set ?? sets.length;
-  const had = edging.set !== null && on[index].includes(line);
+  const had = edging.set !== null && on[edging.set].includes(line);
   if (!had && edging.lines[line].tight) return;
   const edges = sets.map((s, i) => (on[i].includes(line) ? { ...s, spots: s.spots.filter((_, k) => on[i][k] !== line) } : s));
-  if (!had) {
-    const own = edges[index] ?? begun(edging);
-    edges[index] = { ...own, spots: [...own.spots, edging.lines[line].spot] };
-  }
+  const index = edging.set ?? placeFor(sets, edging.step);
+  if (edging.set === null) edges.splice(index, 0, begun(edging));
+  if (!had) edges[index] = { ...edges[index], spots: [...edges[index].spots, edging.lines[line].spot] };
   change(node, edges, index);
 }
 
 /** The set the first edge picked makes. */
-const begun = ({ style, size, smooth }: Finish): EdgeSet => ({ style, size, ...(smooth ? { smooth } : {}), spots: [] });
+const begun = ({ style, size, smooth, step }: Finish & { step: number }): EdgeSet => ({ style, size, ...(smooth ? { smooth } : {}), ...(step ? { step } : {}), spots: [] });
 
 /** Whether every edge with room for a finish belongs to a set already. */
-export function allPicked(node: SceneNode, lines: EdgeLine[]): boolean {
-  const taken = new Set(linesOfSets(node, lines).flat());
+export function allPicked(node: SceneNode, lines: EdgeLine[], step: number): boolean {
+  const taken = new Set(linesOfSets(node, lines, step).flat());
   return lines.every((l, i) => l.tight || taken.has(i));
 }
 
@@ -125,15 +128,14 @@ export function pickAllEdges(): void {
   const { edging } = getState();
   const node = edging && nodeOf(edging.node);
   if (!node || node.locked || !edging.lines) return;
-  const { lines } = edging;
-  const sets = node.edges ?? [];
-  const index = edging.set ?? sets.length;
-  const own = sets[index] ?? begun(edging);
-  const taken = new Set(linesOfSets(node, lines).flat());
+  const { lines, step } = edging;
+  const edges = [...(node.edges ?? [])];
+  const index = edging.set ?? placeFor(edges, step);
+  const taken = new Set(linesOfSets(node, lines, step).flat());
   const more = lines.filter((l, i) => !l.tight && !taken.has(i)).map((l) => l.spot);
   if (more.length === 0 && edging.set === null) return;
-  const edges = [...sets];
-  edges[index] = { ...own, spots: more.length ? [...own.spots, ...more] : [] };
+  if (edging.set === null) edges.splice(index, 0, begun(edging));
+  edges[index] = { ...edges[index], spots: more.length ? [...edges[index].spots, ...more] : [] };
   change(node, edges, index);
 }
 

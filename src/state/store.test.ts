@@ -2008,30 +2008,62 @@ describe('finishing edges', () => {
     expect(edging()).toMatchObject({ set: null });
   });
 
-  it('moves an edge from the set it was in to the one being changed', async () => {
-    await begin();
-    store.pickEdge(0);
-    store.pickEdge(1);
-    store.stopEdging();
+  it('moves an edge from the set it was in to the one being changed, where one step has two', async () => {
     const id = await begin();
-    store.setEdges(id, null, { style: 'chamfer', size: 1 });
+    const [a, b, c] = edging()!.lines!.map((l) => l.spot);
+    store.updateNode(id, { edges: [{ style: 'round', size: 2, spots: [a, b] }, { style: 'chamfer', size: 1, spots: [c] }] });
+    await begin(1);
+    // All at once takes none from the other.
+    store.pickAllEdges();
+    expect(sets()).toEqual([['round', 2, 2], ['chamfer', 1, 10]]);
+    store.undo();
     store.pickEdge(1);
-    expect(sets()).toEqual([['round', 2, 1], ['chamfer', 1, 1]]);
+    expect(sets()).toEqual([['round', 2, 1], ['chamfer', 1, 2]]);
     // The first set's last edge: the set goes, and the one being changed is still the one being changed.
     store.pickEdge(0);
-    expect(sets()).toEqual([['chamfer', 1, 2]]);
+    expect(sets()).toEqual([['chamfer', 1, 3]]);
     expect(edging()?.set).toBe(0);
-    store.setEdges(id, 0, { style: 'round', size: 2 });
+    store.setEdges(id, 0, { style: 'round', size: 2, smooth: true });
   });
 
-  it('picks every edge at once but those of another set, and lets go of them again', async () => {
+  it('starts each new set on what the ones before left, and keeps one to its own step while it is changed', async () => {
+    const steps = () => scene()[0].edges?.map((s) => s.step ?? 0);
+    const id = await begin();
+    store.pickEdge(0);
+    store.stopEdging();
+    await begin();
+    expect(edging()).toMatchObject({ set: null, step: 1 });
+    // Edge 0 of the object as it is now is another than the one finished: neither takes it from the other.
+    store.pickEdge(0);
+    store.pickEdge(3);
+    expect(sets()).toEqual([['round', 2, 1], ['round', 2, 2]]);
+    expect(steps()).toEqual([0, 1]);
+    expect(scene()[0].edges![0]).not.toHaveProperty('step');
+    // The first one opened again: with its last edge let go of, the next one picked starts it anew, in its place.
+    store.stopEdging();
+    await begin(0);
+    store.pickEdge(0);
+    expect(steps()).toEqual([1]);
+    expect(edging()).toMatchObject({ set: null, step: 0 });
+    store.pickEdge(7);
+    expect(steps()).toEqual([0, 1]);
+    expect(edging()?.set).toBe(0);
+    // Taken away by an undo, a set is not mistaken for the one of another step that is then in its place.
+    store.undo();
+    await store.findEdges();
+    expect(steps()).toEqual([1]);
+    expect(edging()?.set).toBeNull();
+    store.removeEdges(id, 0);
+  });
+
+  it('picks every edge at once, and lets go of them again', async () => {
     const id = await begin();
     store.pickEdge(4);
     store.setEdges(id, 0, { style: 'chamfer' });
     store.stopEdging();
     await begin();
     store.pickAllEdges();
-    expect(sets()).toEqual([['chamfer', 2, 1], ['chamfer', 2, 11]]);
+    expect(sets()).toEqual([['chamfer', 2, 1], ['chamfer', 2, 12]]);
     expect(edging()?.set).toBe(1);
     store.pickAllEdges();
     expect(sets()).toEqual([['chamfer', 2, 1]]);
@@ -2098,7 +2130,7 @@ describe('finishing edges', () => {
     store.updateNode(id, { size: [50, 20, 20] });
     await store.findEdges();
     expect(edging()?.lines).toHaveLength(12);
-    expect(store.linesOfSets(scene()[0], edging()!.lines!)).toEqual([[2]]);
+    expect(store.linesOfSets(scene()[0], edging()!.lines!, 0)).toEqual([[2]]);
   });
 
   it('is saved with the design', async () => {

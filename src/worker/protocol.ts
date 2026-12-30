@@ -28,8 +28,8 @@ export type WorkerRequest =
   | { type: 'build'; id: number; key: string; node: SceneNode }
   /** Bounds of what the nodes would produce as a group (solids merged, holes cut), in the nodes' own coordinates. */
   | { type: 'measure'; id: number; nodes: SceneNode[]; overlap?: boolean }
-  /** The edges of an object that can be finished, all of them sharp (see `edgeLines`). */
-  | { type: 'edgeLines'; id: number; node: SceneNode }
+  /** The edges of an object that can be finished in a step (see `edgeLines`). */
+  | { type: 'edgeLines'; id: number; node: SceneNode; step: number }
   /** An imported mesh closed as far as it can be, by its key (see `repairMesh`). */
   | { type: 'repair'; id: number; asset: string; fill: Fill }
   /** The holes a repair leaves open in an imported object (see `openHoles`). */

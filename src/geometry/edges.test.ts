@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { geomKey } from '../model/geomKey';
-import { apply, boundsSize, builtSize, nodeMatrix } from '../model/math';
+import { apply, boundsSize, builtSize, lastStep, nodeMatrix } from '../model/math';
 import { dissolve, makeGroup, regroup, ungroup } from '../model/ops';
 import type { EdgeSet, EdgeSpot, GroupNode, ImportNode, PartNode, SceneNode, ShapeKind, ShapeNode, Vec3 } from '../model/types';
 import { getGenerator } from '../parts/generators';
@@ -369,6 +369,65 @@ describe('smooth corners', () => {
     expect(outcome({ ...own, edges: [{ style: 'round', size: 2, spots: spots(own, all) }] })).toMatchObject({ sharp: [], largest: 0.49 });
     // Asked for more than any has room for, they have what the roomiest has.
     expect(outcome({ ...n, edges: [{ ...n.edges[0], size: 50 }] }).largest).toBeLessThan(11);
+  });
+
+  /** The object with the edges it has now, those on which every point passes `on`, finished in a step of their own. */
+  const again = <T extends SceneNode>(node: T, on: (p: Vec3) => boolean, size: number, style: EdgeSet['style'] = 'chamfer'): T => {
+    const step = lastStep(node) + 1;
+    const found = edgeLines(node, step)!.filter(({ points: p }) => points(p).every(on)).map((l) => l.spot);
+    expect(found.length).toBeGreaterThan(0);
+    return { ...node, edges: [...(node.edges ?? []), { style, size, step, spots: found }] };
+  };
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-3;
+
+  it('made by a chamfer are finished in turn, in a step of their own', () => {
+    const cube = box([20, 20, 20]);
+    const once = again(cube, ([x, , z]) => near(x, 10) && near(z, 10), 4);
+    expect(once.edges![0].step).toBe(0);
+    expect(volume(once)).toBeCloseTo(8000 - 8 * 20, 2);
+    // The edge between the top and the slope, folded by 45 degrees: a triangle with two sides of 1 mm.
+    const twice = again(once, ([x, , z]) => near(x, 6) && near(z, 10), 1);
+    expect(make(twice).outcomes).toHaveLength(2);
+    expect(make(twice)).toMatchObject({ watertight: true, outcomes: [{ missing: 0 }, { missing: 0, sharp: [] }] });
+    expect(volume(twice)).toBeCloseTo(8000 - 8 * 20 - (Math.SQRT1_2 / 2) * 20, 2);
+    // A third on that, rounded, at the other side of the slope.
+    const thrice = again(twice, ([x, , z]) => near(x, 10) && near(z, 6), 0.5, 'round');
+    expect(make(thrice).watertight).toBe(true);
+    expect(volume(thrice)).toBeLessThan(volume(twice));
+    // The first step is still picked from the sharp cube.
+    expect(edgeLines(thrice, 0)).toHaveLength(12);
+  });
+
+  it('round a rim that a chamfer made have all the room its faces have', () => {
+    // The cut leaves points in the straight sides of the rim, a hair from its corners.
+    const once = finish(rod([20, 20, 20]), ([, , z]) => Math.abs(z) > 9.9, 3, 'chamfer');
+    const twice = again(once, () => true, 1);
+    expect(edgeLines(once, 1)!.map((l) => l.points.length)).toEqual(Array(4).fill(97 * 3));
+    // Half the slope each, as the edges at both sides of it are finished.
+    expect(make(twice).outcomes![1]).toMatchObject({ missing: 0, sharp: [] });
+    expect(make(twice).outcomes![1].largest).toBeCloseTo(Math.hypot(3, 3) / 2, 1);
+    expect(make(twice).watertight).toBe(true);
+  });
+
+  it('made by a chamfer are found again when it changes a little, and told of when it goes', () => {
+    const once = again(box([20, 20, 20]), ([x, , z]) => near(x, 10) && near(z, 10), 4);
+    const twice = again(once, ([x, , z]) => near(x, 6) && near(z, 10), 0.5);
+    const [first, second] = twice.edges!;
+    expect(make({ ...twice, edges: [{ ...first, size: 4.5 }, second] }).outcomes![1]).toMatchObject({ missing: 0, sharp: [] });
+    expect(make({ ...twice, edges: [second] }).outcomes![0]).toMatchObject({ missing: 1 });
+    // Whatever order the sets are in, each is told of in its place.
+    expect(make({ ...twice, edges: [second, first] }).outcomes!.map((o) => o.largest)).toEqual(make(twice).outcomes!.map((o) => o.largest).reverse());
+  });
+
+  it('are finished in turn on a group, which keeps the colors of its parts, twice over in another group', () => {
+    const pair = group([box([20, 20, 10], { pos: [0, 0, -5] }), box([20, 20, 10], { pos: [0, 0, 5], color: '#ff0000' })]);
+    const once = again(pair, ([x, , z]) => near(x, 10) && near(z, 10), 4);
+    const twice = again({ ...once, mixed: true }, ([x, , z]) => near(x, 6) && near(z, 10), 1);
+    expect(make(twice).watertight).toBe(true);
+    const parts = exportColored([twice]).objects.flatMap((o) => o.parts);
+    expect(parts).toHaveLength(2);
+    const both = group([twice, { ...twice, id: 'other', pos: [40, 0, 0] }], { mixed: true });
+    expect(volume(both)).toBeCloseTo(2 * volume(twice), 1);
   });
 
   it('have fewer facets where they are small, and are as round for it', () => {
