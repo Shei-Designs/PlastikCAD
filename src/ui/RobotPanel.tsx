@@ -15,7 +15,7 @@ import { hasMotor, linkNodes, linkOf, robotOf, spanningTree, wholeRobot } from '
 import { driveJoints } from '../robot/types';
 import type { Robot, RobotJoint, RobotSensor } from '../robot/types';
 import { massProps } from '../state/massProps';
-import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setControl, setPrefs, setScripts, showChecks, toggleJoint, useEditor } from '../state/store';
+import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setControl, setPrefs, setScripts, showChecks, toggleJoint, toggleSelected, useEditor } from '../state/store';
 import { Hint } from './Hint';
 import { ChevronIcon, CloseIcon, CollisionIcon, DownloadIcon, ImportIcon, JointIcon, SensorIcon, WarningIcon } from './icons';
 import { Popover } from './Popover';
@@ -53,13 +53,15 @@ export function RobotPanel() {
   const selection = useEditor((s) => s.selection);
   const joint = useEditor((s) => s.joint);
   const joints = useEditor((s) => s.joints);
-  // A finger held on a joint adds it to those picked, as Shift or Ctrl does with a click.
+  // A finger held on a joint or a link adds it to those picked, as Shift or Ctrl does with a click.
   const hold = useHold(toggleJoint);
+  const holdLink = useHold(toggleSelected);
   const sensor = useEditor((s) => s.sensor);
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
   const linkRow = (node: SceneNode, depth: number, after?: ReactNode, under?: string) => {
-    const on = selection.length === 1 && selection[0] === node.id;
+    const on = selection.includes(node.id);
+    const pick = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelected(node.id) : select([node.id]));
     return (
       <li key={under ? `l:${node.id}:${under}` : `l:${node.id}`} role="none">
         <div
@@ -69,11 +71,12 @@ export function RobotPanel() {
           role="treeitem"
           aria-selected={on}
           aria-level={depth + 1}
-          onClick={() => select([node.id])}
+          {...holdLink.on(node.id)}
+          onClick={(e) => !holdLink.spent(node.id) && pick(e)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              select([node.id]);
+              pick(e);
             }
           }}
         >

@@ -169,7 +169,7 @@ export {
   setPose,
   fitJointFollowers,
   setRobotRoot,
-  updateLink,
+  updateLink, updateLinks,
   addJoint,
   setBase,
   updateJoint,
