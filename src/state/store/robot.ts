@@ -323,8 +323,14 @@ export function setRobotRoot(node: string | null): void {
   editRobot((r) => ({ ...r, root: node }));
 }
 
-export function updateLink(node: string, patch: Partial<Omit<RobotLink, 'node'>>, merge?: string): void {
-  editRobot((r) => ({ ...r, links: [...r.links.filter((l) => l.node !== node), { ...linkOf(r, node, getState().doc.scene.find((n) => n.id === node)), ...patch }] }), merge);
+export type LinkPatch = Partial<Omit<RobotLink, 'node'>>;
+
+export const updateLink = (node: string, patch: LinkPatch, merge?: string): void => updateLinks(new Map([[node, patch]]), merge);
+
+/** Changes the settings of several links as one step, each by its own patch. */
+export function updateLinks(patches: Map<string, LinkPatch>, merge?: string): void {
+  const { scene } = getState().doc;
+  editRobot((r) => ({ ...r, links: [...r.links.filter((l) => !patches.has(l.node)), ...[...patches].map(([node, patch]) => ({ ...linkOf(r, node, scene.find((n) => n.id === node)), ...patch }))] }), merge);
 }
 
 /**

@@ -230,11 +230,13 @@ interface SliderFieldProps {
   /** The value is a length (see `NumberBox`): the box takes the user's unit, the track stays in millimeters. */
   length?: boolean;
   disabled?: boolean;
+  /** The objects it is for differ: the box is empty until one value is set for them all. */
+  mixed?: boolean;
   onChange: (v: number) => void;
 }
 
 /** Labeled slider with a number box, for the handful of numbers a shape has besides its size. */
-export function SliderField({ label, help, value, min, max, step, integer, unit, length, disabled, onChange }: SliderFieldProps) {
+export function SliderField({ label, help, value, min, max, step, integer, unit, length, disabled, mixed, onChange }: SliderFieldProps) {
   const id = useId();
   const span = max - min || 1;
   // A finger that lands on the slider may be on its way up or down the panel. The slider takes a touch anywhere on
@@ -285,7 +287,7 @@ export function SliderField({ label, help, value, min, max, step, integer, unit,
             else onChange(next);
           }}
         />
-        <NumberBox id={id} label={label} value={value} min={min} max={max} step={step} integer={integer} unit={unit} length={length} places={Math.min(4, decimals(step) + (integer ? 0 : 1))} disabled={disabled} onChange={onChange} />
+        <NumberBox id={id} label={label} value={value} min={min} max={max} step={step} integer={integer} unit={unit} length={length} places={Math.min(4, decimals(step) + (integer ? 0 : 1))} disabled={disabled} mixed={mixed} onChange={onChange} />
       </div>
     </div>
   );

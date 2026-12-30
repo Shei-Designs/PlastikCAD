@@ -14,12 +14,12 @@ import { MATERIALS, materialOf } from '../robot/materials';
 import { followFault, jointBetween, jointInDesign, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from '../robot/model';
 import { isFitted } from '../robot/defaults';
 import { AS_JOINT, figureSources, FITTED, MOTORS } from '../robot/motors';
-import { COLLISION_KINDS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS } from '../robot/types';
+import { COLLISION_KINDS, DEFAULT_MASS, DRIVE_KINDS, driveJoints, JOINT_TYPES, MAX_PIECES, SENSOR_KINDS } from '../robot/types';
 import type { CollisionShape, DriveKind, DriveRole, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../robot/types';
 import { cylinderAlong, cylinderLaid, shapeOf } from '../robot/collision';
 import { mecanumOf } from '../robot/wheels';
 import { isTrack } from '../robot/tracks';
-import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, select, selectJoint, selectSensor, setBase, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, showChecks, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLink, updateSensor, useEditor } from '../state/store';
+import { addJoint, addSensor, deleteJoint, deleteJoints, deleteSensor, fitJointFollowers, placeJoint, placeSensor, select, selectJoint, selectSensor, setBase, setDriveKind, setFaces, setDriveRole, setJointAxes, setJointMotor, setJointMotors, setPose, setPrefs, setRobotRoot, showChecks, startJointPick, stopJointPick, testDrive, updateJoint, updateJoints, updateLinks, updateSensor, useEditor } from '../state/store';
 import { rangeOf } from '../robot/kinematics';
 import { sim } from '../state/sim';
 import { lengthFigure, lengthText, unitName } from '../units';
@@ -372,31 +372,56 @@ const INERTIA_UNITS = {
 /** g·mm² as a figure of the readout, in the chosen unit: g·cm² is the size robot parts come in, kg·m² what datasheets and robot files give. */
 const inertia = (gmm2: number, unit: keyof typeof INERTIA_UNITS): string => (unit === 'kgm2' ? String(Number((gmm2 / 1e9).toPrecision(3))) : formatNumber(gmm2 / 100, gmm2 / 100 < 10 ? 3 : 1));
 
+/** A link in the panel: its object, its settings, and what its shape measures once the kernel has said. */
+interface PanelLink {
+  node: SceneNode;
+  link: RobotLink;
+  props: MeshProperties | undefined;
+}
+/** Changes the links in the panel as one step, each by its own settings. */
+type ChangeLinks = (change: (at: PanelLink) => Partial<Omit<RobotLink, 'node'>>, merge?: string) => void;
+
+type Measured = Extract<RobotLink['mass'], { kind: 'measured' }>;
+type FromMaterial = Extract<RobotLink['mass'], { kind: 'material' }>;
+
+/** Whether `of` is the same for all of them; figures to within `within`, as copies of one part differ in their last digits. */
+function alike<T, V>(all: T[], of: (at: T) => V, within = 0): boolean {
+  const first = of(all[0]);
+  return all.every((at) => {
+    const v = of(at);
+    return v === first || (typeof v === 'number' && typeof first === 'number' && Math.abs(v - first) <= within);
+  });
+}
+
 /**
- * The center of mass and the inertia of a weighed link, in the object's own
+ * The center of mass and the inertia of weighed links, each in its object's own
  * frame. They show what the shape gives until one is typed; from then on all
- * of that row is kept as typed, until it is given back to the shape.
+ * of that row is kept as typed, until it is given back to the shape. One typed
+ * for several links is kept with what each has in the other boxes.
  */
-function WeighedFigures({ node, mass, props, onChange }: { node: SceneNode; mass: Extract<RobotLink['mass'], { kind: 'measured' }>; props: MeshProperties; onChange: (mass: RobotLink['mass'], merge?: string) => void }) {
+function WeighedFigures({ links, change }: { links: (PanelLink & { props: MeshProperties })[]; change: ChangeLinks }) {
   const working = useEditor((s) => s.prefs.units);
-  const own = inertialInOwn(mass, node, props);
   // To the thousandth, and no minus zero: what the boxes show is what is kept once one of them is typed in.
   const round = (x: number): number => Number(x.toFixed(3)) + 0;
-  const center = own.center.map(round);
   // g·mm² in the design, the chosen unit in the boxes.
   const unitId = useEditor((s) => s.prefs.inertiaUnit);
   const unit = INERTIA_UNITS[unitId];
-  const shown = own.inertia.map((x) => Number((x / unit.scale).toFixed(unit.places)) + 0);
+  const figures = links.map(({ node, link, props }) => {
+    const own = inertialInOwn(link.mass as Measured, node, props);
+    return { id: node.id, center: own.center.map(round), inertia: own.inertia.map((x) => Number((x / unit.scale).toFixed(unit.places)) + 0) };
+  });
+  const of = (id: string) => figures.find((x) => x.id === id)!;
   const box = (i: number) => (
     <NumberBox
       key={INERTIA_TAGS[i]}
       label={tr('Inertia {axes}', { axes: INERTIA_TAGS[i] })}
       tag={INERTIA_TAGS[i]}
-      value={shown[i]}
+      value={figures[0].inertia[i]}
+      mixed={!alike(figures, (x) => x.inertia[i], Math.abs(figures[0].inertia[i]) * 1e-4 + 1.5 * 10 ** -unit.places)}
       min={i < 3 ? 0 : undefined}
       step={unit.step}
       places={unit.places}
-      onChange={(v) => onChange({ ...mass, inertia: shown.map((x, k) => Number(((k === i ? v : x) * unit.scale).toPrecision(12))) as Tensor }, 'link-inertia')}
+      onChange={(v) => change(({ node, link }) => ({ mass: { ...(link.mass as Measured), inertia: of(node.id).inertia.map((x, k) => Number(((k === i ? v : x) * unit.scale).toPrecision(12))) as Tensor } }), 'link-inertia')}
     />
   );
   return (
@@ -408,7 +433,17 @@ function WeighedFigures({ node, mass, props, onChange }: { node: SceneNode; mass
         </label>
         <div className="number-row spread">
           {(['X', 'Y', 'Z'] as const).map((tag, i) => (
-            <NumberBox key={tag} label={tr('Center of mass {axis}', { axis: tag })} tag={tag} value={center[i]} length step={1} places={2} onChange={(v) => onChange({ ...mass, center: center.map((x, k) => (k === i ? v : x)) as Vec3 }, 'link-center')} />
+            <NumberBox
+              key={tag}
+              label={tr('Center of mass {axis}', { axis: tag })}
+              tag={tag}
+              value={figures[0].center[i]}
+              mixed={!alike(figures, (x) => x.center[i], 0.0015)}
+              length
+              step={1}
+              places={2}
+              onChange={(v) => change(({ node, link }) => ({ mass: { ...(link.mass as Measured), center: of(node.id).center.map((x, k) => (k === i ? v : x)) as Vec3 } }), 'link-center')}
+            />
           ))}
         </div>
       </div>
@@ -427,9 +462,9 @@ function WeighedFigures({ node, mass, props, onChange }: { node: SceneNode; mass
         <div className="number-row spread pairs">{[0, 1, 2].map(box)}</div>
         <div className="number-row spread pairs">{[3, 4, 5].map(box)}</div>
       </div>
-      {(mass.center || mass.inertia) && (
+      {links.some(({ link }) => (link.mass as Measured).center || (link.mass as Measured).inertia) && (
         <div className="field">
-          <button type="button" className="chip" title={tr('Takes the center of mass and the inertia from the shape again')} onClick={() => onChange({ kind: 'measured', grams: mass.grams })}>
+          <button type="button" className="chip" title={tr('Takes the center of mass and the inertia from the shape again')} onClick={() => change(({ link }) => ({ mass: { kind: 'measured', grams: (link.mass as Measured).grams } }))}>
             {tr('From the shape')}
           </button>
         </div>
@@ -438,11 +473,86 @@ function WeighedFigures({ node, mass, props, onChange }: { node: SceneNode; mass
   );
 }
 
+/** How the mass of one or several links is known, and its figures; a box is empty where they differ. */
+function MassFields({ links, change }: { links: PanelLink[]; change: ChangeLinks }) {
+  const kind = alike(links, (x) => x.link.mass.kind) ? links[0].link.mass.kind : null;
+  const setMass = (patch: Partial<Measured> | Partial<FromMaterial>, merge?: string) => change(({ link }) => ({ mass: { ...link.mass, ...patch } as RobotLink['mass'] }), merge);
+  const material = kind === 'material' ? (links as (PanelLink & { link: { mass: FromMaterial } })[]) : null;
+  const measured = kind === 'measured' ? (links as (PanelLink & { link: { mass: Measured } })[]) : null;
+  const known = links.filter((x): x is PanelLink & { props: MeshProperties } => !!x.props);
+  return (
+    <>
+      <div className="field">
+        <div className="segmented" role="radiogroup" aria-label={tr('How the mass is known')}>
+          <button type="button" role="radio" aria-checked={kind === 'material'} className={kind === 'material' ? 'on' : ''} title={tr('Figures the mass from the shape and what it is made of')} onClick={() => kind !== 'material' && change(({ link }) => (link.mass.kind === 'material' ? {} : { mass: DEFAULT_MASS }))}>
+            {tr('From material')}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === 'measured'}
+            className={kind === 'measured' ? 'on' : ''}
+            title={tr('A mass you weighed or read off a datasheet')}
+            onClick={() =>
+              kind !== 'measured' &&
+              change(({ link, props }) => {
+                if (link.mass.kind === 'measured') return {};
+                const mass = props ? massOf(link.mass, props) : 0;
+                return { mass: { kind: 'measured', grams: mass > 0 ? Number(mass.toFixed(1)) : 10 } };
+              })
+            }
+          >
+            {tr('Weighed')}
+          </button>
+        </div>
+      </div>
+      {measured && (
+        <>
+          <div className="field inline">
+            <label>
+              {links.length > 1 ? tr('Mass of each') : tr('Mass')}
+            </label>
+            <NumberBox label={links.length > 1 ? tr('Mass of each') : tr('Mass')} value={measured[0].link.mass.grams} mixed={!alike(measured, (x) => x.link.mass.grams)} unit="g" min={0} step={1} places={2} onChange={(v) => setMass({ grams: v }, 'link-mass')} />
+          </div>
+          {known.length === links.length && <WeighedFigures links={known} change={change} />}
+        </>
+      )}
+      {material && (
+        <>
+          <div className="field inline">
+            <label>{trx('made of', 'Material')}</label>
+            <Select value={alike(material, (x) => x.link.mass.material) ? material[0].link.mass.material : ''} label={trx('made of', 'Material')} placeholder={alike(material, (x) => x.link.mass.material) ? undefined : '–'} options={MATERIALS.map((m) => ({ value: m.id, label: m.name }))} onChange={(id) => setMass({ material: id })} />
+          </div>
+          {material.every((x) => materialOf(x.link.mass.material).printed) && (
+            <>
+              <SliderField label={tr('Infill')} help={tr('Sets how full the inside is; the shell stays solid.')} value={material[0].link.mass.infill} mixed={!alike(material, (x) => x.link.mass.infill)} min={0} max={100} step={5} unit="%" onChange={(v) => setMass({ infill: v }, 'link-infill')} />
+              <div className="field inline">
+                <label>
+                  {tr('Shell')}
+                  <Hint text={tr('Walls plus top and bottom layers, as one thickness.')} />
+                </label>
+                <NumberBox label={tr('Shell thickness')} value={material[0].link.mass.shell} mixed={!alike(material, (x) => x.link.mass.shell)} unit="mm" length min={0} max={20} step={0.4} places={2} onChange={(v) => setMass({ shell: v }, 'link-shell')} />
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 /** The size and the place of a box, a cylinder or a ball a link collides as: what is fitted to the object until one is typed. */
-function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: RobotLink; onChange: (shape: CollisionShape) => void }) {
+function CollisionBoxes({ links, change }: { links: PanelLink[]; change: ChangeLinks }) {
   const working = useEditor((s) => s.prefs.units);
-  const shape = shapeOf(node, link);
-  const kind = link.collision;
+  const shapes = links.map(({ node, link }) => shapeOf(node, link));
+  const shape = shapes[0];
+  const kind = links[0].link.collision;
+  /** Each link's own shape with what is typed put in. */
+  const put = (patch: (shape: CollisionShape) => Partial<CollisionShape>) =>
+    change(({ node, link }) => {
+      const own = shapeOf(node, link);
+      return { shape: { ...own, ...patch(own) } };
+    }, 'link-shape');
   // A cylinder is as wide in X as in Y, a ball as wide every way: one box sets them together.
   const sizes: { tag: string; label: string; value: number; at: number[] }[] =
     kind === 'box'
@@ -453,7 +563,7 @@ function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: Robot
             { tag: 'L', label: tr('Collision length'), value: shape.size[2], at: [2] },
           ]
         : [{ tag: 'Ø', label: tr('Collision diameter'), value: shape.size[0], at: [0, 1, 2] }];
-  const along = kind === 'cylinder' ? cylinderAlong(shape) : -1;
+  const along = kind === 'cylinder' && alike(shapes, cylinderAlong) ? cylinderAlong(shape) : -1;
   return (
     <>
       {kind === 'cylinder' && (
@@ -464,7 +574,7 @@ function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: Robot
           </label>
           <div className="segmented small" role="radiogroup" aria-label={tr('Along')}>
             {(['X', 'Y', 'Z'] as const).map((tag, i) => (
-              <button key={tag} type="button" role="radio" aria-checked={along === i} className={along === i ? 'on' : ''} onClick={() => along !== i && onChange(cylinderLaid(node, link, i as 0 | 1 | 2))}>
+              <button key={tag} type="button" role="radio" aria-checked={along === i} className={along === i ? 'on' : ''} onClick={() => along !== i && change(({ node, link }) => ({ shape: cylinderLaid(node, link, i as 0 | 1 | 2) }), 'link-shape')}>
                 {tag}
               </button>
             ))}
@@ -478,7 +588,7 @@ function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: Robot
         </label>
         <div className="number-row spread">
           {sizes.map((b) => (
-            <NumberBox key={b.tag} label={b.label} tag={b.tag} value={b.value} length min={0.01} step={1} places={2} onChange={(v) => onChange({ ...shape, size: shape.size.map((x, k) => (b.at.includes(k) ? v : x)) as Vec3 })} />
+            <NumberBox key={b.tag} label={b.label} tag={b.tag} value={b.value} mixed={!alike(shapes, (x) => x.size[b.at[0]], 0.005)} length min={0.01} step={1} places={2} onChange={(v) => put((x) => ({ size: x.size.map((s, k) => (b.at.includes(k) ? v : s)) as Vec3 }))} />
           ))}
         </div>
       </div>
@@ -489,10 +599,109 @@ function CollisionBoxes({ node, link, onChange }: { node: SceneNode; link: Robot
         </label>
         <div className="number-row spread">
           {(['X', 'Y', 'Z'] as const).map((tag, i) => (
-            <NumberBox key={tag} label={tr('Collision center {axis}', { axis: tag })} tag={tag} value={shape.center[i]} length step={1} places={2} onChange={(v) => onChange({ ...shape, center: shape.center.map((x, k) => (k === i ? v : x)) as Vec3 })} />
+            <NumberBox key={tag} label={tr('Collision center {axis}', { axis: tag })} tag={tag} value={shape.center[i]} mixed={!alike(shapes, (x) => x.center[i], 0.005)} length step={1} places={2} onChange={(v) => put((x) => ({ center: x.center.map((s, k) => (k === i ? v : s)) as Vec3 }))} />
           ))}
         </div>
       </div>
+    </>
+  );
+}
+
+/** What one or several links collide as, and how they grip. */
+function CollisionFields({ links, change }: { links: PanelLink[]; change: ChangeLinks }) {
+  // A Mecanum wheel part that is whole collides as its rollers, and a Track part as the wheels that stand in for its belt: neither has another shape to choose.
+  const track = links.every(({ node }) => isTrack(node));
+  const rolling = ({ node }: PanelLink) => isTrack(node) || typeof mecanumOf(node) !== 'string';
+  const rollers = links.every(rolling);
+  // Wheels of that kind among other links: no one list of shapes is for them all.
+  const some = !rollers && links.some(rolling);
+  const kind = alike(links, (x) => x.link.collision) ? links[0].link.collision : null;
+  const typed = !rollers && !some && (kind === 'box' || kind === 'cylinder' || kind === 'sphere');
+  const none = alike(links, (x) => x.link.collision === 'none') ? kind === 'none' : null;
+  return (
+    <>
+      {!some && (
+        <div className="field inline">
+          <label>
+            {tr('Shape')}
+            {kind && <Hint text={rollers ? (kind === 'none' ? COLLISION_KINDS.find((k) => k.id === 'none')!.help : track ? tr('A row of wheels along its belt, turning together: what a simulator drives a track on.') : tr('Its rollers, each turning freely: what a mecanum wheel slides on.')) : (COLLISION_KINDS.find((k) => k.id === kind)?.help ?? '')} />}
+          </label>
+          {rollers ? (
+            // A mecanum wheel collides as its rollers and a track as its wheels in every export, whatever kind its link holds: any but none.
+            <Select
+              value={none === null ? '' : none ? 'none' : 'rollers'}
+              label={tr('Collision shape')}
+              placeholder={none === null ? '–' : undefined}
+              options={[
+                { value: 'rollers', label: track ? trx('collision', 'Track') : trx('collision', 'Rollers') },
+                { value: 'none', label: trx('collision', 'None') },
+              ]}
+              onChange={(id) => change(() => (id === 'none' ? { collision: 'none', shape: undefined } : { collision: 'hull', shape: undefined, pieces: undefined }))}
+            />
+          ) : (
+            <Select value={kind ?? ''} label={tr('Collision shape')} placeholder={kind ? undefined : '–'} options={COLLISION_KINDS.map((k) => ({ value: k.id, label: k.name }))} onChange={(id) => change(() => ({ collision: id, shape: undefined }))} />
+          )}
+        </div>
+      )}
+      {!rollers && !some && kind === 'hull' && (
+        <div className="field inline">
+          <label>
+            {tr('Pieces')}
+            <Hint text={tr('Sets how many convex pieces each part is split into at most.')} />
+          </label>
+          <NumberBox label={tr('Pieces')} value={links[0].link.pieces ?? 1} mixed={!alike(links, (x) => x.link.pieces ?? 1)} min={1} max={MAX_PIECES} step={1} places={0} onChange={(v) => change(() => ({ pieces: Math.round(v) > 1 ? Math.round(v) : undefined }), 'link-pieces')} />
+        </div>
+      )}
+      {typed && <CollisionBoxes links={links} change={change} />}
+      {typed && links.some((x) => x.link.shape) && (
+        <div className="field">
+          <button type="button" className="chip" title={tr("Fits the shape to the object's box again")} onClick={() => change(() => ({ shape: undefined }))}>
+            {tr('Fit to the object')}
+          </button>
+        </div>
+      )}
+      <div className="field inline">
+        <label>
+          {tr('Friction')}
+          <Hint text={tr('Coefficient of friction against what it touches; rubber on floor is about 1, plastic on plastic 0.3.')} />
+        </label>
+        <NumberBox label={tr('Friction')} value={links[0].link.friction} mixed={!alike(links, (x) => x.link.friction)} min={0} max={5} step={0.1} places={2} onChange={(v) => change(() => ({ friction: v }), 'link-friction')} />
+      </div>
+    </>
+  );
+}
+
+/** The changes of the panel's links, put to the store. */
+const changing = (links: PanelLink[]): ChangeLinks => (change, merge) => updateLinks(new Map(links.map((at) => [at.node.id, change(at)])), merge);
+
+/** Several links at once: what they can all be given, each setting empty where they differ. */
+function LinksPanel({ nodes }: { nodes: SceneNode[] }) {
+  const { robot, props } = useRobot();
+  const links = nodes.map((node) => ({ node, link: linkOf(robot, node.id, node), props: props.get(node.id) }));
+  const change = changing(links);
+  const total = links.reduce((sum, x) => sum + (x.props ? massOf(x.link.mass, x.props) : 0), 0);
+  return (
+    <>
+      <header className="params-head">
+        <div className="grow">
+          <h1>{plural(nodes.length, '{n} link', '{n} links')}</h1>
+          <p>{nodes.map((n) => n.name).join(', ')}</p>
+        </div>
+      </header>
+      <fieldset className="group">
+        <legend>{tr('Mass')}</legend>
+        <MassFields links={links} change={change} />
+        <dl className="facts">
+          <div>
+            <dt>{tr('Total mass')}</dt>
+            <dd>{links.every((x) => x.props) ? grams(total) : '…'}</dd>
+          </div>
+        </dl>
+      </fieldset>
+      <fieldset className="group">
+        <legend>{tr('Collision')}</legend>
+        <CollisionFields links={links} change={change} />
+      </fieldset>
     </>
   );
 }
@@ -505,7 +714,6 @@ function LinkPanel({ node }: { node: SceneNode }) {
   const p = props.get(node.id);
   const mass = p ? massOf(link.mass, p) : null;
   const figures = p ? inertialOf(link.mass, node, p) : null;
-  const material = link.mass.kind === 'material' ? materialOf(link.mass.material) : null;
   const own = problems.filter((q) => q.link === node.id);
   const joints = robot.joints.filter((j) => j.parent === node.id || j.child === node.id);
   // Hanging from a link already, another joint makes a loop of links: with one that is on the robot, as a loose one is attached from its own panel.
@@ -513,11 +721,8 @@ function LinkPanel({ node }: { node: SceneNode }) {
   const others = nodes.filter((n) => n.id !== node.id && !jointBetween(robot, node.id, n.id) && !(hangs && tree.unreached.includes(n.id)));
   const sensors = robot.sensors.filter((x) => x.link === node.id);
   const nameOf = (id: string) => nodes.find((n) => n.id === id)?.name ?? '?';
-  const set = (patch: Partial<Omit<RobotLink, 'node'>>, merge?: string) => updateLink(node.id, patch, merge);
-  // A Mecanum wheel part that is whole collides as its rollers, and a Track part as the wheels that stand in for its belt: neither has another shape to choose.
-  const track = isTrack(node);
-  const rollers = track || typeof mecanumOf(node) !== 'string';
-  const setMass = (patch: Record<string, unknown>, merge?: string) => set({ mass: { ...link.mass, ...patch } as RobotLink['mass'] }, merge);
+  const links = [{ node, link, props: p }];
+  const change = changing(links);
   return (
     <>
       <header className="params-head">
@@ -534,44 +739,7 @@ function LinkPanel({ node }: { node: SceneNode }) {
       <OwnProblems problems={own} />
       <fieldset className="group">
         <legend>{tr('Mass')}</legend>
-        <div className="field">
-          <div className="segmented" role="radiogroup" aria-label={tr('How the mass is known')}>
-            <button type="button" role="radio" aria-checked={link.mass.kind === 'material'} className={link.mass.kind === 'material' ? 'on' : ''} title={tr('Figures the mass from the shape and what it is made of')} onClick={() => link.mass.kind !== 'material' && set({ mass: { kind: 'material', material: 'pla', infill: 20, shell: 1.2 } })}>
-              {tr('From material')}
-            </button>
-            <button type="button" role="radio" aria-checked={link.mass.kind === 'measured'} className={link.mass.kind === 'measured' ? 'on' : ''} title={tr('A mass you weighed or read off a datasheet')} onClick={() => link.mass.kind !== 'measured' && set({ mass: { kind: 'measured', grams: mass && mass > 0 ? Number(mass.toFixed(1)) : 10 } })}>
-              {tr('Weighed')}
-            </button>
-          </div>
-        </div>
-        {link.mass.kind === 'measured' ? (
-          <>
-          <div className="field inline">
-            <label>{tr('Mass')}</label>
-            <NumberBox label={tr('Mass')} value={link.mass.grams} unit="g" min={0} step={1} places={2} onChange={(v) => setMass({ grams: v }, 'link-mass')} />
-          </div>
-          {p && <WeighedFigures node={node} mass={link.mass} props={p} onChange={(mass, merge) => set({ mass }, merge)} />}
-          </>
-        ) : (
-          <>
-            <div className="field inline">
-              <label>{trx('made of', 'Material')}</label>
-              <Select value={link.mass.material} label={trx('made of', 'Material')} options={MATERIALS.map((m) => ({ value: m.id, label: m.name }))} onChange={(id) => setMass({ material: id })} />
-            </div>
-            {material?.printed && (
-              <>
-                <SliderField label={tr('Infill')} help={tr('Sets how full the inside is; the shell stays solid.')} value={link.mass.infill} min={0} max={100} step={5} unit="%" onChange={(v) => setMass({ infill: v }, 'link-infill')} />
-                <div className="field inline">
-                  <label>
-                    {tr('Shell')}
-                    <Hint text={tr('Walls plus top and bottom layers, as one thickness.')} />
-                  </label>
-                  <NumberBox label={tr('Shell thickness')} value={link.mass.shell} unit="mm" length min={0} max={20} step={0.4} places={2} onChange={(v) => setMass({ shell: v }, 'link-shell')} />
-                </div>
-              </>
-            )}
-          </>
-        )}
+        <MassFields links={links} change={change} />
         <dl className="facts">
           <div>
             <dt>{tr('Volume')}</dt>
@@ -604,50 +772,7 @@ function LinkPanel({ node }: { node: SceneNode }) {
       </fieldset>
       <fieldset className="group">
         <legend>{tr('Collision')}</legend>
-        <div className="field inline">
-          <label>
-            {tr('Shape')}
-            <Hint text={rollers ? (link.collision === 'none' ? COLLISION_KINDS.find((k) => k.id === 'none')!.help : track ? tr('A row of wheels along its belt, turning together: what a simulator drives a track on.') : tr('Its rollers, each turning freely: what a mecanum wheel slides on.')) : (COLLISION_KINDS.find((k) => k.id === link.collision)?.help ?? '')} />
-          </label>
-          {rollers ? (
-            // A mecanum wheel collides as its rollers and a track as its wheels in every export, whatever kind its link holds: any but none.
-            <Select
-              value={link.collision === 'none' ? 'none' : 'rollers'}
-              label={tr('Collision shape')}
-              options={[
-                { value: 'rollers', label: track ? trx('collision', 'Track') : trx('collision', 'Rollers') },
-                { value: 'none', label: trx('collision', 'None') },
-              ]}
-              onChange={(id) => set(id === 'none' ? { collision: 'none', shape: undefined } : { collision: 'hull', shape: undefined, pieces: undefined })}
-            />
-          ) : (
-            <Select value={link.collision} label={tr('Collision shape')} options={COLLISION_KINDS.map((k) => ({ value: k.id, label: k.name }))} onChange={(id) => set({ collision: id, shape: undefined })} />
-          )}
-        </div>
-        {!rollers && link.collision === 'hull' && (
-          <div className="field inline">
-            <label>
-              {tr('Pieces')}
-              <Hint text={tr('Sets how many convex pieces each part is split into at most.')} />
-            </label>
-            <NumberBox label={tr('Pieces')} value={link.pieces ?? 1} min={1} max={MAX_PIECES} step={1} places={0} onChange={(v) => set({ pieces: Math.round(v) > 1 ? Math.round(v) : undefined }, 'link-pieces')} />
-          </div>
-        )}
-        {!rollers && (link.collision === 'box' || link.collision === 'cylinder' || link.collision === 'sphere') && <CollisionBoxes node={node} link={link} onChange={(shape) => set({ shape }, 'link-shape')} />}
-        {!rollers && link.shape && (link.collision === 'box' || link.collision === 'cylinder' || link.collision === 'sphere') && (
-          <div className="field">
-            <button type="button" className="chip" title={tr("Fits the shape to the object's box again")} onClick={() => set({ shape: undefined })}>
-              {tr('Fit to the object')}
-            </button>
-          </div>
-        )}
-        <div className="field inline">
-          <label>
-            {tr('Friction')}
-            <Hint text={tr('Coefficient of friction against what it touches; rubber on floor is about 1, plastic on plastic 0.3.')} />
-          </label>
-          <NumberBox label={tr('Friction')} value={link.friction} min={0} max={5} step={0.1} places={2} onChange={(v) => set({ friction: v }, 'link-friction')} />
-        </div>
+        <CollisionFields links={links} change={change} />
       </fieldset>
       <fieldset className="group">
         <legend>{tr('Joints')}</legend>
@@ -942,7 +1067,7 @@ function JointPanel({ joint: kept }: { joint: RobotJoint }) {
 
 /** Several joints at once: what they can all be given, each setting empty where they differ. */
 function JointsPanel({ joints: kept }: { joints: RobotJoint[] }) {
-  const { robot, nodes } = useRobot();
+  const { robot, nodes, tree } = useRobot();
   const joints = kept.map((k) => robot.joints.find((j) => j.id === k.id) ?? k);
   const ids = joints.map((j) => j.id);
   /** What they all have, or null where they differ. */
@@ -959,6 +1084,10 @@ function JointsPanel({ joints: kept }: { joints: RobotJoint[] }) {
     return AXES.findIndex((a) => Math.abs(dot(at, a.vector) - 1) < 1e-6);
   });
   const motor = shared(motorChoice);
+  // One that follows another, swings free or closes a loop starts where the rest puts it.
+  const driven = joints.every((j) => !j.mimic && !j.passive && !tree.loops.some((l) => l.id === j.id));
+  const commanded = robot.control && driven && joints.every((j) => !driveJoints(robot.drive).includes(j.id));
+  const command = shared((j) => j.command ?? 'position');
   const figure = (key: 'lower' | 'upper' | 'effort' | 'velocity' | 'damping' | 'friction', label: string, box: { unit: string; length?: boolean; min?: number; step: number; places: number }) => (
     <div className="field inline">
       <label>{label}</label>
@@ -1013,6 +1142,38 @@ function JointsPanel({ joints: kept }: { joints: RobotJoint[] }) {
                 <Hint text={tr("Sets the effort, speed and damping: fitted to the robot as it grows, or those of a motor or another joint.")} />
               </label>
               <Select value={motor ?? ''} label={tr('Motor')} placeholder={motor === null ? '–' : trx('motor', 'Custom')} options={[{ value: FITTED, label: tr('Automatic') }, ...MOTORS.map((m) => ({ value: m.id, label: `${m.name} · ${m.torque} N·m, ${m.speed}°/s` }))]} onChange={(id) => setJointMotors(ids, id)} />
+            </div>
+          )}
+          {commanded && (
+            <div className="field inline">
+              <label>
+                {tr('Command')}
+                <Hint text={tr('Sets what a controller sends the joint in the exported files.')} />
+              </label>
+              <div className="segmented small" role="radiogroup" aria-label={tr('Command')}>
+                <button type="button" role="radio" aria-checked={command === 'position'} className={command === 'position' ? 'on' : ''} title={tr('A controller sends a position, and the joint holds it')} onClick={() => command !== 'position' && updateJoints(ids, { command: undefined })}>
+                  {tr('Position')}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={command === 'torque'}
+                  className={command === 'torque' ? 'on' : ''}
+                  title={angular ? tr('A controller sends a torque, and holds the joint itself') : tr('A controller sends a force, and holds the joint itself')}
+                  onClick={() => command !== 'torque' && updateJoints(ids, { command: 'torque' })}
+                >
+                  {angular ? tr('Torque') : tr('Force')}
+                </button>
+              </div>
+            </div>
+          )}
+          {driven && (
+            <div className="field inline">
+              <label>
+                {tr('Start')}
+                <Hint text={tr('Sets where the joint stands when a simulation begins.')} />
+              </label>
+              <NumberBox label={tr('Start')} value={joints[0].start ?? 0} mixed={shared((j) => j.start ?? 0) === null} unit={unit} length={!angular} step={angular ? 5 : 1} places={2} onChange={(v) => updateJoints(ids, { start: v || undefined }, 'joints-start')} />
             </div>
           )}
           {joints.every((j) => j.type !== 'continuous') && (
@@ -1253,12 +1414,14 @@ export function RobotInspector() {
     }
     return <LinkPanel node={node} />;
   }
+  const links = nodes.filter((n) => !n.hidden && !n.hole && n.type !== 'picture');
+  if (links.length > 1) return <LinksPanel nodes={links} />;
   if (nodes.length > 1) {
     return (
       <header className="params-head">
         <div className="grow">
           <h1>{plural(nodes.length, '{n} object', '{n} objects')}</h1>
-          <p>{tr('Select one link at a time to set it up.')}</p>
+          <p>{tr('Hidden objects, holes and pictures are not links.')}</p>
         </div>
       </header>
     );

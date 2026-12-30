@@ -337,11 +337,14 @@ in the design file and synced with it.
   sides of a robot have theirs: a hip about +X is about +X on the other
   side, with its limits and start the other way round. Wheel roles are not
   copied.
-- **Several joints.** Shift or Ctrl with a click in the robot tree, or a finger
-  held on a joint, picks joints together: their type, axis, motor, limits,
-  effort, velocity, damping and friction are then set for all of them as one
-  step, and Delete removes them. A setting they do not share is empty until
-  one is given.
+- **Several at once.** Shift or Ctrl with a click in the robot tree, or a finger
+  held on a row, picks joints together, or links. Joints then take a type,
+  axis, motor, command, start, limits, effort, velocity, damping and friction
+  as one step, and Delete removes them. Links take a mass or a material, a
+  center of mass, an inertia, a collision shape and a friction: the four
+  calves of a quadruped are set once. The figures of a link are along its own
+  axes, mirrored with it, so a mirrored leg takes the same ones. A setting
+  they do not share is empty until one is given.
 - **Start.** A joint's *Start* is where it stands when a simulation begins,
   measured like its limits from the pose the robot is designed in: type it,
   or move the slider and press *Set as start*. A robot built with its legs
