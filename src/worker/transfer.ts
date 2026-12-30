@@ -34,7 +34,7 @@ function viewsOf(msg: WorkerResponse): View[] {
     case 'unzipped':
       return msg.result.map((f) => f.bytes);
     case 'features':
-      return [msg.result.regionOf, msg.result.normals];
+      return [msg.result.regionOf, msg.result.normals, msg.result.surface.corners, msg.result.surface.triangles, msg.result.surface.across];
     case 'exported':
       return [...meshViews(msg.result.mesh), msg.result.faces?.source, msg.result.uv];
     case 'exportedColored':

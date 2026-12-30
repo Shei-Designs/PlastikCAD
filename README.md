@@ -309,9 +309,12 @@ in the design file and synced with it.
   a loop. Select a link and attach it to another: a joint is made with the
   link as the child, placed on the child's box where it comes nearest the
   parent, and picked, drawn as a rod along its axis on the plate. *Pick a
-  point on the plate* puts dots on both links (corners, edge middles, face
-  centers, and the ends of a round shape's axis, which set the axis too):
-  click one to move the joint there. Set its kind (revolute, continuous,
+  point* puts the joint on what is clicked of the child or the parent, which
+  stands alone while the rest is drawn faint: a round shaft, hole or housing,
+  ringed with its axis and its diameter as the pointer comes to it, or one of
+  the dots (corners, edge middles, face centers, and the ends of a round
+  shape's axis). What is round sets the axis too, and is found in the mesh
+  itself, so it works on imported parts, thinned or ragged ones included. Set its kind (revolute, continuous,
   prismatic, fixed), its origin and axis in the design's coordinates, its
   limits, effort, velocity, damping and friction, or pick its *Motor* (hobby
   servos, Dynamixel and Feetech smart servos, N20 to 37 mm gearmotors, 28BYJ-48

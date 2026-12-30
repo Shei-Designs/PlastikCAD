@@ -130,6 +130,7 @@ export class SceneSync {
         !retinted &&
         before.selected === item.selected &&
         before.ghost === item.ghost &&
+        before.faint === item.faint &&
         before.node.color === node.color &&
         before.node.hole === node.hole &&
         before.node.hidden === node.hidden &&
@@ -347,7 +348,7 @@ export class SceneSync {
     }
     material.color.set(map || tinted ? '#ffffff' : color);
     // A ghosted object is a shadow of itself: a faint fill with its outline, so that it still shows where it is.
-    const faded = Boolean(node.ghost);
+    const faded = Boolean(node.ghost || d.item.faint);
     const faint = node.hole || ghost || faded;
     if (material.transparent !== Boolean(faint)) {
       material.transparent = Boolean(faint);

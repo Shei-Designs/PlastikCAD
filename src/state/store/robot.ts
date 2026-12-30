@@ -168,21 +168,22 @@ function commitRobot(robot: Robot, merge?: string): void {
   if (getState().aligning && !previewingAlign()) refreshAlignBounds();
 }
 
+/** The link whose points and round shapes are on offer: the picked joint's child or parent, or the picked sensor's. */
+export function jointPickLink(s: EditorState = getState()): SceneNode | null {
+  if (!s.jointPick) return null;
+  const sensor = s.sensor ? s.doc.robot?.sensors.find((x) => x.id === s.sensor) : undefined;
+  const joint = !s.sensor && s.joint ? s.doc.robot?.joints.find((j) => j.id === s.joint) : undefined;
+  const id = sensor?.link ?? (s.jointPick === 'parent' ? joint?.parent : joint?.child);
+  return s.doc.scene.find((n) => n.id === id) ?? null;
+}
+
 /**
  * The picked joint or sensor is placed by a click on one of these: the
  * corners, edge middles, face centers and axis ends of the joint's two links,
  * or of the sensor's one.
  */
 export function jointSnaps(s: EditorState = getState()): SnapPoint[] {
-  if (!s.jointPick) return [];
-  if (s.sensor) {
-    const sensor = s.doc.robot?.sensors.find((x) => x.id === s.sensor);
-    const link = sensor && s.doc.scene.find((n) => n.id === sensor.link);
-    return link ? snapPointsOf(link) : [];
-  }
-  const joint = s.joint ? s.doc.robot?.joints.find((j) => j.id === s.joint) : undefined;
-  if (!joint) return [];
-  const link = s.doc.scene.find((n) => n.id === (s.jointPick === 'parent' ? joint.parent : joint.child));
+  const link = jointPickLink(s);
   return link ? snapPointsOf(link) : [];
 }
 
@@ -190,7 +191,7 @@ export function jointSnaps(s: EditorState = getState()): SnapPoint[] {
 export const startJointPick = (side: 'child' | 'parent' = 'child'): void => set({ jointPick: getState().joint || getState().sensor ? side : null, pose: null });
 export const stopJointPick = (): void => set({ jointPick: null });
 
-/** Puts the picked joint (or sensor) on a snap point; a point that carries an axis (the end of a cylinder) gives a joint that axis too. */
+/** Puts the picked joint (or sensor) on a snap point; a point that carries an axis (the end of a cylinder) gives a joint that axis too, pointing the way it did. */
 export function pickJointSnap(point: SnapPoint): void {
   if (getState().sensor) {
     const sensor = robotOf(getState().doc).sensors.find((x) => x.id === getState().sensor);
@@ -203,7 +204,9 @@ export function pickJointSnap(point: SnapPoint): void {
   const child = joint && getState().doc.scene.find((n) => n.id === joint.child);
   if (!joint || !child) return;
   const placed = jointInDesignOf(joint, child);
-  placeJoint(joint.id, point.at, point.axis ?? placed.axis);
+  const axis = point.axis ?? placed.axis;
+  const back = axis[0] * placed.axis[0] + axis[1] * placed.axis[1] + axis[2] * placed.axis[2] < -1e-6;
+  placeJoint(joint.id, point.at, back ? [-axis[0], -axis[1], -axis[2]] : axis);
   set({ jointPick: null });
 }
 

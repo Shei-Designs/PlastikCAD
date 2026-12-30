@@ -23,6 +23,8 @@ import { TapWatch } from './multiTap';
 import type { HistoryStep } from './multiTap';
 import type { HandlePrompts } from './prompt';
 import type { MarkerDrag, RobotOverlay } from './robotOverlay';
+import type { RoundOverlay } from './roundOverlay';
+import type { Round } from '../geometry/round';
 import type { SceneSync } from './sceneSync';
 import { fmt, setRay } from './stage';
 import type { Stage } from './stage';
@@ -42,7 +44,7 @@ type Drag =
   /** A finger on empty space: the camera has it unless it lifts without moving (clears the selection) or stays put (box selection). */
   | { mode: 'pending-tap'; x: number; y: number; select?: string }
   /** Measuring, a finger on a feature (or on an edge, in edge mode): picked once the finger lifts, since a second finger makes it a camera gesture instead. */
-  | { mode: 'pending-pick'; x: number; y: number; feature: Feature | null; edge?: number | null }
+  | { mode: 'pending-pick'; x: number; y: number; feature: Feature | null; edge?: number | null; round?: Round | null }
   | { mode: 'move'; nodes: SceneNode[]; plane: Plane; origin: Vector3 }
   | { mode: 'pending-marquee'; x: number; y: number; additive: boolean }
   | { mode: 'marquee'; x: number; y: number; additive: boolean }
@@ -65,6 +67,7 @@ export interface PointerPeers {
   handles: Handles;
   prompts: HandlePrompts;
   measure: MeasureOverlay;
+  rounds: RoundOverlay;
   edging: EdgeOverlay;
   robot: RobotOverlay;
   rig: CameraRig;
@@ -346,6 +349,16 @@ export class PointerInput {
       claim();
       return;
     }
+    const round = this.peers.rounds.pick();
+    if (round) {
+      // A finger is shown what it is on, and takes it when it lifts.
+      if (event.pointerType === 'touch') {
+        this.drag = { mode: 'pending-pick', x: event.clientX, y: event.clientY, feature: null, round };
+        this.peers.rounds.hover(round, event);
+      } else this.stage.events.onRoundPick(round);
+      claim();
+      return;
+    }
     const markerHandle = this.peers.robot.pickMarkerHandle(event);
     if (markerHandle !== null) {
       this.drag = { mode: 'marker', ...this.peers.robot.grab(markerHandle) };
@@ -357,6 +370,11 @@ export class PointerInput {
     if (other !== null) {
       this.stage.events.onMarkerPick(other);
       claim();
+      return;
+    }
+    // A click on the link that hits nothing round does not end the pick.
+    if (round === null) {
+      if (event.pointerType !== 'touch') claim();
       return;
     }
     const handle = this.peers.handles.pick(event);
@@ -560,6 +578,13 @@ export class PointerInput {
         }
         const snap = this.peers.robot.pickSnap(event);
         this.peers.robot.hoverSnap(snap);
+        const round = snap === null ? this.peers.rounds.pick() : undefined;
+        if (this.stage.options.rounds) this.peers.rounds.hover(round ?? null, event);
+        if (round) {
+          this.peers.robot.hoverArrow(null);
+          this.peers.handles.hover(null);
+          return;
+        }
         const markerHandle = snap === null ? this.peers.robot.pickMarkerHandle(event) : null;
         this.peers.robot.hoverArrow(markerHandle);
         this.peers.handles.hover(snap === null && markerHandle === null ? this.peers.handles.pick(event) : null);
@@ -567,7 +592,7 @@ export class PointerInput {
         const cursor = this.stage.renderer.domElement.style;
         if (snap !== null || other !== null) cursor.cursor = 'pointer';
         else if (markerHandle !== null) cursor.cursor = 'move';
-        else if (!this.peers.handles.hovered && !this.stage.placing) cursor.cursor = '';
+        else if (!this.peers.handles.hovered && !this.stage.placing && !this.stage.options.rounds) cursor.cursor = '';
       }
       return;
     }
@@ -587,6 +612,8 @@ export class PointerInput {
         if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) >= dragThreshold(event)) {
           drag.feature = null;
           drag.edge = null;
+          if (drag.round) this.peers.rounds.unhover();
+          drag.round = null;
         }
         return;
       case 'pending-move': {
@@ -681,6 +708,8 @@ export class PointerInput {
       case 'pending-pick':
         if (event.type === 'pointerup' && drag.feature) this.stage.events.onMeasurePick(drag.feature);
         if (event.type === 'pointerup' && drag.edge != null) this.stage.events.onEdgePick(drag.edge);
+        if (drag.round) this.peers.rounds.unhover();
+        if (event.type === 'pointerup' && drag.round) this.stage.events.onRoundPick(drag.round);
         return;
       case 'pending-marquee':
         // A plain click on nothing clears the selection.
@@ -713,6 +742,7 @@ export class PointerInput {
     this.peers.robot.hoverSnap(null);
     this.peers.robot.hoverArrow(null);
     this.peers.measure.unhover();
+    this.peers.rounds.unhover();
     this.peers.edging.hover(null);
   };
 

@@ -779,7 +779,7 @@ function JointPanel({ joint: kept }: { joint: RobotJoint }) {
         <div className="field">
           <label>
             {tr('Pick a point')}
-            <Hint text={tr('Shows the corners, edge middles, face centers and axis ends of one link; click one to put the joint there. The end of a round shape gives its axis too.')} />
+            <Hint text={tr('Puts the joint on what you click of one link: a round shaft, hole or housing, which gives its axis too, or one of the points shown.')} />
           </label>
           <div className="chip-row">
             {(['child', 'parent'] as const).map((side) => (
@@ -1150,7 +1150,7 @@ function SensorPanel({ sensor }: { sensor: RobotSensor }) {
       <fieldset className="group">
         <legend>{trx('where it sits', 'Place')}</legend>
         <div className="field">
-          <button type="button" className={picking ? 'chip pick on' : 'chip pick'} aria-pressed={Boolean(picking)} title={tr('Shows points on the link; click one to put the sensor there.')} onClick={() => (picking ? stopJointPick() : startJointPick())}>
+          <button type="button" className={picking ? 'chip pick on' : 'chip pick'} aria-pressed={Boolean(picking)} title={tr('Puts the sensor on what you click of its link: something round, or one of the points shown.')} onClick={() => (picking ? stopJointPick() : startJointPick())}>
             <PinIcon />
             {picking ? tr('Click a point on the plate…') : tr('Pick a point on the plate')}
           </button>

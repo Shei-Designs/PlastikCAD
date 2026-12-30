@@ -199,8 +199,8 @@ export const robot: Catalog = {
   'The link that moves. The joint is kept with it: move the child and the joint comes along.': 'Le segment qui bouge. L’articulation lui reste liée\u00a0: déplacez l’enfant et l’articulation suit.',
   'Place [[where it sits]]': 'Emplacement',
   'Pick a point': 'Choisir un point',
-  'Shows the corners, edge middles, face centers and axis ends of one link; click one to put the joint there. The end of a round shape gives its axis too.':
-    'Affiche les coins, les milieux d’arêtes, les centres de faces et les extrémités d’axe d’un segment\u00a0; cliquez sur l’un d’eux pour y placer l’articulation. L’extrémité d’une forme ronde donne aussi son axe.',
+  'Puts the joint on what you click of one link: a round shaft, hole or housing, which gives its axis too, or one of the points shown.':
+    'Place l’articulation sur ce que vous cliquez d’un segment\u00a0: un arbre, un trou ou un logement rond, qui donne aussi son axe, ou l’un des points affichés.',
   'Points on the child, the link that moves': 'Points sur l’enfant, le segment qui bouge',
   'Points on the parent, the link it hangs from': 'Points sur le parent, le segment qui le porte',
   'Click a point on the child…': 'Cliquez sur un point de l’enfant…',
@@ -274,7 +274,8 @@ export const robot: Catalog = {
   'On link': 'Sur le segment',
   Rate: 'Fréquence',
   'How many readings a second.': 'Nombre de mesures par seconde.',
-  'Shows points on the link; click one to put the sensor there.': 'Affiche des points sur le segment\u00a0; cliquez sur l’un d’eux pour y placer le capteur.',
+  'Puts the sensor on what you click of its link: something round, or one of the points shown.':
+    'Place le capteur sur ce que vous cliquez de son segment\u00a0: quelque chose de rond, ou l’un des points affichés.',
   'Click a point on the plate…': 'Cliquez sur un point du plateau…',
   'Pick a point on the plate': 'Choisir un point sur le plateau',
   "Where the sensor sits, in the design's coordinates ({unit}).": 'Position du capteur, dans les coordonnées de la conception ({unit}).',

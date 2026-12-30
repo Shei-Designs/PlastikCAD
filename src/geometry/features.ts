@@ -85,6 +85,8 @@ export interface FeatureIndex {
   regionOf: Int32Array;
   /** Per-triangle normals, 3 per triangle. */
   normals: Float32Array;
+  /** The mesh as one surface: its corners (xyz each), the three of each triangle, and the triangle past each of its three edges (-1 for none, or more than one). */
+  surface: { corners: Float32Array; triangles: Uint32Array; across: Int32Array };
   /** Centre of mass of the enclosed volume; null for an open mesh, which encloses none. */
   mass: Vec3 | null;
   /** Centre of the box round the object. */
@@ -169,6 +171,13 @@ export function indexFeatures(positions: Float32Array): FeatureIndex {
       const list = edgeTris.get(key);
       if (list) list.push(t);
       else edgeTris.set(key, [t]);
+    }
+  }
+  const across = new Int32Array(triCount * 3).fill(-1);
+  for (let t = 0; t < triCount; t++) {
+    for (let k = 0; k < 3; k++) {
+      const on = edgeTris.get(edgeKey(tri[t * 3 + k], tri[t * 3 + ((k + 1) % 3)]))!;
+      if (on.length === 2) across[t * 3 + k] = on[0] === t ? on[1] : on[0];
     }
   }
   const normalOf = (t: number): Vec3 => [normals[t * 3], normals[t * 3 + 1], normals[t * 3 + 2]];
@@ -298,7 +307,7 @@ export function indexFeatures(positions: Float32Array): FeatureIndex {
       }
     }
   }
-  return { points, edges, circles, regions, regionOf, normals, mass, box, center: mass ?? box };
+  return { points, edges, circles, regions, regionOf, normals, surface: { corners: Float32Array.from(verts), triangles: tri, across }, mass, box, center: mass ?? box };
 }
 
 type Run = { kind: 'edge'; points: Vec3[] } | { kind: 'circle'; circle: Omit<CircleFeature, 'kind' | 'node'> };

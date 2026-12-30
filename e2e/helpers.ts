@@ -709,7 +709,7 @@ export function measureOverlay(page: Page): Promise<MeasureOverlayState> {
   return viewer(page, (v) => ({
     label: v.measure.label !== null,
     lines: v.measure.group.children.filter((c: Internals) => c.isLine).length,
-    indexed: [...v.measure.indexes.keys()] as string[],
+    indexed: [...v.indexes.indexes.keys()] as string[],
     theme: v.measure.materials?.theme ?? null,
     dots: v.measure.dots.map((d: Internals) => ({ node: d.feature.node as string, x: d.sprite.position.x as number })),
   }));
