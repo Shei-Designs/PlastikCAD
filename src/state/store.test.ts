@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_VERSION } from '../appInfo';
 import { parseDoc, serializeDoc } from '../model/file';
 import { boxBounds, originOf, unionBounds } from '../model/math';
-import { jointInDesign, robotOf, sensorInDesign } from '../robot/model';
+import { linkOf, jointInDesign, robotOf, sensorInDesign } from '../robot/model';
 import { isFitted } from '../robot/defaults';
 import { AS_JOINT, figureSources, FITTED } from '../robot/motors';
 import type { Bounds } from '../model/math';
@@ -296,6 +296,22 @@ describe('joints picked together', () => {
       other();
       expect(store.getState().joints).toEqual([]);
     }
+  });
+
+  it('take a start and a command together, and links their settings, each as one step', () => {
+    const [j1, j2, j3] = three();
+    store.updateJoints([j1, j2], { start: 45, command: 'torque' });
+    expect(jointsOf().map((j) => [j.start, j.command])).toEqual([[45, 'torque'], [45, 'torque'], [undefined, undefined]]);
+    const legs = [j1, j2, j3].map((id) => jointsOf().find((j) => j.id === id)!.child);
+    const settings = () => legs.map((id) => linkOf(robotOf(store.getState().doc), id));
+    store.updateLink(legs[1], { friction: 1.1 });
+    const before = settings();
+    store.updateLinks(new Map(legs.slice(0, 2).map((id) => [id, { mass: { kind: 'measured', grams: 154 } }])));
+    expect(settings().map((l) => l.mass)).toEqual([{ kind: 'measured', grams: 154 }, { kind: 'measured', grams: 154 }, before[2].mass]);
+    // Only what is given changes.
+    expect(settings()[1].friction).toBe(1.1);
+    store.undo();
+    expect(settings()).toEqual(before);
   });
 
   it('take a type, a motor, a figure and an axis as one step each, and stay picked through an undo', () => {

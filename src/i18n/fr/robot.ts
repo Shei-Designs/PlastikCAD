@@ -314,7 +314,9 @@ export const robot: Catalog = {
   'A hole at the top level cuts nothing, so it is not a link.': 'Un perçage au premier niveau ne coupe rien\u00a0; ce n’est donc pas un segment.',
   'A picture is not a link.': 'Une image n’est pas un segment.',
   '{n} objects': { one: '{n} objet', other: '{n} objets' },
-  'Select one link at a time to set it up.': 'Sélectionnez un seul segment à la fois pour le régler.',
+  'Hidden objects, holes and pictures are not links.': 'Les objets masqués, les perçages et les images ne sont pas des segments.',
+  'Mass of each': 'Masse de chacun',
+  'Total mass': 'Masse totale',
 
   // Joint types; the lowercase ones are the kinds as the tree shows them (robot/types.ts)
   revolute: 'pivot',

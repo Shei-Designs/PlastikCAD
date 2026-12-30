@@ -192,6 +192,57 @@ test.describe('a hull collision shape', { tag: '@mouse' }, () => {
   });
 });
 
+test('links are picked together in the tree and set at once, a mirrored one along its own axes', { tag: '@mouse' }, async ({ page }) => {
+  await openApp(page);
+  await store(page, (m) => {
+    for (const [i, name] of ['Trunk', 'Calf left', 'Calf right', 'Foot'].entries()) {
+      m.addShape('wedge');
+      m.nudgeSelected([60 * i, 0, 0]);
+      m.updateSelected((n) => ({ ...n, name }));
+    }
+    m.select([m.getState().doc.scene[2].id]);
+    m.mirrorSelected(1);
+    m.enterRobotMode();
+    const [trunk, ...rest] = m.getState().doc.scene;
+    m.setRobotRoot(trunk.id);
+    for (const n of rest) m.addJoint(trunk.id, n.id);
+    m.updateLink(rest[1].id, { friction: 1.1 });
+    m.select([]);
+  });
+  await settled(page);
+  const row = (name: string) => page.getByRole('treeitem', { name, exact: true });
+  await row('Calf left').click();
+  await row('Calf right').click({ modifiers: ['Shift'] });
+  await expect(row('Calf left')).toHaveAttribute('aria-selected', 'true');
+  await expect(row('Calf right')).toHaveAttribute('aria-selected', 'true');
+  const panel = page.locator('.inspector');
+  await expect(panel.getByRole('heading', { name: '2 links' })).toBeVisible();
+  // They differ in this one: empty, not the first one's.
+  await expect(panel.getByRole('textbox', { name: 'Friction' })).toHaveValue('');
+  const type = async (name: string, value: string) => {
+    await panel.getByRole('textbox', { name, exact: true }).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(value);
+    await page.keyboard.press('Enter');
+  };
+  await panel.getByRole('radio', { name: 'Weighed' }).click();
+  await type('Mass of each', '154');
+  await type('Center of mass Y', '-2.5');
+  await expect(panel.getByRole('textbox', { name: 'Center of mass Y' })).toHaveValue('-2.5');
+  await expect(panel.locator('.facts')).toContainText('308');
+  const links = await store(page, (m) => {
+    const { scene, robot } = m.getState().doc;
+    return scene.map((n) => robot!.links.find((l) => l.node === n.id)?.mass);
+  });
+  expect(links[1]).toMatchObject({ kind: 'measured', grams: 154 });
+  expect(links[2]).toEqual(links[1]);
+  expect([links[0], links[3]].every((mass) => !mass || mass.kind === 'material')).toBe(true);
+  // One undo takes one setting back from both.
+  await page.keyboard.press('Escape');
+  await store(page, (m) => m.undo());
+  await expect.poll(() => store(page, (m) => m.getState().doc.robot!.links.filter((l) => l.mass.kind === 'measured' && l.mass.center).length)).toBe(0);
+});
+
 test('joints are picked together in the tree and changed at once, and the import stays in view under a long tree', { tag: '@mouse' }, async ({ page }) => {
   await openApp(page);
   await store(page, (m) => {
@@ -226,6 +277,14 @@ test('joints are picked together in the tree and changed at once, and the import
   await page.keyboard.press('Enter');
   expect(await store(page, (m) => m.getState().doc.robot!.joints.filter((j) => j.effort === 7).length)).toBe(3);
   await expect(motor.locator('option:checked')).toHaveText('Custom');
+  // Where they start and what they are sent, for all three.
+  const start = panel.getByRole('textbox', { name: 'Start' });
+  await start.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('45');
+  await page.keyboard.press('Enter');
+  await panel.getByRole('radio', { name: 'Torque' }).click();
+  expect(await store(page, (m) => m.getState().doc.robot!.joints.filter((j) => j.start === 45 && j.command === 'torque').length)).toBe(3);
   await panel.getByRole('radio', { name: 'Fixed' }).click();
   expect(await types()).toEqual(['revolute', 'fixed', 'fixed', 'fixed', 'revolute']);
   await expect(effort).toHaveCount(0);
