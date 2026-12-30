@@ -8,23 +8,38 @@ import { marked, plural, tr, trx } from '../i18n';
 import { HOLE_COLOR } from '../model/ops';
 import type { SceneNode } from '../model/types';
 import { checkRobot } from '../robot/check';
+import { fitted } from '../robot/defaults';
 import { EXPORT_FORMATS } from '../robot/export';
-import { linkNodes, robotOf, spanningTree, wholeRobot } from '../robot/model';
-import type { RobotJoint, RobotSensor } from '../robot/types';
+import { massOf } from '../robot/inertia';
+import { hasMotor, linkNodes, linkOf, robotOf, spanningTree, wholeRobot } from '../robot/model';
+import { driveJoints } from '../robot/types';
+import type { Robot, RobotJoint, RobotSensor } from '../robot/types';
 import { massProps } from '../state/massProps';
-import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setPrefs, showChecks, toggleJoint, useEditor } from '../state/store';
+import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setControl, setPrefs, setScripts, showChecks, toggleJoint, useEditor } from '../state/store';
+import { Hint } from './Hint';
 import { ChevronIcon, CloseIcon, CollisionIcon, DownloadIcon, ImportIcon, JointIcon, SensorIcon, WarningIcon } from './icons';
 import { Popover } from './Popover';
 import { useHold } from './useHold';
 
+/** The robot with the figures the app fitted fitted to it as it is weighed now; `_weighings` counts the times that changed. */
+function fittedToNow(robot: Robot, nodes: SceneNode[], _weighings: number): Robot {
+  const props = massProps.known(nodes);
+  return fitted(robot, nodes, (n) => {
+    const p = props.get(n.id);
+    return p ? massOf(linkOf(robot, n.id).mass, p) : null;
+  });
+}
+
 /** What the panels in Robot mode share: the links, the tree from the base, and what the checks found. */
 export function useRobot() {
   const doc = useEditor((s) => s.doc);
-  useSyncExternalStore(massProps.subscribe, massProps.getRevision);
-  const robot = robotOf(doc);
+  const weighings = useSyncExternalStore(massProps.subscribe, massProps.getRevision);
+  const kept = robotOf(doc);
   const nodes = useMemo(() => linkNodes(doc.scene), [doc.scene]);
   // The kernel weighs whatever has not been weighed yet, once it holds still.
   useEffect(() => massProps.ensure(nodes, doc.assets), [nodes, doc.assets]);
+  // What the exports will write.
+  const robot = useMemo(() => fittedToNow(kept, nodes, weighings), [kept, nodes, weighings]);
   const tree = useMemo(() => spanningTree(robot, nodes.map((n) => n.id)), [robot, nodes]);
   const props = massProps.known(nodes);
   const problems = checkRobot(doc, props, robot);
@@ -194,11 +209,13 @@ export function UrdfImportRow() {
 
 /** At the foot of the left panel in Robot mode: what the checks say, and the export. */
 export function RobotExport() {
-  const { problems, nodes } = useRobot();
+  const { problems, nodes, robot } = useRobot();
   const busy = useEditor((s) => s.busy);
   const format = useEditor((s) => s.prefs.robotFormat);
   const checks = useEditor((s) => s.checks);
   const active = EXPORT_FORMATS.find((f) => f.id === format) ?? EXPORT_FORMATS[0];
+  // A motor moves some joint that is not in the drive.
+  const moved = robot.joints.some((j) => hasMotor(j) && !driveJoints(robot.drive).includes(j.id));
   const errors = problems.filter((p) => p.level === 'error').length;
   const warnings = problems.length - errors;
   const toFix = plural(errors, '{n} problem to fix', '{n} problems to fix');
@@ -244,6 +261,24 @@ export function RobotExport() {
             )}
           </Popover>
         </div>
+        {moved && (
+          <label className="field inline export-option">
+            <span className="switch-label">
+              {tr('Joint controllers')}
+              <Hint text={tr('Writes what moves the joints that are not wheels: motors, and ros2_control in the ROS 2 package.')} />
+            </span>
+            <input type="checkbox" className="switch" checked={robot.control} onChange={(e) => setControl(e.target.checked)} />
+          </label>
+        )}
+        {format === 'mjcf' && (
+          <label className="field inline export-option">
+            <span className="switch-label">
+              {tr('Starter scripts')}
+              <Hint text={tr('Writes drive.py, a Gymnasium env.py and train.py beside the MuJoCo model.')} />
+            </span>
+            <input type="checkbox" className="switch" checked={robot.scripts !== false} onChange={(e) => setScripts(e.target.checked)} />
+          </label>
+        )}
         {problems.length > 0 ? (
           <button type="button" className={errors ? 'export-note problems error' : 'export-note problems warn'} title={tr('Shows what the checks found')} aria-expanded={checks} onClick={() => showChecks(!checks)}>
             <WarningIcon />

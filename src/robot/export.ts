@@ -24,7 +24,8 @@ import type { UsdCollision, UsdJoint, UsdModel } from '../io/usd';
 import { NameSet, uniqueNames, URDF_NAMES, urdfName, writeUrdf } from '../io/urdf';
 import type { Naming, UrdfJoint, UrdfLink, UrdfShape } from '../io/urdf';
 import type { LinkGeometry } from '../worker/protocol';
-import { inertialOf, toSI } from './inertia';
+import { fitted } from './defaults';
+import { inertialOf, massOf, toSI } from './inertia';
 import { exactFollowers, startPose } from './kinematics';
 import type { Tensor } from './inertia';
 import { followFault, hasMotor, jointInDesign, linkNodes, linkOf, robotForward, robotOf, sensorInDesign, spanningTree } from './model';
@@ -142,10 +143,12 @@ interface Prepared {
   frames: Map<string, Vec3>;
   links: (UrdfLink & { frame: Vec3; node: SceneNode })[];
   /**
-   * How much higher (m) the base stands in the pose the simulation begins in than in the pose it is designed in,
-   * for the robot's lowest point to be as far above the floor in both. Zero for a robot that starts as designed.
+   * How much higher (m) the base stands in the pose the simulation begins in than where it is designed, for the
+   * robot's lowest point to be on the floor, wherever above or under the plate it was built. Zero for a base bolted down.
    */
   lift: number;
+  /** The same for the robot as designed: 0 for one designed on the plate. */
+  ground: number;
   /** Where each link goes in that pose, from where it is designed (by object; mm); null for a robot that starts as designed. */
   posed: Map<string, Mat> | null;
   /** The tree's joints, parents before children. */
@@ -187,7 +190,19 @@ interface PreparedRoller {
   driven?: { effort: number; velocity: number; damping: number; friction: number; armature?: number };
 }
 
-function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, meshUri: (path: string) => string, naming: Naming): Prepared {
+/**
+ * The least a motor's own rotor turns with its joint, kg·m² (kg for a slide): what its whole effort brings to its top
+ * speed in `ROTOR_SECONDS`, half MuJoCo's step, and what a servo giving its whole effort 0.1 rad off its target
+ * (`SERVO_BAND`) can be held steady against at that step. The rotor of a strong slow motor is geared far down, and
+ * weighs on the joint many times over; without it a joint's light side is thrown from one torque limit to the other
+ * every step. Measured on a walker with 82 g calves and 35 N·m at each knee: they shook at over 400°/s once a joint was
+ * moved, still at 360 with a twelfth of this, and stand still with it.
+ */
+const ROTOR_SECONDS = 0.001;
+const ROTOR_LEAST = 5e-5;
+const rotorOf = (effort: number, velocity: number): number => (effort > 0 && velocity > 0 ? effort * Math.max(ROTOR_SECONDS / velocity, ROTOR_LEAST) : 0);
+
+function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, given: Robot, meshUri: (path: string) => string, naming: Naming): Prepared {
   const warnings: string[] = [];
   const leftOut: string[] = [];
   /** A warning that something is left out of the export, which the user is told as well. */
@@ -196,6 +211,11 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
     leftOut.push(text);
   };
   const nodes = linkNodes(doc.scene);
+  // The joints whose figures the app fitted are fitted to the robot as it is weighed here.
+  const robot = fitted(given, nodes, (n) => {
+    const props = geometry.get(n.id)?.props;
+    return props ? massOf(linkOf(given, n.id).mass, props) : null;
+  });
   const tree = spanningTree(robot, nodes.map((n) => n.id));
   if (tree.order.length === 0) throw new Error('The robot has no base link.');
   const pkg = packageName(doc.name);
@@ -367,11 +387,13 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
     if (motor) trackMotors.set(motor.id, { joints, radius: made.radius, middle: made.middle });
   }
 
-  // The pose a simulation begins in, where a joint has a start: every joint's value in it, and how far the
-  // robot's lowest point moves, which the base is raised or lowered by so that it stands on the floor as designed.
+  // The pose a simulation begins in, where a joint has a start: every joint's value in it, and how far
+  // the robot's lowest point is from the floor, in it and as designed, which the base is raised or lowered by to stand there.
   const begun = startPose(robot, doc.scene);
   let lift = 0;
-  if (begun) {
+  let ground = 0;
+  // A base bolted to the world stays where it is.
+  if (robot.base !== 'fixed') {
     const lowest = (posed?: Map<string, Mat>): number => {
       let low = Infinity;
       for (const id of tree.order) {
@@ -386,9 +408,10 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
       }
       return low;
     };
-    const [designed, started] = [lowest(), lowest(begun.frames)];
-    // A base bolted to the world stays where it is.
-    if (robot.base !== 'fixed' && Number.isFinite(designed) && Number.isFinite(started)) lift = (designed - started) * M;
+    // Within a hair of the floor it stands on it already.
+    const up = (low: number): number => (Number.isFinite(low) && Math.abs(low) > 0.01 ? -low * M : 0);
+    ground = up(lowest());
+    lift = begun ? up(lowest(begun.frames)) : ground;
   }
   const jointOf = (j: RobotJoint): UrdfJoint => {
     const parentFrame = frames.get(j.parent)!;
@@ -414,7 +437,7 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
       axis,
       limit: j.type === 'fixed' ? undefined : { lower: j.lower * scale, upper: j.upper * scale, effort: j.effort, velocity: j.velocity * scale },
       dynamics: j.type === 'fixed' ? undefined : { damping: j.damping, friction: j.friction },
-      armature: motorOf(j.motor)?.armature,
+      armature: hasMotor(j) ? Math.max(motorOf(j.motor)?.armature ?? 0, rotorOf(j.effort, j.velocity * scale)) : motorOf(j.motor)?.armature,
       ...(mimic ? { mimic } : {}),
       ...(start ? { start } : {}),
     };
@@ -554,7 +577,7 @@ function prepare(doc: Doc, geometry: Map<string, LinkGeometry>, robot: Robot, me
   const torque = controlled.filter((name) => allJoints.find((j) => jointNames.get(j) === name)?.command === 'torque');
   const passive = allJoints.filter((j) => j.passive).map((j) => jointNames.get(j)!);
 
-  return { pkg, robotName: urdfName(doc.name, 'robot'), files, warnings, leftOut, order: tree.order, names, naming, linkNames, jointNames, frames, links, lift, posed: begun?.frames ?? null, treeJoints, loopJoints, sensors, drive, rollers, controlled, torque, passive };
+  return { pkg, robotName: urdfName(doc.name, 'robot'), files, warnings, leftOut, order: tree.order, names, naming, linkNames, jointNames, frames, links, lift, ground, posed: begun?.frames ?? null, treeJoints, loopJoints, sensors, drive, rollers, controlled, torque, passive };
 }
 
 /**
@@ -668,7 +691,7 @@ export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>,
   const fixedToWorld = robot.base === 'fixed' ? { link: p.linkNames.get(robot.root!)!, at: baseAt } : undefined;
   const base = p.linkNames.get(robot.root!)!;
   // The joints begin at their starts where a controller holds them there; without one they begin as designed.
-  const lift = p.controlled.length ? p.lift : 0;
+  const lift = p.controlled.length ? p.lift : p.ground;
   const footprint = footprintOf(p, robot, lift);
   const links: UrdfLink[] = p.links.map(({ frame: _f, node: _n, ...l }) => l);
   // Gazebo closes each loop, so the loop moves the joints on it: Gazebo is not told what they follow, which its
@@ -751,7 +774,7 @@ export function buildRobotPackage(doc: Doc, geometry: Map<string, LinkGeometry>,
     { name: `urdf/${pkg}.urdf`, bytes: encodeText(writeUrdf(p.robotName, links, joints, { plugins, control, fixedToWorld, footprint })) },
     { name: `urdf/${pkg}.urdf.xacro`, bytes: encodeText(writeUrdf(p.robotName, links, joints, { plugins, control, fixedToWorld, footprint, xacro: { package: pkg } })) },
     { name: 'launch/display.launch.py', bytes: encodeText(displayLaunch(pkg)) },
-    { name: 'launch/gazebo.launch.py', bytes: encodeText(gazeboLaunch(pkg, { controllers, height: footprint || fixedToWorld ? 0 : baseAt[2] + (goTo ? Math.max(lift, 0) : lift), unfollowed, goTo })) },
+    { name: 'launch/gazebo.launch.py', bytes: encodeText(gazeboLaunch(pkg, { controllers, height: footprint || fixedToWorld ? 0 : baseAt[2] + (goTo ? Math.max(lift, p.ground) : lift), unfollowed, goTo })) },
     { name: 'rviz/display.rviz', bytes: encodeText(rvizConfig(base, boundsCenter(extent).map((x, i) => x * M - baseAt[i]) as Vec3, Math.max(...boundsSize(extent)) * M)) },
     { name: `worlds/${pkg}.sdf`, bytes: encodeText(worldXml(pkg, undefined, pkg, p.loopJoints.length > 0)) },
     { name: 'config/bridge.yaml', bytes: encodeText(bridgeYaml(bridgeTopics(p, opticalFrames))) },
@@ -780,7 +803,7 @@ export function buildSdfModel(doc: Doc, geometry: Map<string, LinkGeometry>, rob
   const held = p.treeJoints.filter((j) => p.controlled.includes(j.name) && !p.torque.includes(j.name));
   const loose = p.treeJoints.filter((j) => j.start && !held.includes(j) && !j.mimic && !p.passive.includes(j.name)).map((j) => j.name);
   if (loose.length) warnings.push(`No controller holds ${loose.map((n) => `"${n}"`).join(', ')}, so ${loose.length > 1 ? 'they begin' : 'it begins'} as designed, not at ${loose.length > 1 ? 'their starts' : 'its start'}.`);
-  const links: SdfLink[] = p.links.map(({ frame, node: _n, ...l }) => ({ ...l, pose: frame.map((x) => x * M) as Vec3, sensors: sensorsByLink.get(l.name) }));
+  const links: SdfLink[] = p.links.map(({ frame, node: _n, ...l }) => ({ ...l, pose: [frame[0] * M, frame[1] * M, frame[2] * M + p.ground], sensors: sensorsByLink.get(l.name) }));
   // Loops close for real here, so a joint on a loop does not also follow another.
   const onLoop = jointsOnLoops(p);
   // Gazebo's physics takes the joints as a tree and refuses the one that closes a loop. That joint carries a pin
@@ -789,7 +812,7 @@ export function buildSdfModel(doc: Doc, geometry: Map<string, LinkGeometry>, rob
   const frameOf = (link: string): Vec3 => p.frames.get([...p.linkNames].find(([, n]) => n === link)![0])!;
   const pinned: SdfJoint[] = p.loopJoints.map((j) => {
     const pin = p.names.take(`${j.name}_pin`, p.naming.link);
-    links.push({ name: pin, pose: j.origin.map((x, i) => x + frameOf(j.parent)[i] * M) as Vec3, inertial: { mass: PIN.mass, origin: [0, 0, 0], inertia: PIN.inertia }, visual: [], collision: [] });
+    links.push({ name: pin, pose: j.origin.map((x, i) => x + frameOf(j.parent)[i] * M + (i === 2 ? p.ground : 0)) as Vec3, inertial: { mass: PIN.mass, origin: [0, 0, 0], inertia: PIN.inertia }, visual: [], collision: [] });
     welds.push(weldXml(j.child, p.robotName, pin));
     return { name: j.name, type: j.type, parent: j.parent, child: pin, pose: [0, 0, 0], axis: j.axis, limit: gazeboLimit(p, j), dynamics: j.dynamics };
   });
@@ -802,7 +825,7 @@ export function buildSdfModel(doc: Doc, geometry: Map<string, LinkGeometry>, rob
   });
   joints.push(...pinned);
   const base = p.linkNames.get(robot.root!)!;
-  const footprint = footprintOf(p, robot);
+  const footprint = footprintOf(p, robot, p.ground);
   const own = p.rollers.length ? joints.filter((j) => j.type !== 'fixed').map((j) => j.name) : undefined;
   const plugins = [...p.rollers.map(rollerXml), ...(own?.length === 0 ? [] : [jointStateXml('joint_states', own)]), ...welds, ...(p.drive ? [driveXml(gazeboDrive(p.drive, footprint?.name ?? base))] : []), ...held.map((j) => positionXml(j.name, j.limit?.velocity ?? 1, j.start ?? 0))];
   files.unshift(
@@ -1124,8 +1147,8 @@ export function buildMjcfModel(doc: Doc, geometry: Map<string, LinkGeometry>, ro
     const lidars = sensorsOf(name).filter((s) => s.kind === 'lidar');
     return {
       name,
-      // The base stands where its frame is in the design; every other body hangs from its parent's.
-      pos: joint ? joint.origin : (l.frame.map((x) => x * M) as Vec3),
+      // The base stands where its frame is in the design, on the floor; every other body hangs from its parent's.
+      pos: joint ? joint.origin : [l.frame[0] * M, l.frame[1] * M, l.frame[2] * M + p.ground],
       inertial: l.inertial,
       visual: l.visual,
       collision: l.collision,
@@ -1144,7 +1167,7 @@ export function buildMjcfModel(doc: Doc, geometry: Map<string, LinkGeometry>, ro
     name: p.robotName,
     base: body(base, undefined),
     floating: robot.base === 'free',
-    lift: p.lift,
+    lift: p.lift - p.ground,
     forward: robotForward(robot, new Map(p.links.map((l) => [l.node.id, l.node]))),
     // A loop joint's origin is given in its parent's frame; the connect anchor is in the first body's frame.
     connects: p.loopJoints.map((j) => ({ body1: j.parent, body2: j.child, anchor: j.origin })),

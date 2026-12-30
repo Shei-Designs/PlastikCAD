@@ -4,6 +4,7 @@ import { crowned } from '../io/usd';
 import { xmlTree } from '../io/xml';
 import type { XmlElement } from '../io/xml';
 import { emptyDoc } from '../model/file';
+import { apply, rotation } from '../model/math';
 import type { Doc, SceneNode } from '../model/types';
 import { loadMujoco, Simulation } from '../sim/mujoco';
 import type { LinkGeometry } from '../worker/protocol';
@@ -26,6 +27,11 @@ function boxGeometry(n: SceneNode): LinkGeometry {
   const [w, d, h] = n.size;
   const [x, y, z] = [n.pos[0] - w / 2, n.pos[1] - d / 2, n.pos[2] - h / 2];
   const positions = new Float32Array([x, y, z, x + w, y, z, x + w, y + d, z, x, y + d, z, x, y, z + h, x + w, y, z + h, x + w, y + d, z + h, x, y + d, z + h]);
+  // Turned as the object is, for the robots whose wheels are cylinders laid on their sides.
+  if (n.rot.some((r) => r !== 0)) {
+    const turn = rotation(n.rot);
+    for (let i = 0; i < positions.length; i += 3) positions.set(apply(turn, [positions[i] - n.pos[0], positions[i + 1] - n.pos[1], positions[i + 2] - n.pos[2]]).map((v, k) => v + n.pos[k]), i);
+  }
   const triangles = new Uint32Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
   const mesh = { positions, triangles };
   return { id: n.id, visual: [{ color: n.color, mesh }], collision: mesh, bounds: { min: [x, y, z], max: [x + w, y + d, z + h] }, props: { id: n.id, ...meshProperties(mesh), watertight: true, triangles: 12 } };
@@ -324,6 +330,19 @@ describe("the base link's frame", () => {
     const geo = new Map(d.scene.map((n) => [n.id, boxGeometry(n)]));
     expect(files(d, geo).urdf).toMatch(/<joint name="left_wheel_joint" type="continuous">\s*<parent link="Body"\/>\s*<child link="Left_wheel"\/>\s*<origin xyz="0 0.036 0.01" rpy="0 0 0"\/>/);
     expect(files(d, geo).launch).toContain("'-z', '0.05'");
+  });
+});
+
+describe('a robot built above or under the plate', () => {
+  it('stands on the floor in every export', () => {
+    const rover = ROBOTS.find((r) => r.file === 'rover')!.make();
+    const under = { ...rover, scene: rover.scene.map((n) => ({ ...n, pos: [n.pos[0], n.pos[1], n.pos[2] - 67] as Doc['scene'][number]['pos'] })) };
+    const written = (d: Doc) => {
+      const geo = new Map(linkNodes(d.scene).map((n) => [n.id, boxGeometry(n)]));
+      const one = (pkg: RobotPackage, name: RegExp) => text(pkg.files.find((f) => name.test(f.name))!.bytes);
+      return [one(buildRobotPackage(d, geo), /\.urdf$/), one(buildRobotPackage(d, geo), /gazebo\.launch\.py$/), one(buildSdfModel(d, geo), /model\.sdf$/), one(buildMjcfModel(d, geo), /\.xml$/)];
+    };
+    expect(written(under)).toEqual(written(rover));
   });
 });
 

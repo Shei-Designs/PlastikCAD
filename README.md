@@ -431,8 +431,9 @@ in the design file and synced with it.
   can be checked before anything is exported. The export writes each as a Gazebo sensor and bridges its topics
   to ROS 2; a camera also gets the optical frame ROS expects, and its
   pictures and calibration are stamped with it.
-- **Drive.** In the overview, pick the drive kind (differential, Ackermann
-  or mecanum) and give each wheel joint its part: left or right, a steering
+- **Drive.** In the overview, say what the robot moves on, *Wheels* or *Legs
+  or other*; on wheels, pick the drive type (differential, Ackermann or
+  mecanum) and give each wheel joint its part: left or right, a steering
   side, a corner. The wheel labels say which way the robot faces, and the
   track and wheel radius are measured from the design. Gazebo's matching
   plugin takes velocity commands on `cmd_vel` and reports odometry; a driven
@@ -538,8 +539,9 @@ in the design file and synced with it.
   sprocket that they stand clear of one another is an error of the checks.
 - **Controllers.** The actuated joints outside the drive go under
   `ros2_control` with a joint trajectory controller (`arm_controller`) and a
-  joint state broadcaster, unless switched off, and *Starter scripts* whether the
-  MuJoCo export brings its Python starters. Each such joint has a
+  joint state broadcaster, unless *Joint controllers*, beside the export's
+  format, is switched off; *Starter scripts* there says whether the MuJoCo
+  export brings its Python starters. Each such joint has a
   *Command*: *Position*, which its actuator holds, or *Torque* (*Force* on
   a slider), which a controller of your own works out. A torque joint gets
   a plain motor with no gains in the MuJoCo model, where `drive.py` holds
@@ -589,7 +591,7 @@ in the design file and synced with it.
   pad lights while it presses on something and a picked camera's picture
   follows it, so a tilt, a range or a foot that misses the floor can be
   judged on the move. A rover faces the way its wheel labels say; a robot
-  with no drive faces +Y until *Forward*, under *Drive*, says another way,
+  that moves on legs or anything else faces +Y until *Forward*, under *Drive*, says another way,
   which the training starter's reward follows. PlastikCAD builds
   robots, not worlds: the test drive and every export stand the robot on a flat floor, and the
   world it goes into is made in the simulator. Whatever stops the export
