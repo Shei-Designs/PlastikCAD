@@ -15,7 +15,7 @@ import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResu
 import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
-import { edgeTools, lineAt, linesOf, readEdges, withRoom } from './edges';
+import { edgeTools, linesAt, linesOf, readEdges, withRoom } from './edges';
 import { capOf, repairMesh } from './repair';
 import type { Fill, Hole } from './repair';
 import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
@@ -1083,7 +1083,7 @@ export function finishedEdges(node: SceneNode): FinishedEdges[] {
   });
   // An edge in two sets goes by the later one (see `edgeTools`).
   const last = new Map<number, number>();
-  node.edges.forEach((set, i) => set.spots.forEach((spot) => last.set(lineAt(lines, spot, node.size), i)));
+  node.edges.forEach((set, i) => linesAt(lines, set.spots, node.size).forEach((line) => last.set(line, i)));
   return node.edges.map((set, i) => ({
     style: set.style,
     size: Math.min(set.size, outcomes?.[i]?.largest ?? 0),

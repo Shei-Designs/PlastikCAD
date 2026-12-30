@@ -9,6 +9,7 @@ import { meshProperties } from '../robot/inertia';
 import { wheelParts } from '../robot/wheels';
 import { meshAsset } from '../worker/importing';
 import { build, clearCache, edgeLines, exportColored, exportNodes, initKernel, measure, partBox, robotGeometry, setAssets } from './kernel';
+import { linesAt } from './edges';
 import { defaultParams, shapeDef } from './shapes';
 import { skinOf } from './skin';
 
@@ -368,6 +369,27 @@ describe('smooth corners', () => {
     expect(outcome({ ...own, edges: [{ style: 'round', size: 2, spots: spots(own, all) }] })).toMatchObject({ sharp: [], largest: 0.49 });
     // Asked for more than any has room for, they have what the roomiest has.
     expect(outcome({ ...n, edges: [{ ...n.edges[0], size: 50 }] }).largest).toBeLessThan(11);
+  });
+
+  it('have fewer facets where they are small, and are as round for it', () => {
+    const cube = box([20, 20, 20]);
+    const triangles = (size: number) => make(finish(cube, all, size)).triangles;
+    expect(triangles(0.2)).toBeLessThan(triangles(3) / 2);
+    // Twelve edges, less what they share at the corners: nowhere is the round off by more than a few thousandths of a millimeter.
+    const cut = 8000 - volume(finish(cube, all, 0.2));
+    expect(cut).toBeGreaterThan((1 - Math.PI / 4) * 0.04 * 12 * 19);
+    expect(cut).toBeLessThan((1 - Math.PI / 4) * 0.04 * 12 * 20 * 1.1);
+  });
+
+  it('are found again by the spots that name them, at another size too', () => {
+    const cube = box([20, 20, 20]);
+    const lines = edgeLines(cube)!;
+    const named = lines.map((l) => l.spot);
+    expect(linesAt(lines, named, cube.size)).toEqual(lines.map((_, i) => i));
+    // The same list is not looked for twice; one that names nothing is searched for by where it is, or gone.
+    expect(linesAt(lines, named, cube.size)).toBe(linesAt(lines, named, cube.size));
+    const near = { at: named[3].at.map((v) => v + 0.001) as Vec3, out: named[3].out };
+    expect(linesAt(lines, [near, { at: [0, 0, 0], out: [1, 0, 0] }], cube.size)).toEqual([3, -1]);
   });
 
   it('are marked where there is next to no room for them, unless none has any', () => {

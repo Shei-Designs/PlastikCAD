@@ -19,8 +19,12 @@ const WELD = 1e-4;
 const CLEAR = 0.01;
 /** Facets round a ball: as fine as the round shapes are shown, and twice that for a fine export. */
 const ARC_STEP = (5.625 * Math.PI) / 180;
-/** Points a curved face is followed by, from the edge to where the ball touches it. */
+/** A facet may lie this far (mm) inside the round it stands for, and turn no more than this: what a small fillet needs no more facets for. */
+const ROUND_ENOUGH = 0.0025;
+const WIDEST_STEP = (22.5 * Math.PI) / 180;
+/** Points a curved face is followed by at most, from the edge to where the ball touches it, and the numbers tried before that. */
 const CURVE_STEPS = 6;
+const CURVES = [1, 2, 3, CURVE_STEPS];
 /** An edge is looked for this near to where it was, as a share of the object's diagonal: how far a rim moves when its number of sides is changed. */
 const NEARBY = 0.03;
 /** A face is followed across this many triangles at most. */
@@ -252,6 +256,23 @@ export function lineAt(lines: Pick<EdgeLine, 'points' | 'outs'>[], spot: EdgeSpo
   return best;
 }
 
+const spotKey = ({ at, out }: EdgeSpot): string => `${at.join()},${out.join()}`;
+/** For the lines of an object: the line each spot is just the name of, and what was found for each list of spots. */
+const finders = new WeakMap<EdgeLine[], { named: Map<string, number>; found: WeakMap<EdgeSpot[], { size: string; at: number[] }> }>();
+
+/** The edge each spot of a set is on (see `lineAt`). A set may be of thousands, and is asked for at every step of a slider: what was found is kept, and a spot that names an edge as it is now is not searched for. */
+export function linesAt(lines: EdgeLine[], spots: EdgeSpot[], size: Vec3): number[] {
+  let finder = finders.get(lines);
+  if (!finder) finders.set(lines, (finder = { named: new Map(lines.map((l, i) => [spotKey(l.spot), i])), found: new WeakMap() }));
+  const { named, found } = finder;
+  const key = size.join('x');
+  const had = found.get(spots);
+  if (had?.size === key) return had.at;
+  const at = spots.map((spot) => named.get(spotKey(spot)) ?? lineAt(lines, spot, size));
+  found.set(spots, { size: key, at });
+  return at;
+}
+
 // --- the section across an edge ---------------------------------------------------
 
 /** A face followed away from the edge, across it: the points on the way, how far each is along, and the normal on each stretch between them. */
@@ -328,8 +349,14 @@ function nearestOn(p: Profile, c: Vec3): { far: number; distance: number } {
   return best;
 }
 
+interface Contacts {
+  left: number;
+  right: number;
+  center: Vec3 | null;
+}
+
 /** Where a finish of this size meets the two faces, and the middle of its ball; null when it runs off either. */
-function contacts(left: Profile, right: Profile, convex: boolean, style: EdgeSet['style'], size: number): { left: number; right: number; center: Vec3 | null } | null {
+function contacts(left: Profile, right: Profile, convex: boolean, style: EdgeSet['style'], size: number): Contacts | null {
   // A face too thin to be followed at all has room for nothing.
   if (!left.normals.length || !right.normals.length) return null;
   if (style === 'chamfer') return size < left.room && size < right.room ? { left: size, right: size, center: null } : null;
@@ -362,10 +389,21 @@ function contacts(left: Profile, right: Profile, convex: boolean, style: EdgeSet
   return null;
 }
 
+/** How far a face stands out between `steps` points along the first `far` of its profile. */
+function bulgeOf(p: Profile, far: number, steps: number): number {
+  if (p.flat) return 0;
+  let bulge = 0;
+  for (let i = 0; i < steps; i++) {
+    const a = along(p, (far * i) / steps).at;
+    const b = along(p, (far * (i + 1)) / steps).at;
+    const m = along(p, (far * (i + 0.5)) / steps).at;
+    bulge = Math.max(bulge, length(sub(m, scale(add(a, b), 0.5))));
+  }
+  return bulge;
+}
+
 /** The section across one segment, as a closed outline round it: the new surface from the left face to the right one, then back outside the old one. */
-function sectionOf(left: Profile, right: Profile, convex: boolean, style: EdgeSet['style'], size: number, arc: number, curve: number): Vec3[] | null {
-  const c = contacts(left, right, convex, style, size);
-  if (!c) return null;
+function sectionOf(left: Profile, right: Profile, convex: boolean, c: Contacts, size: number, arc: number, curve: number): Vec3[] {
   const from = along(left, c.left);
   const to = along(right, c.right);
   const out: Vec3[] = [];
@@ -380,17 +418,7 @@ function sectionOf(left: Profile, right: Profile, convex: boolean, style: EdgeSe
   // Outside the surface for a body to cut with, inside it for one to add; further on a curved face, whose own facets stand out between the points.
   const way = convex ? 1 : -1;
   const clear = Math.min(CLEAR, size * 0.02);
-  const lift = (p: Profile, far: number): number => {
-    if (p.flat) return clear;
-    let bulge = 0;
-    for (let i = 0; i < curve; i++) {
-      const a = along(p, (far * i) / curve).at;
-      const b = along(p, (far * (i + 1)) / curve).at;
-      const m = along(p, (far * (i + 0.5)) / curve).at;
-      bulge = Math.max(bulge, length(sub(m, scale(add(a, b), 0.5))));
-    }
-    return clear + 2 * bulge;
-  };
+  const lift = (p: Profile, far: number): number => clear + 2 * bulgeOf(p, far, curve);
   const outside = (p: Profile, far: number, by: number): Vec3 => {
     const { at, normal } = along(p, far);
     return add(at, scale(normal, way * by));
@@ -420,9 +448,13 @@ interface Sections {
   corner: number;
 }
 
-const stepsOf = (angle: number, fine: boolean): number => Math.max(2, Math.ceil(angle / (fine ? ARC_STEP / 2 : ARC_STEP) - 1e-6));
+/** How many facets go round `angle` of a ball: fewer round a small one, whose facets are nowhere far from round. */
+const stepsOf = (angle: number, size: number, fine: boolean): number => {
+  const step = Math.min(WIDEST_STEP, Math.max(ARC_STEP, 2 * Math.acos(Math.max(0, 1 - ROUND_ENOUGH / size))));
+  return Math.max(2, Math.ceil(angle / (fine ? step / 2 : step) - 1e-6));
+};
 /** The facets round an edge that is rounded: as many as its sharpest stretch asks for. */
-const arcSteps = (s: EdgeSurface, run: EdgeRun, fine: boolean): number => stepsOf(Math.max(...run.segments.map((seg) => Math.acos(Math.max(-1, Math.min(1, dot(s.normals[seg.left], s.normals[seg.right])))))), fine);
+const arcSteps = (s: EdgeSurface, run: EdgeRun, size: number, fine: boolean): number => stepsOf(Math.max(...run.segments.map((seg) => Math.acos(Math.max(-1, Math.min(1, dot(s.normals[seg.left], s.normals[seg.right])))))), size, fine);
 
 /** An end of a run that stops `back` short of its corner, square to it, as the corner is carried round from there: in the outline `on`, where the corner's own body starts from one. */
 interface Stop {
@@ -435,13 +467,20 @@ type Short = [Stop | null, Stop | null];
 /** The sections of a run, `short` of its ends; null when a finish of this size does not fit. */
 function rings(s: EdgeSurface, run: EdgeRun, faces: Faces, style: EdgeSet['style'], size: number, fine: boolean, short: Short = [null, null]): Sections | null {
   const { segments, closed, convex } = run;
-  const arc = style === 'chamfer' ? 1 : arcSteps(s, run, fine);
-  const curve = faces.every((f) => f.left.flat && f.right.flat) ? 1 : CURVE_STEPS;
+  const arc = style === 'chamfer' ? 1 : arcSteps(s, run, size, fine);
+  const met: Contacts[] = [];
+  for (const { left, right } of faces) {
+    const c = contacts(left, right, convex, style, size);
+    if (!c) return null;
+    met.push(c);
+  }
+  // A curved face is followed closely only where it curves enough over so short a way.
+  const near = Math.min(CLEAR, size * 0.02) / 4;
+  const curve = CURVES.find((n) => n === CURVE_STEPS || faces.every((f, i) => bulgeOf(f.left, met[i].left, n) < near && bulgeOf(f.right, met[i].right, n) < near))!;
   // Each section from its segment's middle, as steps away from the edge.
   const sections: Vec3[][] = [];
   for (let i = 0; i < segments.length; i++) {
-    const section = sectionOf(faces[i].left, faces[i].right, convex, style, size, arc, curve);
-    if (!section) return null;
+    const section = sectionOf(faces[i].left, faces[i].right, convex, met[i], size, arc, curve);
     const from = middle(s, segments[i]);
     sections.push(section.map((p) => sub(p, from)));
   }
@@ -482,6 +521,34 @@ function rings(s: EdgeSurface, run: EdgeRun, faces: Faces, style: EdgeSet['style
   return { all: out, corner: out[0].length - 1 - (style === 'chamfer' ? curve - 1 : curve) };
 }
 
+/** The triangles at each vertex, and the box round each triangle (least, then most): what is near the end of a run is asked for at every end and size. */
+interface Near {
+  at: number[][];
+  boxes: Float64Array;
+}
+const nears = new WeakMap<EdgeSurface, Near>();
+
+function nearOf(s: EdgeSurface): Near {
+  const had = nears.get(s);
+  if (had) return had;
+  const at: number[][] = s.points.map(() => []);
+  const count = s.regionOf.length;
+  const boxes = new Float64Array(count * 6);
+  for (let t = 0; t < count; t++) {
+    const [a, b, c] = [s.triangles[t * 3], s.triangles[t * 3 + 1], s.triangles[t * 3 + 2]];
+    at[a].push(t);
+    if (b !== a) at[b].push(t);
+    if (c !== a && c !== b) at[c].push(t);
+    for (let k = 0; k < 3; k++) {
+      boxes[t * 6 + k] = Math.min(s.points[a][k], s.points[b][k], s.points[c][k]);
+      boxes[t * 6 + 3 + k] = Math.max(s.points[a][k], s.points[b][k], s.points[c][k]);
+    }
+  }
+  const near = { at, boxes };
+  nears.set(s, near);
+  return near;
+}
+
 /**
  * The last section of an open run, drawn out or back to the face the edge ends at (`way` is 1 at its end, -1 at its
  * start): the edge may end on a slant or against a round wall, and nothing of it is to be left there, nor anything
@@ -497,8 +564,9 @@ function endOf(s: EdgeSurface, run: EdgeRun, i: number, way: 1 | -1, section: Ve
   // The face at the end is the one there that looks most along the edge.
   let face = -1;
   let most = 0.2;
-  for (let t = 0; t < s.regionOf.length; t++) {
-    if (own.has(s.regionOf[t]) || (s.triangles[t * 3] !== v && s.triangles[t * 3 + 1] !== v && s.triangles[t * 3 + 2] !== v)) continue;
+  const { at, boxes } = nearOf(s);
+  for (const t of at[v]) {
+    if (own.has(s.regionOf[t])) continue;
     const facing = Math.abs(dot(s.normals[t], d));
     if (facing > most) [face, most] = [t, facing];
   }
@@ -509,10 +577,10 @@ function endOf(s: EdgeSurface, run: EdgeRun, i: number, way: 1 | -1, section: Ve
   // The face near there, carried on where the object itself is in the way of it: a point goes by the plane of the triangle it comes out nearest to.
   const span = 2 * Math.max(...section.map(length));
   const wall: number[] = [];
-  for (let t = 0; t < s.regionOf.length; t++) {
-    if (s.regionOf[t] !== s.regionOf[face] || Math.abs(dot(s.normals[t], d)) < 0.1) continue;
-    const corners = [0, 1, 2].map((k) => s.points[s.triangles[t * 3 + k]]);
-    if ([0, 1, 2].every((k) => Math.min(...corners.map((c) => c[k])) <= tip[k] + span && Math.max(...corners.map((c) => c[k])) >= tip[k] - span)) wall.push(t);
+  for (const t of s.facesOf[s.regionOf[face]]) {
+    const b = t * 6;
+    if (boxes[b] > tip[0] + span || boxes[b + 3] < tip[0] - span || boxes[b + 1] > tip[1] + span || boxes[b + 4] < tip[1] - span || boxes[b + 2] > tip[2] + span || boxes[b + 5] < tip[2] - span) continue;
+    if (Math.abs(dot(s.normals[t], d)) >= 0.1) wall.push(t);
   }
   return square.map((p) => {
     let best = { to: dot(sub(tip, p), n) / dot(d, n), distance: Infinity };
@@ -718,7 +786,7 @@ function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: bool
       const other = corners.find((o) => o !== c && o.spokes.some((k) => k.run === run));
       return other ? Math.min(all / 2, all - other.reach[other.spokes.findIndex((k) => k.run === run)] * size) : all;
     });
-    const made = cornerBody(c, size, clear, (angle) => stepsOf(angle, fine), (run) => arcSteps(s, s.runs[run], fine), room);
+    const made = cornerBody(c, size, clear, (angle) => stepsOf(angle, size, fine), (run) => arcSteps(s, s.runs[run], size, fine), room);
     if (!made) continue;
     tools.push({ mesh: bodyMesh(made), add: made.add, corner: c.kind !== 'ball', beside: made.beside, set, line: null });
     if (c.kind === 'blend' || (c.kind === 'roll' && !c.third)) own++;
@@ -741,7 +809,7 @@ function cornerTools(s: EdgeSurface, corners: Corner[], size: number, fine: bool
 export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boolean, each = false): { tools: EdgeTool[]; outcomes: EdgeOutcome[] } {
   const have = knownOf(s, size);
   const { lines } = have;
-  const found = sets.map((set) => set.spots.map((spot) => lineAt(lines, spot, size)));
+  const found = sets.map((set) => linesAt(lines, set.spots, size));
   const last = new Map<number, number>();
   found.forEach((runs, i) => runs.forEach((r) => r >= 0 && last.set(r, i)));
   const tools: EdgeTool[] = [];
@@ -751,15 +819,15 @@ export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boo
     const runs = [...alike].sort((a, b) => a - b);
     const key = runs.join();
     const all = kept(have.work, key, () => runs.map((r) => ({ run: s.runs[r], faces: facesAlong(s, s.runs[r], alike) })));
-    const most = kept(have.largest, `${set.style}:${key}`, () => all.map((w) => largestOf(s, w.run, w.faces, set.style, s.diagonal)));
+    const most = kept(have.largest, `${each}:${set.style}:${key}`, () => (each ? [roomiest(s, all, set.style)] : all.map((w) => largestOf(s, w.run, w.faces, set.style, s.diagonal))));
     // With `each`, what the roomiest edge has room for is the most there is to ask for.
     const asked = each ? Math.min(set.size, Math.max(LEAST, ...most)) : LEAST;
-    const roomy = most.map((l, k) => l >= asked && (!each || rings(s, all[k].run, all[k].faces, set.style, asked, false) !== null));
+    const plain = all.map((w) => (each ? rings(s, w.run, w.faces, set.style, asked, false) : null));
+    const roomy = each ? plain.map((r) => r !== null) : most.map((l) => l >= asked);
     if (!each && !roomy.includes(true)) roomy.fill(true);
     const work = all.filter((_, k) => roomy[k]);
     const sharp = runs.filter((_, k) => !roomy[k]);
-    const fits = most.filter((_, k) => roomy[k]);
-    let largest = fits.length ? (each ? Math.max(...fits) : Math.min(...fits)) : 0;
+    let largest = !roomy.includes(true) ? 0 : each ? most[0] : Math.min(...most.filter((_, k) => roomy[k]));
     const smooth = set.style === 'round' && set.smooth === true;
     const corners = smooth ? kept(have.corners, `${each ? asked : ''}|${key}|${[...finished].sort((a, b) => a - b).join()}`, () => cornersWithin(s, new Set(runs.filter((_, k) => roomy[k])), new Set([...finished].filter((r) => !sharp.includes(r))), asked, !each)) : null;
     if (corners && !each) largest = Math.min(largest, corners.largest);
@@ -774,15 +842,25 @@ export function edgeTools(s: EdgeSurface, sets: EdgeSet[], size: Vec3, fine: boo
         creased += corners.corners.length - made.tools.length;
         own = made.own;
       }
-      for (const { run, faces } of work) {
-        const sections = rings(s, run, faces, set.style, at, fine, made?.short.get(s.runs.indexOf(run)));
-        if (sections) tools.push({ mesh: sweep(run, sections), add: !run.convex, corner: false, beside: run.segments[0].left, set: i, line: s.runs.indexOf(run) });
-      }
+      all.forEach(({ run, faces }, k) => {
+        if (!roomy[k]) return;
+        const short = made?.short.get(runs[k]);
+        // What it was tried with is what it is made with, unless it stops short or is to be finer.
+        const sections = plain[k] && !short && !fine ? plain[k] : rings(s, run, faces, set.style, at, fine, short);
+        if (sections) tools.push({ mesh: sweep(run, sections), add: !run.convex, corner: false, beside: run.segments[0].left, set: i, line: runs[k] });
+      });
       if (made) tools.push(...made.tools);
     }
     return { missing: found[i].filter((r) => r < 0).length, largest, sharp, unsound: { edges: 0, corners: 0 }, creased, own, ...(each ? { each: true as const } : {}) };
   });
   return { tools, outcomes };
+}
+
+/** The most any of these runs has room for: only one with room for more than the best so far is measured. */
+function roomiest(s: EdgeSurface, all: { run: EdgeRun; faces: Faces }[], style: EdgeSet['style']): number {
+  let best = 0;
+  for (const { run, faces } of all) if (rings(s, run, faces, style, best + 0.01, false)) best = Math.max(best, largestOf(s, run, faces, style, s.diagonal));
+  return best;
 }
 
 /** The largest size up to `below` a run can be finished at, in hundredths of a millimeter rounded down. */

@@ -2,7 +2,7 @@
 // is kept on the object as sets of edges finished alike (see `EdgeSet`); each
 // change to them is an edit like any other, so that it shows at once and can
 // be undone.
-import { lineAt } from '../../geometry/edges';
+import { linesAt } from '../../geometry/edges';
 import type { EdgeLine } from '../../geometry/edges';
 import { geomKey } from '../../model/geomKey';
 import { withoutEdges } from '../../model/math';
@@ -75,7 +75,7 @@ export async function findEdges(): Promise<void> {
 }
 
 /** The numbers of the lines each set of an object is on. */
-export const linesOfSets = (node: SceneNode, lines: EdgeLine[]): number[][] => (node.edges ?? []).map((s) => s.spots.map((spot) => lineAt(lines, spot, node.size)));
+export const linesOfSets = (node: SceneNode, lines: EdgeLine[]): number[][] => (node.edges ?? []).map((s) => linesAt(lines, s.spots, node.size));
 
 /** Puts an object's sets in place of the ones it has; ones with no edge left are dropped, and edge mode keeps to the one numbered `index`. */
 function change(node: SceneNode, edges: EdgeSet[], index: number | null, merge?: string): void {
