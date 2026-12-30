@@ -61,7 +61,7 @@ export interface ViewerOptions {
    * Edge mode: the edges of an object to pick from (in its own frame, at its size), the numbers of those in the set
    * being changed and of those in its other sets, and how far (mm) a filled edge may stand out in front of itself.
    */
-  edging: { node: SceneNode; lines: (Pick<EdgeLine, 'points'> & { cap?: Float32Array })[]; picked: number[]; others: number[]; clearance: number; holes?: boolean } | null;
+  edging: { node: SceneNode; lines: (Pick<EdgeLine, 'points' | 'tight'> & { cap?: Float32Array })[]; picked: number[]; others: number[]; clearance: number; holes?: boolean } | null;
   /** The handles of one selected object follow its own axes instead of the design's. */
   objectAxes: boolean;
   /** One selected object turns about its origin, which is shown, instead of the middle of its box. */

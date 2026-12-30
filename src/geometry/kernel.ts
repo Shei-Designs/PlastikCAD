@@ -15,7 +15,7 @@ import type { BuildResult, ColoredExport, ColoredObject, ColoredPart, ExportResu
 import { meshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import { buildBvh } from './bvh';
-import { edgeTools, lineAt, linesOf, readEdges } from './edges';
+import { edgeTools, linesAt, linesOf, readEdges, withRoom } from './edges';
 import { capOf, repairMesh } from './repair';
 import type { Fill, Hole } from './repair';
 import type { EdgeLine, EdgeOutcome, EdgeSurface, FinishedEdges } from './edges';
@@ -428,6 +428,9 @@ function construct(k: ManifoldToplevel, node: SceneNode, fine: boolean): Built {
   }
 }
 
+/** Whether there is an imported mesh in it: its edges are not of this app's making, and may be thousands. */
+const fromElsewhere = (node: SceneNode): boolean => node.type === 'import' || (node.type === 'group' && node.children.some(fromElsewhere));
+
 /**
  * An object with its edges finished: made sharp first, at the size it has (see `builtSize`), then the inside
  * edges filled and the outside ones cut. The new surface goes by the color of the part it is beside.
@@ -445,7 +448,7 @@ function finished(k: ManifoldToplevel, node: SceneNode, edges: EdgeSet[], fine: 
     const sized = keep(base.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]]));
     // Read once for all the sizes its edges are tried at.
     const { mesh, surface } = surfaceOf(base, sized, node.size);
-    const made = edgeTools(surface, edges, node.size, fine);
+    const made = edgeTools(surface, edges, node.size, fine, fromElsewhere(node));
     outcomes = made.outcomes;
     const bodies = made.tools.flatMap((tool) => {
       const raw = keep(new (rawManifold(k))(new k.Mesh({ numProp: 3, vertProperties: tool.mesh.positions, triVerts: tool.mesh.triangles })));
@@ -1055,22 +1058,24 @@ export function openHoles(node: ImportNode): Hole[] {
   return repairMesh(decodeMesh(asset)).open.map((rim) => ({ points: flat([...rim, rim[0]]), cap: flat(capOf(rim).flat().map((i) => rim[i])) }));
 }
 
-/** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size. */
-export function edgeLines(node: SceneNode): EdgeLine[] | null {
+/** The edges an object has with none of them finished, to pick from: null for a mesh that is not watertight. In its own frame, at its size; with `room`, those too narrow to finish are marked. */
+export function edgeLines(node: SceneNode, room = true): EdgeLine[] | null {
   return operation((k) =>
     scoped((keep) => {
       const plain = withoutEdges(node);
       const { solid } = builtOf(k, plain, false);
       if (!solid) return null;
       const from = builtSize(plain);
-      return linesOf(readEdges(meshOf(keep(solid.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]])))), node.size);
+      const surface = readEdges(meshOf(keep(solid.scale([node.size[0] / from[0], node.size[1] / from[1], node.size[2] / from[2]]))));
+      const lines = linesOf(surface, node.size);
+      return room ? withRoom(surface, lines) : lines;
     }),
   );
 }
 
 /** An object's finished edges as they are made: every set with the lines it is on (its own frame, at its size) and the size it has there. Edges that are gone are left out. */
 export function finishedEdges(node: SceneNode): FinishedEdges[] {
-  const lines = edgeLines(node);
+  const lines = edgeLines(node, false);
   if (!lines || !node.edges) return [];
   const outcomes = operation((k) => {
     const built = builtOf(k, node, false);
@@ -1078,7 +1083,7 @@ export function finishedEdges(node: SceneNode): FinishedEdges[] {
   });
   // An edge in two sets goes by the later one (see `edgeTools`).
   const last = new Map<number, number>();
-  node.edges.forEach((set, i) => set.spots.forEach((spot) => last.set(lineAt(lines, spot, node.size), i)));
+  node.edges.forEach((set, i) => linesAt(lines, set.spots, node.size).forEach((line) => last.set(line, i)));
   return node.edges.map((set, i) => ({
     style: set.style,
     size: Math.min(set.size, outcomes?.[i]?.largest ?? 0),

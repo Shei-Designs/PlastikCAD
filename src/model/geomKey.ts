@@ -1,5 +1,5 @@
 import { sizeDependent, withoutEdges } from './math';
-import type { PartNode, SceneNode, TextNode } from './types';
+import type { EdgeSet, PartNode, SceneNode, TextNode } from './types';
 
 /** Fast, well-mixed 53-bit string hash (cyrb53). */
 export function hashString(s: string): string {
@@ -15,6 +15,14 @@ export function hashString(s: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/** The hash of an object's finished edges, which may be thousands and are never changed in place. */
+const edgeHashes = new WeakMap<EdgeSet[], string>();
+function edgesHash(edges: EdgeSet[]): string {
+  let hash = edgeHashes.get(edges);
+  if (hash === undefined) edgeHashes.set(edges, (hash = hashString(JSON.stringify(edges))));
+  return hash;
+}
+
 /**
  * Identifies the geometry of a node as built (see `builtSize`), independent of
  * where the node is, how it is turned or mirrored and - for most nodes - how
@@ -22,7 +30,7 @@ export function hashString(s: string): string {
  * anything: the cached geometry is just drawn with a different matrix.
  */
 export function geomKey(node: SceneNode): string {
-  if (node.edges?.length) return `e:${hashString(JSON.stringify(node.edges))}:${node.size.join('x')}:${geomKey(withoutEdges(node))}`;
+  if (node.edges?.length) return `e:${edgesHash(node.edges)}:${node.size.join('x')}:${geomKey(withoutEdges(node))}`;
   switch (node.type) {
     case 'shape': {
       const params = Object.keys(node.params)

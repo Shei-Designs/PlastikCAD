@@ -2,10 +2,10 @@
 // the picked ones lit. The object is drawn with its edges finished, so an edge
 // is taken by where it is on screen and not by what is hit under the pointer:
 // where the edge was there may be nothing left.
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2, Vector3 } from 'three';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector2, Vector3 } from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import type { EdgeLine } from '../geometry/edges';
 import { flipSigns, frameMatrix } from '../model/math';
 import type { SceneSync } from './sceneSync';
@@ -18,6 +18,8 @@ const TOUCH_REACH = 22;
 
 /** How an edge is drawn: on offer, in another set, in the one being changed, and those under the pointer. */
 const LOOKS = {
+  // One with no room for a finish, which cannot be picked.
+  tight: { linewidth: 1, opacity: 0.15 },
   offered: { linewidth: 1.5, opacity: 0.45 },
   elsewhere: { linewidth: 2.5, opacity: 0.7 },
   picked: { linewidth: 4, opacity: 1 },
@@ -26,12 +28,14 @@ const LOOKS = {
   hotPicked: { linewidth: 7, opacity: 1 },
 };
 type Look = keyof typeof LOOKS;
+const ORDER: Record<Look, number> = { tight: 13, offered: 13, elsewhere: 13, picked: 14, hot: 15, hotPicked: 15 };
 
 export class EdgeOverlay {
   private hot: number | null = null;
-  private lines: Line2[] = [];
-  /** The edges `lines` were made for. */
-  private drawn: Pick<EdgeLine, 'points'>[] | null = null;
+  /** All the edges of a look are drawn at once, as a mesh may have thousands: which they are, and what draws them. */
+  private readonly groups = new Map<Look, { of: number[]; drawn: LineSegments2 }>();
+  /** The edges it was last drawn for. */
+  private drawn: Pick<EdgeLine, 'points' | 'tight'>[] | null = null;
   /** Made once and kept: with its last material gone a shader is let go, and making it again holds up a frame. */
   private readonly materials = Object.fromEntries(
     Object.entries(LOOKS).map(([look, { linewidth, opacity }]) => [look, new LineMaterial({ linewidth, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false })]),
@@ -67,11 +71,6 @@ export class EdgeOverlay {
         this.caps.set(i, mesh);
         this.holder.add(mesh);
       });
-      for (const { points } of o.lines) {
-        const line = new Line2(new LineGeometry().setPositions(points), this.materials.offered);
-        this.lines.push(line);
-        this.holder.add(line);
-      }
     }
     const { theme } = this.stage.options;
     for (const look of Object.keys(LOOKS) as Look[]) this.materials[look].color.set(look !== 'hot' ? (o.holes ? THEMES[theme].picked : THEMES[theme].accent) : theme === 'dark' ? 0xffffff : 0x1b1f27);
@@ -81,11 +80,35 @@ export class EdgeOverlay {
       cap.visible = picked.has(i);
       cap.material = this.capMaterials[i === this.hot ? 1 : 0];
     });
-    this.lines.forEach((line, i) => {
+    const looks = Object.fromEntries((Object.keys(LOOKS) as Look[]).map((look) => [look, [] as number[]])) as Record<Look, number[]>;
+    o.lines.forEach(({ tight }, i) => {
       const mine = picked.has(i);
-      line.material = this.materials[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : 'offered'];
-      line.renderOrder = i === this.hot ? 15 : mine ? 14 : 13;
+      looks[i === this.hot ? (mine ? 'hotPicked' : 'hot') : mine ? 'picked' : others.has(i) ? 'elsewhere' : tight ? 'tight' : 'offered'].push(i);
     });
+    for (const look of Object.keys(LOOKS) as Look[]) this.group(look, looks[look]);
+  }
+
+  /** Has the edges numbered `of`, and no others, drawn in a look. */
+  private group(look: Look, of: number[]): void {
+    const had = this.groups.get(look);
+    if (had && had.of.length === of.length && had.of.every((line, i) => line === of[i])) return;
+    if (had) {
+      this.holder.remove(had.drawn);
+      had.drawn.geometry.dispose();
+      this.groups.delete(look);
+    }
+    if (!of.length) return;
+    // From each point to the next, as pairs.
+    const pairs = new Float32Array(of.reduce((sum, line) => sum + Math.max(0, this.drawn![line].points.length / 3 - 1), 0) * 6);
+    let at = 0;
+    for (const line of of) {
+      const { points } = this.drawn![line];
+      for (let i = 0; i + 5 < points.length; i += 3, at += 6) pairs.set(points.subarray(i, i + 6), at);
+    }
+    const drawn = new LineSegments2(new LineSegmentsGeometry().setPositions(pairs), this.materials[look]);
+    drawn.renderOrder = ORDER[look];
+    this.groups.set(look, { of, drawn });
+    this.holder.add(drawn);
   }
 
   /** Puts the edges where the object stands: turned and mirrored with it, at its size already. */
@@ -118,24 +141,31 @@ export class EdgeOverlay {
     const { camera } = this.stage;
     camera.updateMatrixWorld();
     const near: { line: number; distance: number; point: Vector3 }[] = [];
-    const [a, b, p, q] = [new Vector3(), new Vector3(), new Vector2(), new Vector2()];
-    const onScreen = (v: Vector3, out: Vector2): boolean => {
-      const s = v.clone().project(camera);
-      out.set(((s.x + 1) / 2) * rect.width, ((1 - s.y) / 2) * rect.height);
-      return s.z < 1 && s.z > -1;
-    };
-    o.lines.forEach(({ points }, line) => {
-      let best: (typeof near)[number] | null = null;
-      for (let i = 0; i + 5 < points.length; i += 3) {
-        a.fromArray(points, i).applyMatrix4(this.holder.matrix);
-        b.fromArray(points, i + 3).applyMatrix4(this.holder.matrix);
-        if (!onScreen(a, p) || !onScreen(b, q)) continue;
-        const span = q.clone().sub(p);
-        const t = Math.max(0, Math.min(1, at.clone().sub(p).dot(span) / Math.max(span.lengthSq(), 1e-9)));
-        const distance = p.clone().addScaledVector(span, t).distanceTo(at);
-        if (distance <= reach && (!best || distance < best.distance)) best = { line, distance, point: a.clone().lerp(b, t) };
+    // Written out rather than with vectors: this is done for every edge at every move of the pointer.
+    const m = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.holder.matrix).elements;
+    const picked = new Set(o.picked);
+    o.lines.forEach(({ points, tight }, line) => {
+      if (tight && !picked.has(line)) return;
+      let best = Infinity;
+      let where = 0;
+      let part = 0;
+      let [px, py, before] = [0, 0, false];
+      for (let i = 0; i < points.length; i += 3) {
+        const [x, y, z] = [points[i], points[i + 1], points[i + 2]];
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+        const depth = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
+        const shown = depth < 1 && depth > -1;
+        const qx = (((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2) * rect.width - at.x;
+        const qy = ((1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2) * rect.height - at.y;
+        if (shown && before) {
+          const [sx, sy] = [qx - px, qy - py];
+          const t = Math.max(0, Math.min(1, -(px * sx + py * sy) / Math.max(sx * sx + sy * sy, 1e-9)));
+          const distance = Math.hypot(px + sx * t, py + sy * t);
+          if (distance < best) [best, where, part] = [distance, i - 3, t];
+        }
+        [px, py, before] = [qx, qy, shown];
       }
-      if (best) near.push(best);
+      if (best <= reach) near.push({ line, distance: best, point: new Vector3().fromArray(points, where).lerp(new Vector3().fromArray(points, where + 3), part).applyMatrix4(this.holder.matrix) });
     });
     near.sort((x, y) => x.distance - y.distance);
     return near.find((n) => this.inView(n.point))?.line ?? this.pickCap(at, rect);
@@ -173,16 +203,16 @@ export class EdgeOverlay {
   }
 
   private clear(): void {
-    for (const line of this.lines) {
-      this.holder.remove(line);
-      line.geometry.dispose();
+    for (const { drawn } of this.groups.values()) {
+      this.holder.remove(drawn);
+      drawn.geometry.dispose();
     }
+    this.groups.clear();
     for (const cap of this.caps.values()) {
       this.holder.remove(cap);
       cap.geometry.dispose();
     }
     this.caps.clear();
-    this.lines = [];
     this.drawn = null;
   }
 

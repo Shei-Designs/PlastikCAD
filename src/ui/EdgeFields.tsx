@@ -1,17 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
-import { plural, tr } from '../i18n';
+import { locale, plural, tr } from '../i18n';
 import type { EdgeSet, SceneNode } from '../model/types';
 import { geometry } from '../state/geometry';
 import { removeEdges, setEdges, startEdging, stopEdging, useEditor } from '../state/store';
 import { lengthText } from '../units';
 import type { BuildResult } from '../worker/protocol';
 import { SliderField } from './Fields';
+import { Hint } from './Hint';
 import { CloseIcon, EdgeIcon } from './icons';
 
 /** The largest size offered before any edge has said how much room it has. */
 const ANY_SIZE = 20;
 /** An object with more triangles than this may have edges and none of them drawn (see `EDGE_LIMIT` in the kernel). */
 const MANY = 80_000;
+
+const count = (n: number): string => n.toLocaleString(locale);
 
 /** The rounded and chamfered edges of an object: a line for each set of them, and the settings of the one being changed. */
 export function EdgeFields({ node }: { node: SceneNode }) {
@@ -63,27 +66,34 @@ export function EdgeFields({ node }: { node: SceneNode }) {
       )}
     </>
   );
-  /** Why a set is not as it was asked for on the object as it is, if it is not. */
-  const word = (s: EdgeSet, i: number): string | null => {
+  /** The largest size to offer for a set. One edge of a mesh may have room for hundreds of millimeters, which leaves no slider for the rest. */
+  const most = (s: EdgeSet, o: NonNullable<BuildResult['outcomes']>[number] | undefined): number => (o?.each ? Math.min(o.largest, Math.max(ANY_SIZE, s.size)) : o?.largest ?? 0);
+  /** How a set is not as it was asked for on the object as it is, in a few words, and why; null for one that is. */
+  const note = (s: EdgeSet, i: number): { text: string; why: string } | null => {
     const o = outcomes?.[i];
     if (!o) return null;
-    if (o.missing === s.spots.length) return tr('Not found: the object no longer has these edges.');
-    if (o.largest === 0) return tr('No room: the faces beside these edges are too narrow.');
-    if (s.size > o.largest + 0.005) return tr('Held to {size}, the most that fits.', { size: lengthText(o.largest, unit) });
-    return o.missing > 0 ? plural(o.missing, '{n} edge not found: the object no longer has it.', '{n} edges not found: the object no longer has them.') : null;
-  };
-
-  /** What of a set stayed as it was, where the rest was made. */
-  const left = (s: EdgeSet, i: number): string[] => {
-    const o = outcomes?.[i];
-    if (!o || o.largest === 0) return [];
+    const there = s.spots.length - o.missing;
+    if (there === 0) return { text: tr('Edges not found'), why: tr('The object no longer has these edges.') };
+    if (o.largest === 0) return { text: tr('No room for these edges'), why: tr('The faces beside these edges are too narrow.') };
     const narrow = o.sharp.length - o.unsound.edges;
     const unsound = o.unsound.edges + o.unsound.corners;
-    return [
+    const creased = s.style === 'round' ? o.creased : 0;
+    const held = s.size > o.largest + 0.005;
+    const done = there - o.sharp.length;
+    const text = [
+      ...(held ? [tr('Held to {size}', { size: lengthText(o.largest, unit) })] : []),
+      ...(done < s.spots.length ? [tr('{done} of {all} edges finished', { done: count(done), all: count(s.spots.length) })] : []),
+    ];
+    if (!text.length && creased + unsound > 0) text.push(tr('Some corners keep their crease'));
+    if (!text.length) return null;
+    const why = [
+      ...(held ? [tr('{size} is the most that fits.', { size: lengthText(o.largest, unit) })] : []),
       ...(narrow > 0 ? [plural(narrow, '{n} edge stays sharp: the faces beside it are too narrow.', '{n} edges stay sharp: the faces beside them are too narrow.')] : []),
-      ...(s.style === 'round' && o.creased ? [plural(o.creased, '{n} corner keeps its crease: it has no room or a curved face.', '{n} corners keep their crease: they have no room or a curved face.')] : []),
+      ...(o.missing > 0 ? [plural(o.missing, '{n} edge not found: the object no longer has it.', '{n} edges not found: the object no longer has them.')] : []),
+      ...(creased ? [plural(creased, '{n} corner keeps its crease: it has no room or a curved face.', '{n} corners keep their crease: they have no room or a curved face.')] : []),
       ...(unsound ? [plural(unsound, '{n} place stays as it was: the mesh is too uneven there.', '{n} places stay as they were: the mesh is too uneven there.')] : []),
     ];
+    return { text: text.join(' · '), why: why.join(' ') };
   };
   // A ball has nothing to pick. The lines drawn on an object are its sharp edges, so without any there are none.
   const edgeless = built ? built.watertight && !built.edges?.length && built.triangles < MANY : node.type === 'shape' && (node.shape === 'sphere' || node.shape === 'torus');
@@ -92,20 +102,28 @@ export function EdgeFields({ node }: { node: SceneNode }) {
   return (
     <fieldset className="group">
       <legend>{tr('Edges')}</legend>
-      {sets.map((s, i) => (
-        <div key={i} className={edging?.set === i ? 'edge-set on' : 'edge-set'}>
-          <div className="edge-row">
-            <button type="button" className="edge-name" title={tr('Changes these edges')} aria-expanded={edging?.set === i} disabled={locked} onClick={() => (edging?.set === i ? stopEdging() : startEdging(node.id, i))}>
-              {name(s)}
-            </button>
-            <button type="button" className="legend-button" title={tr('Make these edges sharp again')} aria-label={tr('Make these edges sharp again')} disabled={locked} onClick={() => removeEdges(node.id, i)}>
-              <CloseIcon />
-            </button>
+      {sets.map((s, i) => {
+        const said = note(s, i);
+        return (
+          <div key={i} className={edging?.set === i ? 'edge-set on' : 'edge-set'}>
+            <div className="edge-row">
+              <button type="button" className="edge-name" title={tr('Changes these edges')} aria-expanded={edging?.set === i} disabled={locked} onClick={() => (edging?.set === i ? stopEdging() : startEdging(node.id, i))}>
+                {name(s)}
+              </button>
+              <button type="button" className="legend-button" title={tr('Make these edges sharp again')} aria-label={tr('Make these edges sharp again')} disabled={locked} onClick={() => removeEdges(node.id, i)}>
+                <CloseIcon />
+              </button>
+            </div>
+            {edging?.set === i && settings(i, s, most(s, outcomes?.[i]))}
+            {said && (
+              <p className="edge-note">
+                <span className="clip">{said.text}</span>
+                <Hint text={said.why} />
+              </p>
+            )}
           </div>
-          {edging?.set === i && settings(i, s, outcomes?.[i]?.largest ?? 0)}
-          {[word(s, i), ...left(s, i)].map((text) => text && <p key={text} className="edge-note">{text}</p>)}
-        </div>
-      ))}
+        );
+      })}
       {edging && edging.set === null && <div className="edge-set on">{settings(null, edging, 0)}</div>}
       {!edging && (
         <button type="button" className="import-button" disabled={locked || open} title={open ? tr('Needs a watertight mesh') : tr('Fillets or chamfers the edges you pick')} onClick={() => startEdging(node.id)}>

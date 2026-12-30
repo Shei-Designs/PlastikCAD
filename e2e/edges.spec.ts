@@ -76,7 +76,10 @@ test.describe('finishing edges', () => {
     await page.mouse.click(...(await screenPoint(page, [0, -10, 40])));
     await expect.poll(() => sets(page)).toEqual([['round', 2, 1]]);
     await store(page, (m) => m.setEdges(m.getState().doc.scene[0].id, 0, { size: 50 }));
-    await expect(page.getByText(/^Held to 9\.9\d mm, the most that fits\.$/)).toBeVisible();
+    await expect(page.getByText(/^Held to 9\.9\d mm$/)).toBeVisible();
+    // The reason is behind the line, which stays one.
+    await page.locator('.edge-note .hint').hover();
+    await expect(page.locator('.tooltip')).toHaveText(/^9\.9\d mm is the most that fits\.$/);
     await page.getByRole('button', { name: 'Done' }).click();
     await startEdges(page);
     await page.mouse.click(...(await screenPoint(page, [12, -20, 12])));

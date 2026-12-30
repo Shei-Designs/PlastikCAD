@@ -9,6 +9,7 @@ import { meshProperties } from '../robot/inertia';
 import { wheelParts } from '../robot/wheels';
 import { meshAsset } from '../worker/importing';
 import { build, clearCache, edgeLines, exportColored, exportNodes, initKernel, measure, partBox, robotGeometry, setAssets } from './kernel';
+import { linesAt } from './edges';
 import { defaultParams, shapeDef } from './shapes';
 import { skinOf } from './skin';
 
@@ -342,6 +343,59 @@ describe('smooth corners', () => {
     expect(sharp.length).toBeGreaterThan(0);
     expect(largest).toBeGreaterThanOrEqual(0.1);
     expect(make(n).volume).not.toBe(make(node).volume);
+  });
+
+  /** A plate as an imported mesh. */
+  const plate = (size: Vec3): ImportNode => {
+    const [x, y, z] = size.map((v) => v / 2);
+    const at: Vec3[] = [[-x, -y, -z], [x, -y, -z], [x, y, -z], [-x, y, -z], [-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]];
+    const triangles = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    const { key, asset } = meshAsset({ positions: Float32Array.from(at.flat()), triangles: Uint32Array.from(triangles) });
+    setAssets({ [key]: asset });
+    return { id: `n${nextId++}`, name: 'plate', pos: [0, 0, 0], rot: [0, 0, 0], hole: false, color: '#8fa3bf', type: 'import', asset: key, natural: size, size };
+  };
+
+  it('have the size asked for where it fits on an imported mesh, and stay sharp where not', () => {
+    // The edges round its two faces have a side of 1 mm between them; the four uprights have faces of 20 and 40.
+    const node = plate([40, 20, 1]);
+    const n = { ...node, edges: [{ style: 'round' as const, size: 2, spots: spots(node, all) }] };
+    expect(outcome(n)).toMatchObject({ each: true, missing: 0 });
+    expect(outcome(n).sharp).toHaveLength(8);
+    expect(make(n).volume).toBeCloseTo(800 - (4 - Math.PI) * 4, 1);
+    // In a group with it, too; one of this app's own is held to what fits all its edges.
+    const both = group([node, shape('box', { size: [5, 5, 5], pos: [0, 0, 2] })]);
+    expect(outcome({ ...both, edges: [{ style: 'round', size: 2, spots: spots(both, all) }] }).each).toBe(true);
+    const own = shape('box', { size: [40, 20, 1] });
+    expect(outcome({ ...own, edges: [{ style: 'round', size: 2, spots: spots(own, all) }] })).toMatchObject({ sharp: [], largest: 0.49 });
+    // Asked for more than any has room for, they have what the roomiest has.
+    expect(outcome({ ...n, edges: [{ ...n.edges[0], size: 50 }] }).largest).toBeLessThan(11);
+  });
+
+  it('have fewer facets where they are small, and are as round for it', () => {
+    const cube = box([20, 20, 20]);
+    const triangles = (size: number) => make(finish(cube, all, size)).triangles;
+    expect(triangles(0.2)).toBeLessThan(triangles(3) / 2);
+    // Twelve edges, less what they share at the corners: nowhere is the round off by more than a few thousandths of a millimeter.
+    const cut = 8000 - volume(finish(cube, all, 0.2));
+    expect(cut).toBeGreaterThan((1 - Math.PI / 4) * 0.04 * 12 * 19);
+    expect(cut).toBeLessThan((1 - Math.PI / 4) * 0.04 * 12 * 20 * 1.1);
+  });
+
+  it('are found again by the spots that name them, at another size too', () => {
+    const cube = box([20, 20, 20]);
+    const lines = edgeLines(cube)!;
+    const named = lines.map((l) => l.spot);
+    expect(linesAt(lines, named, cube.size)).toEqual(lines.map((_, i) => i));
+    // The same list is not looked for twice; one that names nothing is searched for by where it is, or gone.
+    expect(linesAt(lines, named, cube.size)).toBe(linesAt(lines, named, cube.size));
+    const near = { at: named[3].at.map((v) => v + 0.001) as Vec3, out: named[3].out };
+    expect(linesAt(lines, [near, { at: [0, 0, 0], out: [1, 0, 0] }], cube.size)).toEqual([3, -1]);
+  });
+
+  it('are marked where there is next to no room for them, unless none has any', () => {
+    expect(edgeLines(plate([40, 20, 1]))!.some((l) => l.tight)).toBe(false);
+    expect(edgeLines(plate([40, 20, 0.08]))!.filter((l) => l.tight)).toHaveLength(8);
+    expect(edgeLines(plate([0.08, 0.08, 0.08]))!.some((l) => l.tight)).toBe(false);
   });
 
   it('keep the crease at a corner with next to no room, instead of holding every edge to it', () => {
