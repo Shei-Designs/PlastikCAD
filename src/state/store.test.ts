@@ -5,7 +5,8 @@ import { APP_VERSION } from '../appInfo';
 import { parseDoc, serializeDoc } from '../model/file';
 import { boxBounds, originOf, unionBounds } from '../model/math';
 import { jointInDesign, robotOf, sensorInDesign } from '../robot/model';
-import { AS_JOINT, figureSources } from '../robot/motors';
+import { isFitted } from '../robot/defaults';
+import { AS_JOINT, figureSources, FITTED } from '../robot/motors';
 import type { Bounds } from '../model/math';
 import { ungroup } from '../model/ops';
 import type { GroupNode, PartNode, SceneNode, Vec3 } from '../model/types';
@@ -347,6 +348,29 @@ describe('attaching a link', () => {
 });
 
 describe('a joint\'s motor', () => {
+  it('is fitted to the robot until something is typed, and again when asked or when the joint becomes another type', () => {
+    const { a, b } = twoBoxes();
+    store.setRobotRoot(a);
+    store.addJoint(a, b);
+    const jointOf = () => store.getState().doc.robot!.joints[0];
+    const made = jointOf();
+    expect(isFitted(made)).toBe(true);
+    store.updateJoint(made.id, { type: 'continuous' });
+    expect(jointOf().velocity).toBe(360);
+    expect(isFitted(jointOf())).toBe(true);
+    store.updateJoint(made.id, { type: 'fixed' });
+    store.updateJoint(made.id, { type: 'revolute' });
+    expect(jointOf()).toEqual(made);
+    store.updateJoint(made.id, { effort: 7 });
+    expect(isFitted(jointOf())).toBe(false);
+    // Typed figures stay whatever the type.
+    store.updateJoint(made.id, { type: 'continuous' });
+    expect(jointOf()).toMatchObject({ effort: 7, velocity: 90 });
+    store.updateJoint(made.id, { type: 'revolute' });
+    store.setJointMotor(made.id, FITTED);
+    expect(jointOf()).toEqual(made);
+  });
+
   it('takes its figures from the table and goes custom when one is typed', () => {
     const { a, b } = twoBoxes();
     store.setRobotRoot(a);
@@ -363,11 +387,11 @@ describe('a joint\'s motor', () => {
     store.addShape('box');
     const c = only();
     const second = store.addJoint(b, c)!;
-    expect(figureSources(store.getState().doc.robot!.joints, store.getState().doc.robot!.joints[1]).map((j) => j.id)).toEqual([jointOf().id]);
+    expect(figureSources(store.getState().doc.robot!.joints, store.getState().doc.robot!.joints[1], isFitted).map((j) => j.id)).toEqual([jointOf().id]);
     store.updateJoint(jointOf().id, { velocity: 123, damping: 0.5 });
     store.setJointMotor(second, AS_JOINT + jointOf().id);
     expect(store.getState().doc.robot!.joints[1]).toMatchObject({ motor: undefined, effort: 0.25, velocity: 123, damping: 0.5 });
-    expect(figureSources(store.getState().doc.robot!.joints, store.getState().doc.robot!.joints[1])).toEqual([]);
+    expect(figureSources(store.getState().doc.robot!.joints, store.getState().doc.robot!.joints[1], isFitted)).toEqual([]);
     // The motor survives a save.
     expect(parseDoc(serializeDoc({ ...store.getState().doc, robot: { ...store.getState().doc.robot!, joints: [{ ...jointOf(), motor: 'nema17' }] } })).robot!.joints[0].motor).toBe('nema17');
   });

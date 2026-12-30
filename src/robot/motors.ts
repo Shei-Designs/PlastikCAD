@@ -53,15 +53,18 @@ export function motorFigures(m: Motor): Pick<RobotJoint, 'motor' | 'effort' | 'v
 /** The start of a Motor choice that names another joint of the design, to take its figures from. */
 export const AS_JOINT = 'joint:';
 
+/** The Motor choice that has the figures fitted to the robot, and kept so as it grows. */
+export const FITTED = 'fitted';
+
 /**
  * The joints whose hand-typed figures `joint` could take: the other turning joints with no motor from the table,
  * one for each set of figures that differs from its own.
  */
-export function figureSources(joints: RobotJoint[], joint: RobotJoint): RobotJoint[] {
+export function figureSources(joints: RobotJoint[], joint: RobotJoint, isFitted: (joint: RobotJoint) => boolean): RobotJoint[] {
   const key = (j: RobotJoint) => `${j.effort}/${j.velocity}/${j.damping}`;
   const seen = new Set([key(joint)]);
   return joints.filter((j) => {
-    if (j.id === joint.id || j.motor || (j.type !== 'revolute' && j.type !== 'continuous') || seen.has(key(j))) return false;
+    if (j.id === joint.id || j.motor || isFitted(j) || (j.type !== 'revolute' && j.type !== 'continuous') || seen.has(key(j))) return false;
     seen.add(key(j));
     return true;
   });

@@ -8,23 +8,36 @@ import { marked, plural, tr, trx } from '../i18n';
 import { HOLE_COLOR } from '../model/ops';
 import type { SceneNode } from '../model/types';
 import { checkRobot } from '../robot/check';
+import { fitted } from '../robot/defaults';
 import { EXPORT_FORMATS } from '../robot/export';
-import { linkNodes, robotOf, spanningTree, wholeRobot } from '../robot/model';
-import type { RobotJoint, RobotSensor } from '../robot/types';
+import { massOf } from '../robot/inertia';
+import { linkNodes, linkOf, robotOf, spanningTree, wholeRobot } from '../robot/model';
+import type { Robot, RobotJoint, RobotSensor } from '../robot/types';
 import { massProps } from '../state/massProps';
 import { exportRobot, fixLooseLinks, importRobotFile, leaveRobotMode, select, selectJoint, selectSensor, setPrefs, showChecks, toggleJoint, useEditor } from '../state/store';
 import { ChevronIcon, CloseIcon, CollisionIcon, DownloadIcon, ImportIcon, JointIcon, SensorIcon, WarningIcon } from './icons';
 import { Popover } from './Popover';
 import { useHold } from './useHold';
 
+/** The robot with the figures the app fitted fitted to it as it is weighed now; `_weighings` counts the times that changed. */
+function fittedToNow(robot: Robot, nodes: SceneNode[], _weighings: number): Robot {
+  const props = massProps.known(nodes);
+  return fitted(robot, nodes, (n) => {
+    const p = props.get(n.id);
+    return p ? massOf(linkOf(robot, n.id).mass, p) : null;
+  });
+}
+
 /** What the panels in Robot mode share: the links, the tree from the base, and what the checks found. */
 export function useRobot() {
   const doc = useEditor((s) => s.doc);
-  useSyncExternalStore(massProps.subscribe, massProps.getRevision);
-  const robot = robotOf(doc);
+  const weighings = useSyncExternalStore(massProps.subscribe, massProps.getRevision);
+  const kept = robotOf(doc);
   const nodes = useMemo(() => linkNodes(doc.scene), [doc.scene]);
   // The kernel weighs whatever has not been weighed yet, once it holds still.
   useEffect(() => massProps.ensure(nodes, doc.assets), [nodes, doc.assets]);
+  // What the exports will write.
+  const robot = useMemo(() => fittedToNow(kept, nodes, weighings), [kept, nodes, weighings]);
   const tree = useMemo(() => spanningTree(robot, nodes.map((n) => n.id)), [robot, nodes]);
   const props = massProps.known(nodes);
   const problems = checkRobot(doc, props, robot);

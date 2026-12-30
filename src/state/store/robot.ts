@@ -21,8 +21,8 @@ import { withMecanumWheel } from '../../robot/replaceWheel';
 import { trackAxle, trackOf } from '../../robot/tracks';
 import { snapPointsOf } from '../../robot/snaps';
 import type { SnapPoint } from '../../viewer/Viewer';
-import { jointFit, refitDamping } from '../../robot/defaults';
-import { AS_JOINT, motorFigures, motorForPart, motorOf } from '../../robot/motors';
+import { fitted, isFitted, jointFit, refitDamping } from '../../robot/defaults';
+import { AS_JOINT, FITTED, motorFigures, motorForPart, motorOf } from '../../robot/motors';
 import { massOf } from '../../robot/inertia';
 import { DRIVE_KINDS, defaultJoint, defaultSensor, SENSOR_KINDS } from '../../robot/types';
 import type { DriveKind, DriveRole, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../../robot/types';
@@ -385,6 +385,9 @@ function weighed(robot: Robot, node: SceneNode): number | null {
   return p ? massOf(linkOf(robot, node.id).mass, p) : null;
 }
 
+/** `robot` with the figures the app fitted fitted to it as it is now: what the panels show and the exports write. */
+const fittedNow = (robot: Robot): Robot => fitted(robot, linkNodes(getState().doc.scene), (n) => weighed(robot, n));
+
 /** `after` with the damping of the joints that lost or gained their motor fitted to what they are now. */
 const refitted = (before: Robot, after: Robot): Robot => refitDamping(before, after, linkNodes(getState().doc.scene), (n) => weighed(after, n));
 
@@ -398,13 +401,19 @@ export const updateJoint = (id: string, patch: JointPatch, merge?: string): void
 export function updateJoints(ids: string[], patch: JointPatch | ((joint: RobotJoint) => JointPatch), merge?: string): void {
   editRobot((r) => {
     let passive = false;
-    const joints = r.joints.map((j) => {
-      if (!ids.includes(j.id)) return j;
+    // What is typed is typed over what is shown: the fit as it is now.
+    const shown = new Map(fittedNow(r).joints.map((j) => [j.id, j]));
+    const joints = r.joints.map((was) => {
+      if (!ids.includes(was.id)) return was;
+      const j = shown.get(was.id)!;
       const p = typeof patch === 'function' ? patch(j) : patch;
       if ('passive' in p && !('damping' in p)) passive = true;
       // An effort, speed or damping typed by hand makes the motor custom again.
       const byHand = ('effort' in p || 'velocity' in p || 'damping' in p) && !('motor' in p);
-      return { ...j, ...p, ...(byHand ? { motor: undefined } : {}) };
+      const next = { ...j, ...p, ...(byHand ? { motor: undefined } : {}) };
+      // A fit is for one type of joint: a new type is fitted anew. A fixed joint keeps its figures for when it moves again.
+      if (p.type && p.type !== j.type && !byHand && p.type !== 'fixed' && (['revolute', 'continuous', 'prismatic'] as const).some((type) => isFitted({ ...j, type }))) return { ...next, ...jointFit({ ...r, joints: r.joints.map((o) => (o.id === j.id ? next : o)) }, linkNodes(getState().doc.scene), next, (n) => weighed(r, n)) };
+      return next;
     });
     const next = { ...r, joints };
     return passive ? refitted(r, next) : next;
@@ -413,11 +422,17 @@ export function updateJoints(ids: string[], patch: JointPatch | ((joint: RobotJo
 
 export const setJointMotor = (id: string, motor: string): void => setJointMotors([id], motor);
 
-/** Gives the joints a motor from the table, and its figures; or the figures of another joint (`joint:<id>`). */
+/** Gives the joints a motor from the table, and its figures; the figures of another joint (`joint:<id>`); or figures fitted to the robot (`FITTED`). */
 export function setJointMotors(ids: string[], motor: string): void {
   if (motor.startsWith(AS_JOINT)) {
     const from = robotOf(getState().doc).joints.find((j) => j.id === motor.slice(AS_JOINT.length));
     if (from) updateJoints(ids, { motor: from.motor, effort: from.effort, velocity: from.velocity, damping: from.damping });
+    return;
+  }
+  if (motor === FITTED) {
+    const nodes = linkNodes(getState().doc.scene);
+    const robot = robotOf(getState().doc);
+    updateJoints(ids, (j) => ({ motor: undefined, ...jointFit(robot, nodes, j, (n) => weighed(robot, n)) }));
     return;
   }
   const m = motorOf(motor);

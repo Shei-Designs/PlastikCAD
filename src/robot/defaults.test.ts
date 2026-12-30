@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SceneNode } from '../model/types';
-import { jointDefaults, jointFit, refitDamping } from './defaults';
+import { fitted, isFitted, jointDefaults, jointFit, refitDamping } from './defaults';
 import { liftRover } from './fixtures';
 import { linkNodes, withMotors } from './model';
 import { motorFigures, motorOf } from './motors';
+import { defaultJoint, emptyRobot } from './types';
+import type { Robot } from './types';
 
 const node = (id: string, size: [number, number, number]): SceneNode => ({ id, name: id, type: 'shape', shape: 'box', params: {}, pos: [0, 0, 0], rot: [0, 0, 0], size, hole: false, color: '#ff8800' });
 const body = node('body', [120, 80, 30]);
@@ -30,6 +32,41 @@ describe('jointDefaults', () => {
   it("gives a continuous joint a ball bearing's drag, a thousandth of its effort at full speed, until a motor is chosen", () => {
     const fit = jointDefaults([wheel], [body], grams, true);
     expect(fit.damping).toBe(Number(((0.001 * fit.effort) / (2 * Math.PI)).toPrecision(3)));
+  });
+});
+
+describe('figures the app fitted', () => {
+  const hip = node('hip', [40, 40, 40]);
+  const thigh = node('thigh', [40, 40, 200]);
+  const nodes = [body, hip, thigh];
+  const joint = (id: string, parent: string, child: string) => {
+    const made = defaultJoint(id, id, parent, child, [0, 0, 0]);
+    return { ...made, ...jointFit({ ...emptyRobot(), root: 'body' }, nodes, made) };
+  };
+  const robot: Robot = { ...emptyRobot(), root: 'body', joints: [joint('a', 'body', 'hip'), joint('b', 'hip', 'thigh')] };
+
+  it('are fitted again to a robot that has grown since', () => {
+    const now = fitted(robot, nodes);
+    // The hip's joint was made before the thigh hung from it, which it carries now.
+    expect(now.joints[0].effort).toBeGreaterThan(robot.joints[0].effort);
+    expect(now.joints.every(isFitted)).toBe(true);
+    expect(fitted(now, nodes)).toBe(now);
+  });
+
+  it('are told from typed ones, from a motor and from the starting figures, which stay', () => {
+    const [a] = robot.joints;
+    for (const typed of [{ effort: 7 }, { velocity: 91 }, { damping: a.damping * 1.1 }, { ...motorFigures(motorOf('sg90')!) }]) {
+      const given = { ...robot, joints: [{ ...a, ...typed }, robot.joints[1]] };
+      expect(isFitted(given.joints[0]), JSON.stringify(typed)).toBe(false);
+      expect(fitted(given, nodes).joints[0]).toBe(given.joints[0]);
+    }
+    expect(isFitted(defaultJoint('c', 'c', 'body', 'hip', [0, 0, 0]))).toBe(false);
+  });
+
+  it('give a slide the force to carry the heavier side five times over', () => {
+    const fit = jointFit(robot, nodes, { ...robot.joints[1], type: 'prismatic' }, () => 1000);
+    expect(fit.effort).toBeCloseTo(5 * 2 * 9.81, 0);
+    expect(isFitted({ ...robot.joints[1], type: 'prismatic', ...fit })).toBe(true);
   });
 });
 
