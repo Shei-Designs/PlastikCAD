@@ -50,10 +50,12 @@ import { DONE_DOT, Handles } from './handles';
 import type { HandleParts } from './handles';
 import { MARKER_ARROW, moveArrow } from './markers';
 import { EdgeOverlay } from './edgeOverlay';
+import { FeatureIndexes } from './featureIndexes';
 import { MeasureOverlay } from './measureOverlay';
 import { PointerInput } from './pointerInput';
 import { HandlePrompts } from './prompt';
 import { RobotOverlay } from './robotOverlay';
+import { RoundOverlay } from './roundOverlay';
 import { TrackBelts } from './trackBelts';
 import type { RobotParts } from './robotOverlay';
 import { EMPTY_RADIUS, SceneSync, extent } from './sceneSync';
@@ -65,7 +67,7 @@ import type { HandleKind, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } fr
 
 export type { HandleKind, HandlePrompt, Marker, SnapPoint, ViewItem, ViewPreset, ViewerEvents, ViewerOptions } from './types';
 
-const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, preview: null, measure: null, edging: null, objectAxes: false, aboutOrigin: false, frozen: false, fixed: false };
+const DEFAULTS: ViewerOptions = { theme: 'dark', edges: true, grid: true, units: 'mm', snap: 1, align: null, highlight: null, snaps: null, rounds: null, marker: null, markers: null, collisions: null, belts: null, contacts: null, preview: null, measure: null, edging: null, objectAxes: false, aboutOrigin: false, frozen: false, fixed: false };
 export const GIZMO_SIZE = 92;
 const GIZMO_MARGIN = 8;
 const PLATE_HALF = 100;
@@ -133,6 +135,8 @@ export class Viewer {
   private objects!: SceneSync;
   private handles!: Handles;
   private prompts!: HandlePrompts;
+  private indexes!: FeatureIndexes;
+  private rounds!: RoundOverlay;
   private measure!: MeasureOverlay;
   private edging!: EdgeOverlay;
   private robot!: RobotOverlay;
@@ -341,6 +345,8 @@ export class Viewer {
       grid.material.dispose();
     }
     this.measure.dispose();
+    this.rounds.dispose();
+    this.indexes.dispose();
     this.edging.dispose();
     this.handles.clear();
     for (const d of this.disposables) d.dispose();
@@ -455,7 +461,13 @@ export class Viewer {
     });
     this.handles = new Handles(this.stage, made.handles, () => this.prompts.current?.handle);
     this.prompts = new HandlePrompts(this.stage, this.handles);
-    this.measure = new MeasureOverlay(this.stage, this.objects, made.measureGroup);
+    this.indexes = new FeatureIndexes(this.stage, this.objects, () => {
+      if (this.disposed || !this.options.measure) return;
+      this.measure.sync();
+      this.requestRender();
+    });
+    this.measure = new MeasureOverlay(this.stage, this.objects, this.indexes, made.measureGroup);
+    this.rounds = new RoundOverlay(this.stage, this.objects, this.indexes);
     this.edging = new EdgeOverlay(this.stage, this.objects);
     this.robot = new RobotOverlay(this.stage, made.robot);
     this.belts = new TrackBelts(this.stage, this.objects.drawn);
@@ -468,7 +480,7 @@ export class Viewer {
         return viewer.width && viewer.height ? viewer.width / viewer.height : 1;
       },
     });
-    this.input = new PointerInput(this.stage, { objects: this.objects, handles: this.handles, prompts: this.prompts, measure: this.measure, edging: this.edging, robot: this.robot, rig: this.rig });
+    this.input = new PointerInput(this.stage, { objects: this.objects, handles: this.handles, prompts: this.prompts, measure: this.measure, rounds: this.rounds, edging: this.edging, robot: this.robot, rig: this.rig });
     this.input.listen();
 
     this.applyOptions();
@@ -624,6 +636,7 @@ export class Viewer {
     // The grid's lines fall on the unit; at the start the grid is laid once everything else is in place.
     if (changed?.has('units')) this.updateGrid();
     if (touched('snaps')) this.robot.syncSnaps();
+    if (touched('rounds', 'theme')) this.rounds.sync();
     if (touched('measure', 'theme')) this.measure.sync();
     if (touched('edging', 'theme')) this.edging.sync();
     this.pointer3d.material.color.set(theme === 'dark' ? 0xffffff : 0x1b1f27);
@@ -648,7 +661,7 @@ export class Viewer {
     this.objects.update();
     this.belts.sync();
     // A feature index goes with the object, or the geometry, it was made from.
-    this.measure.prune();
+    this.indexes.prune();
     this.objects.release();
 
     const all = extent(
@@ -759,11 +772,12 @@ export class Viewer {
 
     this.drawPreview();
     renderer.autoClear = false;
-    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.handles.lockBadges.size || this.handles.originDots.length || this.options.measure || this.options.edging) {
+    if (this.handles.frame || this.pointer3d.visible || this.robot.shown || this.rounds.shown || this.handles.lockBadges.size || this.handles.originDots.length || this.options.measure || this.options.edging) {
       this.handles.layout();
       this.handles.layoutLockBadges(this.input.editing);
       this.handles.layoutOrigins();
       this.robot.layoutSnaps();
+      this.rounds.layout();
       this.robot.layoutContacts();
       this.measure.layout();
       this.robot.layoutMarker();

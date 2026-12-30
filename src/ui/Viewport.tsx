@@ -13,6 +13,7 @@ import {
   getState,
   ghostSelected,
   hasGhosts,
+  jointPickLink,
   jointSnaps,
   pickJointSnap,
   dragMarker,
@@ -722,6 +723,15 @@ export function Viewport() {
   // The store's own state is the one these were read from: the snap points follow the same four things.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- joint, sensor and doc are not read here but say when the store's state, which is, has changed
   const snaps = useMemo(() => (jointPick ? jointSnaps(getState()) : null), [jointPick, joint, sensor, doc]);
+  // Something round of the same link will do as well: its axis is kept to the design's directions, or the link's own, when it is nearly along one.
+  const offered = useMemo(() => {
+    const link = jointPick ? jointPickLink(getState()) : null;
+    if (!link) return null;
+    const m = rotation(link.rot);
+    const along: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
+    return { node: link.id, along };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as for the snap points
+  }, [jointPick, joint, sensor, doc]);
   // Measure mode: the picks and what they say, for the plate to draw and the bar to show.
   const measuring = useEditor((s) => s.measuring);
   const measureResult = useMemo(() => {
@@ -793,6 +803,7 @@ export function Viewport() {
           const point = jointSnaps(getState())[index];
           if (point) pickJointSnap(point);
         },
+        onRoundPick: pickJointSnap,
         onMarkerMove: dragMarker,
         onMarkerDrop: endMarkerDrag,
         onMeasurePick: pickMeasure,
@@ -832,8 +843,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, rounds: offered, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, offered, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying]);
 
   const carrying = Boolean(placing);
   useEffect(() => {
@@ -844,8 +855,8 @@ export function Viewport() {
     geometry.ensure(placing ? [...scene, placing] : scene, assets);
   }, [scene, placing, assets]);
 
-  // While its holes are filled a mesh is looked at by itself, the rest faint around it.
-  const mended = repairing?.node;
+  // While its holes are filled, or a joint is put on it, an object is looked at by itself, the rest faint around it.
+  const mended = repairing?.node ?? offered?.node;
   const items = useMemo<ViewItem[]>(() => {
     const picked = new Set(selection);
     const ready = (node: ViewItem['node']) => {
@@ -856,7 +867,7 @@ export function Viewport() {
     const shown = simFrames ? posedScene(scene, simFrames) : pose ? posedScene(scene, pose.solved.frames) : scene;
     // A ghosted object is drawn faintly and ignored by picking, like a shape being placed.
     // A track whose belt runs is drawn as its piece that holds still, in the part's place; its wheels and lugs are drawn over it.
-    const list: ViewItem[] = shown.map((node) => ({ node, result: belted?.get(node.id)?.looks.still ?? ready(node), selected: picked.has(node.id), ...(node.ghost || (mended && node.id !== mended) ? { ghost: true } : {}) }));
+    const list: ViewItem[] = shown.map((node) => ({ node, result: belted?.get(node.id)?.looks.still ?? ready(node), selected: picked.has(node.id), ...(node.ghost ? { ghost: true } : mended && node.id !== mended ? { ghost: true, faint: true } : {}) }));
     if (placing) list.push({ node: placing, result: ready(placing), selected: false, ghost: true });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is not read here: it changes when geometry arrives, which `ready` then finds

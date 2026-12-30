@@ -153,6 +153,7 @@ export {
   toggleJoint,
   showChecks,
   selectSensor,
+  jointPickLink,
   jointSnaps,
   startJointPick,
   stopJointPick,

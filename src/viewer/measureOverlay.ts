@@ -3,13 +3,13 @@
 // figure on it.
 import { BufferAttribute, BufferGeometry, DoubleSide, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { Group } from 'three';
-import { indexFeatures, nearestFeature } from '../geometry/features';
-import type { Feature, FeatureIndex } from '../geometry/features';
+import { nearestFeature } from '../geometry/features';
+import type { Feature } from '../geometry/features';
 import { describe as describeFeature } from '../geometry/measure';
 import { tr } from '../i18n';
 import type { Vec3 } from '../model/types';
-import type { BuildResult } from '../worker/protocol';
-import type { Drawn, SceneSync } from './sceneSync';
+import type { FeatureIndexes } from './featureIndexes';
+import type { SceneSync } from './sceneSync';
 import { THEMES, TOUCH_GRIP_SCALE, pixelSize } from './stage';
 import type { Stage } from './stage';
 import { dotTexture, textTexture } from './textures';
@@ -18,13 +18,6 @@ import { dotTexture, textTexture } from './textures';
 const MEASURE_REACH = 10;
 /** Height of the figure on a measuring line, px. */
 const MEASURE_LABEL_PIXELS = 20;
-/**
- * A mesh of more triangles than this is read away from the pointer's thread
- * (it takes about a second per half million), and cannot be measured until
- * that is done. Anything smaller is read on the spot, in a few milliseconds.
- */
-const READ_APART = 50_000;
-
 /** Whether two features are the one thing: the same kind on the same object at the same place. */
 function sameFeature(a: Feature | null, b: Feature | null): boolean {
   if (!a || !b) return a === b;
@@ -42,13 +35,10 @@ function perpendicular(n: Vec3): Vec3 {
 }
 
 export class MeasureOverlay {
-  /** What is drawn (the hovered feature, the picks, the line between them), the centre dots on offer and the indexed meshes. */
+  /** What is drawn (the hovered feature, the picks, the line between them), and the centre dots on offer. */
   private hot: Feature | null = null;
   private dots: { sprite: Sprite; feature: Feature }[] = [];
   private label: { sprite: Sprite; aspect: number } | null = null;
-  private indexes = new Map<string, { shown: BuildResult; key: string; index: FeatureIndex }>();
-  /** The large meshes being read (see `READ_APART`), or that could not be: asked for once per geometry and placement. */
-  private reading = new Map<string, { shown: BuildResult; key: string }>();
   /** Whether the pointer is on an object that is still being read. */
   private waiting = false;
   /** The dots' materials, made for one theme and remade for the other. */
@@ -58,59 +48,9 @@ export class MeasureOverlay {
   constructor(
     private readonly stage: Pick<Stage, 'overlay' | 'camera' | 'raycaster' | 'renderer' | 'events' | 'options' | 'height' | 'gripScale' | 'requestRender'>,
     private readonly objects: SceneSync,
+    private readonly indexes: FeatureIndexes,
     private readonly group: Group,
   ) {}
-
-  /** The features of a drawn object as placed, indexed once per geometry and placement and kept while they last. */
-  private featureIndexOf(d: Drawn): FeatureIndex | null {
-    const shown = d.shown;
-    if (!shown) return null;
-    d.mesh.updateMatrixWorld();
-    const key = d.mesh.matrixWorld.elements.map((v) => v.toFixed(5)).join(',');
-    const had = this.indexes.get(d.item.node.id);
-    if (had && had.shown === shown && had.key === key) return had.index;
-    const read = this.stage.events.featuresOf;
-    if (read && shown.triangles > READ_APART) {
-      const id = d.item.node.id;
-      const asked = this.reading.get(id);
-      if (asked && asked.shown === shown && asked.key === key) return null;
-      const mine = { shown, key };
-      this.reading.set(id, mine);
-      // A copy to hand over: the mesh itself stays with the renderer.
-      read(shown.render.positions.slice(), [...d.mesh.matrixWorld.elements]).then(
-        (index) => {
-          // The object has changed or moved meanwhile: this reading is of what it was.
-          if (this.reading.get(id) !== mine) return;
-          this.reading.delete(id);
-          this.indexes.set(id, { shown, key, index });
-          if (!this.stage.options.measure) return;
-          this.sync();
-          this.stage.requestRender();
-        },
-        (e: unknown) => {
-          // Called off along with other work of the worker's: the pointer's next move asks again.
-          if (e instanceof Error && e.name === 'Cancelled') {
-            if (this.reading.get(id) === mine) this.reading.delete(id);
-          }
-          // Otherwise left as asked for, so that the pointer's every move does not ask, and fail, again.
-          else console.warn(e);
-        },
-      );
-      return null;
-    }
-    const src = shown.render.positions;
-    const out = new Float32Array(src.length);
-    const v = new Vector3();
-    for (let i = 0; i < src.length; i += 3) {
-      v.set(src[i], src[i + 1], src[i + 2]).applyMatrix4(d.mesh.matrixWorld);
-      out[i] = v.x;
-      out[i + 1] = v.y;
-      out[i + 2] = v.z;
-    }
-    const index = indexFeatures(out);
-    this.indexes.set(d.item.node.id, { shown, key, index });
-    return index;
-  }
 
   /** The feature under the pointer: a centre dot first (the smaller target, and inside the object), else the nearest feature on the surface hit. */
   pick(event?: PointerEvent): Feature | null {
@@ -133,9 +73,9 @@ export class MeasureOverlay {
     this.waiting = false;
     const hit = this.objects.pick();
     if (!hit) return null;
-    const index = this.featureIndexOf(hit.drawn);
+    const index = this.indexes.of(hit.drawn);
     if (!index) {
-      this.waiting = this.reading.has(hit.item.node.id);
+      this.waiting = this.indexes.waiting(hit.item.node.id);
       return null;
     }
     return nearestFeature(index, hit.item.node.id, [hit.point.x, hit.point.y, hit.point.z], hit.triangle, new Set(m.kinds), MEASURE_REACH * pixelSize(this.stage, hit.point));
@@ -165,12 +105,6 @@ export class MeasureOverlay {
       this.sync();
       this.stage.requestRender();
     }
-  }
-
-  /** A feature index goes with the object, or the geometry, it was made from. */
-  prune(): void {
-    for (const [id, entry] of this.indexes) if (this.objects.drawn.get(id)?.shown !== entry.shown) this.indexes.delete(id);
-    for (const [id, entry] of this.reading) if (this.objects.drawn.get(id)?.shown !== entry.shown) this.reading.delete(id);
   }
 
   /** Takes away everything measure mode drew; the dots' shared materials stay. */
@@ -249,7 +183,7 @@ export class MeasureOverlay {
     if (m.kinds.includes('center')) {
       for (const d of this.objects.drawn.values()) {
         if (!d.mesh.visible || d.item.ghost) continue;
-        const index = this.featureIndexOf(d);
+        const index = this.indexes.of(d);
         if (!index) continue;
         const at = index.center;
         const feature: Feature = { kind: 'center', node: d.item.node.id, at };
@@ -313,7 +247,7 @@ export class MeasureOverlay {
       }
       case 'face': {
         const d = this.objects.drawn.get(f.node);
-        const index = d ? this.featureIndexOf(d) : null;
+        const index = d ? this.indexes.of(d) : null;
         const region = index?.regions[f.region];
         if (!d?.shown || !region) return;
         const src = d.shown.render.positions;
@@ -344,7 +278,5 @@ export class MeasureOverlay {
   dispose(): void {
     this.clear();
     this.disposeMaterials();
-    this.indexes.clear();
-    this.reading.clear();
   }
 }

@@ -1023,3 +1023,57 @@ test.describe('the pads of the test drive', () => {
     await expect.poll(() => driveCommand(page)).toEqual({ forward: 0, turn: 0, side: 0 });
   });
 });
+
+/** A trunk, and a round bar beside it with a joint between them, the joint picked and nowhere near the bar's middle. */
+async function barOnTrunk(page: Page): Promise<void> {
+  await openApp(page);
+  await store(page, (m) => {
+    m.addShape('box');
+    m.nudgeSelected([-60, 0, 0]);
+    m.addShape('cylinder');
+    // On its side, along X.
+    m.updateSelected((n) => ({ ...n, size: [40, 40, 60], rot: [0, 90, 0], pos: [30, 10, 40] }));
+    m.enterRobotMode();
+    const [trunk, bar] = m.getState().doc.scene;
+    m.setRobotRoot(trunk.id);
+    m.addJoint(trunk.id, bar.id);
+    const joint = m.getState().doc.robot!.joints[0];
+    m.selectJoint(joint.id);
+    m.placeJoint(joint.id, [0, 0, 0], [0, 0, 1]);
+  });
+  await settled(page);
+  await fitView(page);
+}
+/** Where the only joint is, and its axis, as the panel says. */
+const placed = async (page: Page): Promise<string> => {
+  const origin = await Promise.all(['X', 'Y', 'Z'].map((axis) => page.locator(`.inspector input[aria-label="Origin ${axis}"]`).inputValue()));
+  const axis = await page.getByRole('radiogroup', { name: 'Axis' }).getByRole('radio', { checked: true }).textContent();
+  return [...origin, axis].join(' ');
+};
+
+test('a joint is put on the round shape under the pointer, with its axis', { tag: '@mouse' }, async ({ page }) => {
+  await barOnTrunk(page);
+  await page.getByRole('button', { name: 'On the child' }).click();
+  // On the bar's side, clear of the dots.
+  const [x, y] = await screenPoint(page, [42, 10, 60]);
+  await page.mouse.move(x, y);
+  await expect(page.getByText(/^Ø 40/)).toBeVisible();
+  await page.mouse.click(x, y);
+  await expect.poll(() => placed(page)).toBe('30 10 40 X');
+  await expect(page.getByText(/^Ø 40/)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'On the child' })).toBeVisible();
+});
+
+test('a finger puts a joint on a round shape when it lifts, and not when it slides away', { tag: '@touch' }, async ({ page }) => {
+  await barOnTrunk(page);
+  await page.getByRole('button', { name: 'On the child' }).tap();
+  const [x, y] = await screenPoint(page, [42, 10, 60]);
+  const touch = await fingers(page);
+  await touch.start([[x, y, 1]]);
+  await expect(page.getByText(/^Ø 40/)).toBeVisible();
+  await touch.move([[x + 60, y, 1]]);
+  await touch.end();
+  expect(await placed(page)).toBe('0 0 0 Z');
+  await touch.tap(x, y);
+  await expect.poll(() => placed(page)).toBe('30 10 40 X');
+});

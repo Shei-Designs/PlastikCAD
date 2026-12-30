@@ -31,6 +31,11 @@ export interface ViewerOptions {
   highlight: { matrix: Mat; size: Vec3 } | null;
   /** Points to pick from (Robot mode, placing a joint): dots at each, in the scene. */
   snaps: SnapPoint[] | null;
+  /**
+   * The object whose round shapes (shafts, bores, housings) can be picked too, as their middle and axis; `along`
+   * are the directions, in the design, that an axis nearly along one of them is taken to have exactly.
+   */
+  rounds: { node: string; along: Vec3[] } | null;
   /** The joint or sensor picked in Robot mode, drawn as a frame with its motion or view, with an arrow per axis to drag it by. */
   marker: Marker | null;
   /** The other joints and sensors, drawn small; a click on one picks it. */
@@ -106,6 +111,8 @@ export interface ViewItem {
   selected: boolean;
   /** Drawn faintly and ignored by picking: a shape being placed, or an object ghosted by the user (`node.ghost`, fainter still). */
   ghost?: boolean;
+  /** As faint as an object ghosted by the user, for as long as another is looked at by itself. */
+  faint?: boolean;
 }
 
 export interface ViewerEvents {
@@ -130,6 +137,8 @@ export interface ViewerEvents {
   onHandleClick(prompt: HandlePrompt | null): void;
   /** A snap point was clicked. */
   onSnapPick(index: number): void;
+  /** Robot mode: something round of the object in `rounds` was clicked. */
+  onRoundPick(point: SnapPoint): void;
   /** Robot mode: the picked joint or sensor is dragged to `origin` (design mm); `onMarkerDrop` ends the drag. */
   onMarkerMove(origin: Vec3): void;
   onMarkerDrop(): void;
