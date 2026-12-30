@@ -427,6 +427,24 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     await forward('+X').click();
     await expect(forward('+X')).toHaveAttribute('aria-checked', 'true');
     expect(await store(page, (m) => m.getState().doc.robot?.faces)).toEqual([1, 0, 0]);
+    // On wheels its type is asked in its place; a base bolted down moves on nothing.
+    const movesOn = page.getByRole('radiogroup', { name: 'Moves on' });
+    await expect(movesOn.getByRole('radio', { name: 'Legs or other' })).toBeChecked();
+    await movesOn.getByRole('radio', { name: 'Wheels' }).click();
+    await expect(page.getByRole('combobox', { name: 'Drive type' })).toHaveValue('differential');
+    await expect(page.getByRole('radiogroup', { name: 'Forward' })).toHaveCount(0);
+    await movesOn.getByRole('radio', { name: 'Legs or other' }).click();
+    const base = page.getByRole('radiogroup', { name: 'Base' });
+    await base.getByRole('radio', { name: 'Fixed' }).click();
+    await expect(movesOn).toHaveCount(0);
+    await base.getByRole('radio', { name: 'Free' }).click();
+    // What an export brings is set beside it, for the formats that have it.
+    const scripts = page.getByRole('checkbox', { name: 'Starter scripts' });
+    await expect(page.getByRole('checkbox', { name: 'Joint controllers' })).toBeChecked();
+    await expect(scripts).toHaveCount(0);
+    await store(page, (m) => m.setPrefs({ robotFormat: 'mjcf' }));
+    await scripts.uncheck();
+    expect(await store(page, (m) => m.getState().doc.robot?.scripts)).toBe(false);
     await page.getByRole('button', { name: 'Test drive' }).click();
     // The engine is fetched and the model built before the controls show.
     const hold = page.getByRole('button', { name: 'Hold in the air' });
