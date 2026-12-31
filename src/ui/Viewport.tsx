@@ -710,16 +710,30 @@ export function Viewport() {
     return out.size ? out : null;
   }, [driving, driven.tracks, doc.scene]);
   const belts = useMemo(() => (belted ? [...belted].map(([id, t]) => ({ id, ...t, travel: driven.belts.get(id) ?? 0 })) : null), [belted, driven.belts]);
-  const contacts = useMemo(() => (simFrames && prefs.robotContacts ? driven.contacts.map((c) => c.at) : null), [simFrames, prefs.robotContacts, driven.contacts]);
-  // The view follows a driving robot: it moves by what the base moved since the last frame, and comes back when the drive ends.
-  const followed = useRef<Vec3 | null>(null);
+  const contacts = useMemo(() => (simFrames && driven.dots ? driven.contacts.map((c) => c.at) : null), [simFrames, driven.dots, driven.contacts]);
+  // A drive begins looking at the middle of the plate, where the robot stands. From there, unless it is told not to, the
+  // view goes across the floor with the robot's base, never up or down with it. When the drive ends it looks where it did before.
+  const followed = useRef<{ start: Vec3; at: Vec3; follows: boolean; home: Vec3 } | null>(null);
   useEffect(() => {
     const at = simFrames ? driven.base?.pos ?? null : null;
-    const from = followed.current ?? [0, 0, 0];
-    const to = at ?? [0, 0, 0];
-    if (at || followed.current) viewer.current?.follow([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
-    followed.current = at;
-  }, [driven.base, simFrames]);
+    const v = viewer.current;
+    if (!v) return;
+    const was = followed.current;
+    const { follows } = driven;
+    if (!at) {
+      if (was) v.lookAt(was.home);
+      followed.current = null;
+      return;
+    }
+    if (!was) {
+      followed.current = { start: at, at, follows, home: v.lookAt([0, 0, 0]) };
+      return;
+    }
+    // Told to follow again, it goes to where the robot has got to.
+    if (follows && !was.follows) v.lookAt([at[0] - was.start[0], at[1] - was.start[1], 0]);
+    else if (follows) v.follow([at[0] - was.at[0], at[1] - was.at[1], 0]);
+    followed.current = { ...was, at, follows };
+  }, [driven, simFrames]);
   // The store's own state is the one these were read from: the snap points follow the same four things.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- joint, sensor and doc are not read here but say when the store's state, which is, has changed
   const snaps = useMemo(() => (jointPick ? jointSnaps(getState()) : null), [jointPick, joint, sensor, doc]);

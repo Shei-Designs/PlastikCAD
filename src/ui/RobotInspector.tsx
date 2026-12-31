@@ -1,7 +1,7 @@
 // The right panel in Robot mode: the robot itself while nothing is picked
 // (name, base link, what the checks found), a link's mass and collision
 // settings, or a joint's kind, place, axis and limits.
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { marked, plural, tr, trx } from '../i18n';
 import { rich } from '../i18n/rich';
@@ -81,7 +81,14 @@ function Select<T extends string>({ value, options, label, onChange, placeholder
   );
 }
 
+/** Whether a test drive is on, or its model being built: the robot is then driven as it was, not set up. */
+const isDriving = (): boolean => {
+  const { status } = sim.get();
+  return status === 'loading' || status === 'ready';
+};
+
 function Overview() {
+  const driving = useSyncExternalStore(sim.subscribe, isDriving);
   const { doc, robot, nodes, tree, props } = useRobot();
   // The robot is the base and whatever hangs from it; objects no joint reaches are not counted or weighed.
   const attached = tree.order.length ? nodes.filter((n) => tree.order.includes(n.id)) : nodes;
@@ -95,47 +102,52 @@ function Overview() {
       <header className="params-head">
         <div className="grow">
           <h1>{doc.name}</h1>
-          <p>{nodes.length ? tr('Pick a link or a joint on the left to set it up.') : tr('Every object in the design is a link.')}</p>
+          {!driving && <p>{nodes.length ? tr('Pick a link or a joint on the left to set it up.') : tr('Every object in the design is a link.')}</p>}
         </div>
       </header>
-      <fieldset className="group">
-        <legend>{tr('Robot')}</legend>
-        <div className="field">
-          <label>
-            {tr('Base link')}
-            <Hint text={tr('The link the rest hangs from: a body, a chassis, a mounting plate.')} />
-          </label>
-          <Select value={robot.root ?? ''} label={tr('Base link')} placeholder={tr('Choose an object…')} options={nodes.map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => setRobotRoot(id)} />
-        </div>
-        <div className="field inline">
-          <label>
-            {tr('Base')}
-            <Hint text={tr('Free: the robot stands on the floor and can drive or walk. Fixed: the base is bolted to the world, as an arm on a bench.')} />
-          </label>
-          <div className="segmented small" role="radiogroup" aria-label={tr('Base')}>
-            {(['free', 'fixed'] as const).map((b) => (
-              <button key={b} type="button" role="radio" aria-checked={robot.base === b} className={robot.base === b ? 'on' : ''} onClick={() => setBase(b)}>
-                {b === 'free' ? tr('Free') : tr('Fixed')}
-              </button>
-            ))}
-          </div>
-        </div>
-        <dl className="facts">
-          <div>
-            <dt>{tr('Links')}</dt>
-            <dd>{attached.length}</dd>
-          </div>
-          <div>
-            <dt>{tr('Joints')}</dt>
-            <dd>{robot.joints.length}</dd>
-          </div>
-          <div>
-            <dt>{tr('Mass')}</dt>
-            <dd>{nodes.length === 0 ? '–' : `${weighed ? '' : '≥ '}${grams(total)}`}</dd>
-          </div>
-        </dl>
-      </fieldset>
-      <Drive />
+      {/* Out of the way in a test drive: the room is the joints' sliders'. */}
+      {!driving && (
+        <>
+          <fieldset className="group">
+            <legend>{tr('Robot')}</legend>
+            <div className="field">
+              <label>
+                {tr('Base link')}
+                <Hint text={tr('The link the rest hangs from: a body, a chassis, a mounting plate.')} />
+              </label>
+              <Select value={robot.root ?? ''} label={tr('Base link')} placeholder={tr('Choose an object…')} options={nodes.map((n) => ({ value: n.id, label: n.name }))} onChange={(id) => setRobotRoot(id)} />
+            </div>
+            <div className="field inline">
+              <label>
+                {tr('Base')}
+                <Hint text={tr('Free: the robot stands on the floor and can drive or walk. Fixed: the base is bolted to the world, as an arm on a bench.')} />
+              </label>
+              <div className="segmented small" role="radiogroup" aria-label={tr('Base')}>
+                {(['free', 'fixed'] as const).map((b) => (
+                  <button key={b} type="button" role="radio" aria-checked={robot.base === b} className={robot.base === b ? 'on' : ''} onClick={() => setBase(b)}>
+                    {b === 'free' ? tr('Free') : tr('Fixed')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <dl className="facts">
+              <div>
+                <dt>{tr('Links')}</dt>
+                <dd>{attached.length}</dd>
+              </div>
+              <div>
+                <dt>{tr('Joints')}</dt>
+                <dd>{robot.joints.length}</dd>
+              </div>
+              <div>
+                <dt>{tr('Mass')}</dt>
+                <dd>{nodes.length === 0 ? '–' : `${weighed ? '' : '≥ '}${grams(total)}`}</dd>
+              </div>
+            </dl>
+          </fieldset>
+          <Drive />
+        </>
+      )}
       <Test />
     </>
   );
@@ -226,8 +238,6 @@ function Drive() {
 function Test() {
   const { doc, robot, nodes, problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
-  const contacts = useEditor((s) => s.prefs.robotContacts);
-  const contactsId = useId();
   const keyboard = useKeyboardAttached();
   useSyncExternalStore(sim.subscribe, sim.getRevision);
   const s = sim.get();
@@ -296,9 +306,17 @@ function Test() {
                 </>
               )}
             </dl>
-            <div className="field inline" title={tr('Shows where the robot touches the floor')}>
-              <label htmlFor={contactsId}>{tr('Contacts')}</label>
-              <input id={contactsId} className="switch" type="checkbox" role="switch" checked={contacts} onChange={(e) => setPrefs({ robotContacts: e.target.checked })} />
+            <div className="drive-switches">
+              <label title={tr('Shows where the robot touches the floor')}>
+                {tr('Contacts')}
+                <input className="switch" type="checkbox" role="switch" checked={s.dots} onChange={(e) => sim.showContacts(e.target.checked)} />
+              </label>
+              {robot.base === 'free' && (
+                <label title={tr('Keeps the view on the robot as it moves')}>
+                  {tr('Follow robot')}
+                  <input className="switch" type="checkbox" role="switch" checked={s.follows} onChange={(e) => sim.followRobot(e.target.checked)} />
+                </label>
+              )}
             </div>
           </div>
           {s.drive && !keyboard && (
