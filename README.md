@@ -583,7 +583,7 @@ in the design file and synced with it.
 - **Test drive.** *Test drive* in the overview builds the MuJoCo model of the
   robot as it stands and runs it on the plate (MuJoCo compiled to
   WebAssembly, in a worker), every link drawn where the simulation has it
-  and the view, on the middle of the plate at first, following the base across the floor unless *Follow robot* is off. Drive a rover with W A S D or the arrow
+  and the view, locked to the robot, which it turns about, unless *Follow robot* is off. Drive a rover with W A S D or the arrow
   keys (Q and E slide a mecanum robot sideways), or, where no keyboard is
   attached, with the two pads that appear on the plate: the left one drives
   (and slides a mecanum robot), the right one turns, each as far as it is

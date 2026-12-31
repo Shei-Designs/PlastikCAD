@@ -35,6 +35,8 @@ interface SimState {
   frames: Map<string, Mat>;
   /** The base's place, mm, and its turn about Z, degrees. */
   base: { pos: Vec3; yaw: number } | null;
+  /** Where the base was as the drive began, mm: how far it moved is from there. */
+  began: Vec3 | null;
   /** The controls the model offers: servos by the design joint they move, motors by theirs. */
   actuators: (SimActuator & { jointId: string | null })[];
   drive: DriveSpec | null;
@@ -78,7 +80,7 @@ const DRIVE_KEYS: Record<string, string> = {
   e: 'slide-right',
 };
 
-const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, dots: true, follows: true, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
+const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, began: null, actuators: [], drive: null, dots: true, follows: true, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
 
 /** The transform taking a link from where it is designed to where the simulation has its body: a turn by the quaternion about the body's frame origin, and a move. */
 export function frameOf(poses: Float64Array, at: number, origin: Vec3): Mat {
@@ -360,7 +362,7 @@ class SimStore {
           const link = this.bodies.get(this.bodyOrder[message.contacts[i + 3]])?.node ?? null;
           contacts.push({ at: [message.contacts[i] / M, message.contacts[i + 1] / M, message.contacts[i + 2] / M], link });
         }
-        this.set({ frames, base, time: message.time, readings, contacts, faults: this.watch.see(frames, message.time), belts: this.beltWatch.see(message.poses) });
+        this.set({ frames, base, began: this.state.began ?? base?.pos ?? null, time: message.time, readings, contacts, faults: this.watch.see(frames, message.time), belts: this.beltWatch.see(message.poses) });
         break;
       }
       case 'error':

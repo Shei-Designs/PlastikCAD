@@ -506,8 +506,13 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     expect(await store(page, (m) => m.getState().doc.robot?.scripts)).toBe(false);
     // The design is looked at from somewhere of its own.
     const looksAt = async () => (await viewState(page)).target;
+    await fitView(page);
+    const middle = (await looksAt())[2];
+    await store(page, (m) => m.select([m.getState().doc.scene.find((n) => n.name.startsWith('Lower leg'))!.id]));
+    await fitView(page);
+    await store(page, (m) => m.select([]));
     const designView = await looksAt();
-    expect(Math.abs(designView[2])).toBeGreaterThan(5);
+    expect(Math.abs(designView[2] - middle)).toBeGreaterThan(10);
     await page.getByRole('button', { name: 'Test drive' }).click();
     // The engine is fetched and the model built before the controls show.
     // The dots where it touches the floor are on until turned off.
@@ -519,9 +524,9 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     const setUp = page.locator('.inspector').getByRole('radiogroup', { name: /^(Base|Moves on|Forward)$/ });
     await expect(setUp).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Base link' })).toHaveCount(0);
-    // The view is on the middle of the plate, and stays on the floor as the robot settles; standing, it drifts by less than this.
+    // The view is on the robot's middle; standing, it drifts by less than this.
     const start = await looksAt();
-    expect(Math.abs(start[2])).toBe(0);
+    expect(Math.abs(start[2] - middle)).toBeLessThan(3);
     expect(Math.hypot(start[0], start[1])).toBeLessThan(5);
     // How it goes is said over the sliders, the picture's own pace with it.
     const facts = page.locator('.inspector .drive-facts');
@@ -584,16 +589,40 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     const away = ([x, y]: number[]) => Math.hypot(x, y);
     await page.keyboard.down('w');
     await expect.poll(async () => away(await looksAt())).toBeGreaterThan(100);
+    // Locked to the rover the view only turns about it: neither the middle button nor a view of the bar takes it off.
+    const box = (await page.locator('.canvas-host').boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    const drag = async (button: 'middle' | 'right') => {
+      await page.mouse.move(cx, cy);
+      await page.mouse.down({ button });
+      await page.mouse.move(cx + 150, cy + 60, { steps: 4 });
+      await page.mouse.up({ button });
+    };
+    // Off the rover's line, which runs along Y: the lock keeps the view on it.
+    const aside = async () => Math.abs((await looksAt())[0]);
+    await drag('middle');
+    expect(await aside()).toBeLessThan(20);
+    const turned = (await viewState(page)).azimuth;
+    await drag('right');
+    await expect.poll(async () => Math.abs((await viewState(page)).azimuth - turned)).toBeGreaterThan(0.1);
+    expect(await aside()).toBeLessThan(20);
+    await page.getByRole('button', { name: 'Side', exact: true }).click();
+    await expect.poll(async () => Math.abs((await viewState(page)).azimuth)).toBeLessThan(0.01);
+    expect(await aside()).toBeLessThan(20);
     // Left alone, the view stays where it is while the rover drives on.
     await follow.uncheck();
     const left = await looksAt();
+    expect(left[2]).toBeGreaterThan(10);
     const from = (await testDrive(page)).time;
     await expect.poll(async () => (await testDrive(page)).time).toBeGreaterThan(from + 1);
     expect(await looksAt()).toEqual(left);
-    // Followed again, it goes to where the rover has got to, still on the floor.
+    // It is the user's to move.
+    await drag('middle');
+    await expect.poll(async () => (await looksAt())[1]).not.toBeCloseTo(left[1], 0);
+    // Followed again, it goes to where the rover has got to, as high as before.
     await follow.check();
     await expect.poll(async () => away(await looksAt())).toBeGreaterThan(away(left) + 50);
-    expect(Math.abs((await looksAt())[2])).toBe(0);
+    expect((await looksAt())[2]).toBeCloseTo(left[2], 1);
     await page.keyboard.up('w');
     await page.locator('.mode-bar').getByRole('button', { name: 'Stop' }).click();
     await expect.poll(looksAt).toEqual(home);

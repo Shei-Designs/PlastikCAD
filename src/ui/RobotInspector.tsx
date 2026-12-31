@@ -297,7 +297,7 @@ function Test() {
                 <>
                   <div>
                     <dt>{tr('Moved')}</dt>
-                    <dd>{distance(Math.hypot(s.base.pos[0], s.base.pos[1]), unit)}</dd>
+                    <dd>{distance(Math.hypot(s.base.pos[0] - (s.began?.[0] ?? 0), s.base.pos[1] - (s.began?.[1] ?? 0)), unit)}</dd>
                   </div>
                   <div>
                     <dt>{tr('Heading')}</dt>
@@ -312,7 +312,7 @@ function Test() {
                 <input className="switch" type="checkbox" role="switch" checked={s.dots} onChange={(e) => sim.showContacts(e.target.checked)} />
               </label>
               {robot.base === 'free' && (
-                <label title={tr('Keeps the view on the robot as it moves')}>
+                <label title={tr('Locks the view to the robot as it moves')}>
                   {tr('Follow robot')}
                   <input className="switch" type="checkbox" role="switch" checked={s.follows} onChange={(e) => sim.followRobot(e.target.checked)} />
                 </label>
