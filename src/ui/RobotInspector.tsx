@@ -1,7 +1,7 @@
 // The right panel in Robot mode: the robot itself while nothing is picked
 // (name, base link, what the checks found), a link's mass and collision
 // settings, or a joint's kind, place, axis and limits.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { marked, plural, tr, trx } from '../i18n';
 import { rich } from '../i18n/rich';
@@ -227,14 +227,12 @@ function Test() {
   const { doc, robot, nodes, problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
   const contacts = useEditor((s) => s.prefs.robotContacts);
+  const contactsId = useId();
   const keyboard = useKeyboardAttached();
   useSyncExternalStore(sim.subscribe, sim.getRevision);
   const s = sim.get();
   const stopped = problems.some((p) => p.level === 'error');
   const servos = s.actuators.filter((a) => a.kind === 'servo');
-  // The links touching the floor at this moment, in the design's order so that the line does not shuffle.
-  const touching = new Set(s.contacts.map((c) => c.link));
-  const on = nodes.filter((n) => touching.has(n.id));
   const jointOf = (id: string | null) => robot.joints.find((j) => j.id === id);
   return (
     <fieldset className="group">
@@ -273,17 +271,36 @@ function Test() {
       )}
       {s.status === 'ready' && (
         <>
-          <div className="chip-row">
-            {s.floating && (
-              <button type="button" className={s.held ? 'chip on' : 'chip'} aria-pressed={s.held} title={s.held ? tr('Lets the robot go, back at its start') : tr('Holds the base still in the air, clear of the floor')} onClick={() => sim.hold(!s.held)}>
-                {tr('Hold in the air')}
-              </button>
-            )}
-            <button type="button" className={contacts ? 'chip on' : 'chip'} aria-pressed={contacts} title={tr('Shows where the robot touches the floor')} onClick={() => setPrefs({ robotContacts: !contacts })}>
-              {tr('Contacts')}
-            </button>
+          <div className="drive-facts">
+            <dl>
+              <div>
+                <dt>{tr('Time')}</dt>
+                <dd>{formatNumber(s.time, 1)} s</dd>
+              </div>
+              <div title={tr('Pictures of the robot drawn each second')}>
+                <dt>{tr('FPS')}</dt>
+                <dd>
+                  <FrameRate />
+                </dd>
+              </div>
+              {robot.base === 'free' && s.base && (
+                <>
+                  <div>
+                    <dt>{tr('Moved')}</dt>
+                    <dd>{distance(Math.hypot(s.base.pos[0], s.base.pos[1]), unit)}</dd>
+                  </div>
+                  <div>
+                    <dt>{tr('Heading')}</dt>
+                    <dd>{formatNumber(s.base.yaw, 0)}°</dd>
+                  </div>
+                </>
+              )}
+            </dl>
+            <div className="field inline" title={tr('Shows where the robot touches the floor')}>
+              <label htmlFor={contactsId}>{tr('Contacts')}</label>
+              <input id={contactsId} className="switch" type="checkbox" role="switch" checked={contacts} onChange={(e) => setPrefs({ robotContacts: e.target.checked })} />
+            </div>
           </div>
-          {contacts && on.length > 0 && <p className="export-note">{tr('On the floor: {names}', { names: on.map((n) => n.name).join(', ') })}</p>}
           {s.drive && !keyboard && (
             <p className="export-note">{s.drive.kind === 'mecanum' ? tr('Drive and slide with the left pad; turn with the right one.') : tr('Drive with the left pad; turn with the right one.')}</p>
           )}
@@ -325,28 +342,35 @@ function Test() {
               })}
             </ul>
           )}
-          <dl className="facts">
-            <div>
-              <dt>{tr('Time')}</dt>
-              <dd>{formatNumber(s.time, 1)} s</dd>
-            </div>
-            {robot.base === 'free' && s.base && (
-              <>
-                <div>
-                  <dt>{tr('Moved')}</dt>
-                  <dd>{distance(Math.hypot(s.base.pos[0], s.base.pos[1]), unit)}</dd>
-                </div>
-                <div>
-                  <dt>{tr('Heading')}</dt>
-                  <dd>{formatNumber(s.base.yaw, 0)}°</dd>
-                </div>
-              </>
-            )}
-          </dl>
         </>
       )}
     </fieldset>
   );
+}
+
+/** How often the picture of the robot moves on, counted over half a second at a time; a dash while time stands still. */
+function FrameRate() {
+  const [rate, setRate] = useState<number | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    let drawn = 0;
+    let since = performance.now();
+    let last = sim.get().time;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      // Several steps of the simulation between two pictures are one picture.
+      const { time } = sim.get();
+      if (time !== last) drawn++;
+      last = time;
+      if (now - since < 500) return;
+      setRate(drawn > 0 ? Math.round((drawn * 1000) / (now - since)) : null);
+      drawn = 0;
+      since = now;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <>{rate ?? '–'}</>;
 }
 
 /** How far the robot drove: whole millimeters, meters from a thousand of them on, or inches. */

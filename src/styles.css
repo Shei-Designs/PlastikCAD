@@ -3031,6 +3031,39 @@ kbd {
   font-size: 12px;
 }
 
+/* How the test drive goes, in one block over the joints' sliders: its figures side by side, then the contacts switch. */
+.drive-facts {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drive-facts dl {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.drive-facts dt {
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-facts dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.drive-facts .field {
+  margin: 0;
+}
+
 /* ---------- structure graph ---------- */
 
 /* The structure outline: rows with a colour dot, each grouping's parts indented beneath it on a guide line. */

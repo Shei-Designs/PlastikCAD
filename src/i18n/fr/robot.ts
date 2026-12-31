@@ -113,7 +113,9 @@ export const robot: Catalog = {
   Drive: 'Piloter',
   Turn: 'Tourner',
   Time: 'Temps',
-  Moved: 'Déplacement',
+  FPS: 'IPS',
+  'Pictures of the robot drawn each second': 'Images du robot affichées par seconde',
+  Moved: 'Distance',
   Heading: 'Cap',
 
   // A link (RobotInspector.tsx)
@@ -151,12 +153,8 @@ export const robot: Catalog = {
   "Sets where the collision shape's center is, from the object's origin along its own axes ({unit}).": 'Définit le centre de la forme de collision, depuis l’origine de l’objet et selon ses propres axes ({unit}).',
   "Fits the shape to the object's box again": 'Ajuste de nouveau la forme à la boîte de l’objet',
   'Fit to the object': 'Ajuster à l’objet',
-  'Hold in the air': 'Tenir en l’air',
   Contacts: 'Contacts',
-  'On the floor: {names}': 'Au sol\u00a0: {names}',
   'Shows where the robot touches the floor': 'Affiche les points où le robot touche le sol',
-  'Holds the base still in the air, clear of the floor': 'Tient la base immobile en l’air, à l’écart du sol',
-  'Lets the robot go, back at its start': 'Lâche le robot, de retour à son départ',
   Command: 'Commande',
   Torque: 'Couple',
   Force: 'Force',
