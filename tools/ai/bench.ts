@@ -297,8 +297,9 @@ export class Bench {
               else throw new Wrong('this kind of object has no settings');
             }
             if (letters && next.type === 'text') {
-              const natural = letters.natural;
-              next = { ...next, text: String(args.text), natural, size: natural.map((s, i) => (s * n.size[i]) / next.natural[i]) as Vec3 };
+              const { natural } = letters;
+              const was = next.natural;
+              next = { ...next, text: String(args.text), natural, size: natural.map((s, i) => (s * n.size[i]) / was[i]) as Vec3 };
             }
             if (args.size) next.size = sizeVec(args.size);
             if (args.scale) next.size = next.size.map((s) => s * number(args.scale, 'scale')) as Vec3;
