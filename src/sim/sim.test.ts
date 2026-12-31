@@ -700,15 +700,15 @@ describe('the arm', () => {
 const bodyHeight = (doc: Doc): number => doc.scene.find((n) => n.id === doc.robot!.root)!.pos[2] / 1000;
 
 describe('a light leg with a strong motor', () => {
-  it('goes where it is told and stands still there, held in the air', () => {
+  it('goes where it is told and stands still there, clear of the floor', () => {
     // A 5 kg body and a 20 g calf: the knee is fitted to the body it carries, hundreds of times the calf.
     const doc = emptyDoc();
     const box = (id: string, z: number, size: [number, number, number]): SceneNode => ({ id, name: id, type: 'shape', shape: 'box', params: {}, pos: [0, 0, z], rot: [0, 0, 0], size, hole: false, color: '#888888' });
     doc.scene = [box('trunk001', 300, [300, 200, 100]), box('calf0001', 200, [10, 10, 100])];
     const weighing = (node: string, grams: number) => ({ ...defaultLink(node), mass: { kind: 'measured' as const, grams } });
     doc.robot = { ...emptyRobot(), root: 'trunk001', links: [weighing('trunk001', 5000), weighing('calf0001', 20)], joints: [{ ...defaultJoint('knee0001', 'knee', 'trunk001', 'calf0001', [0, 0, 50]), axis: [0, 1, 0], effort: 36, velocity: 90, damping: 1.1 }] };
-    const { sim } = simulate(doc);
-    sim.hold(true);
+    // Without gravity the robot floats where it was built, its base as free as ever.
+    const { sim } = simulate(doc, (xml) => xml.replace('gravity="0 0 -9.81"', 'gravity="0 0 0"'));
     for (const to of [0.5, 0]) {
       sim.setTarget('knee_servo', to);
       sim.step(1.5);
@@ -744,46 +744,6 @@ describe('the quadruped', () => {
     // The base's frame is in the body, as high as the design has it; it stays there as long as the legs hold.
     expect(Math.abs(position(sim, base)[2] - bodyHeight(doc))).toBeLessThan(0.01);
     for (const leg of ['front_left', 'rear_right']) expect(Math.abs(sim.jointValue(`Knee_${leg}`))).toBeLessThan(0.2);
-    sim.dispose();
-  });
-
-  it('hangs still in the air while held, its legs swinging free, and starts again on the floor when let go', () => {
-    const doc = make('quadruped');
-    const { sim, base } = simulate(doc);
-    expect(sim.floating).toBe(true);
-    sim.step(0.5);
-    const stood = position(sim, base);
-    sim.hold(true);
-    const hung = position(sim, base);
-    // Level over where it began, and well clear of the floor.
-    expect(hung[2]).toBeGreaterThan(stood[2] + 0.05);
-    expect(Math.hypot(hung[0], hung[1])).toBeLessThan(1e-6);
-    // Every joint thrown as far as it goes: the base does not move a hair, and nothing reaches the floor.
-    for (const a of sim.actuators) sim.setTarget(a.name, a.max);
-    sim.step(1.5);
-    expect(position(sim, base)).toEqual(hung);
-    expect(Math.abs(sim.jointValue('Knee_front_left'))).toBeGreaterThan(1);
-    expect(sim.touchForces(['Foot_front_left', 'Foot_rear_right'])).toEqual(new Float32Array([0, 0]));
-    expect(sim.floorContacts().length).toBe(0);
-    // A reset leaves it hanging, at its start.
-    sim.reset();
-    expect(position(sim, base)).toEqual(hung);
-    expect(Math.abs(sim.jointValue('Knee_front_left'))).toBeLessThan(1e-6);
-    // Let go and started again, it stands where it stood.
-    sim.hold(false);
-    sim.reset();
-    sim.step(0.5);
-    expect(Math.abs(position(sim, base)[2] - stood[2])).toBeLessThan(0.005);
-    sim.dispose();
-  });
-
-  it('has nothing to hold on an arm bolted down', () => {
-    const { sim, base } = simulate(make('arm'));
-    expect(sim.floating).toBe(false);
-    const at = position(sim, base);
-    sim.hold(true);
-    sim.step(0.2);
-    expect(position(sim, base)).toEqual(at);
     sim.dispose();
   });
 

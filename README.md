@@ -588,16 +588,15 @@ in the design file and synced with it.
   attached, with the two pads that appear on the plate: the left one drives
   (and slides a mecanum robot), the right one turns, each as far as it is
   pushed. Move an arm's servos with a
-  slider each, and read the time, the distance moved and the heading. A line
+  slider each, and read the time, the frames drawn a second, the distance
+  moved and the heading over them. A line
   round the plate and a bar at its top say that it is the drive you see and
-  not the design; the bar's *Pause*, *Reset* and *Stop* do what they say. *Hold in the air*, for a robot whose
-  base is free, pins the base clear of the floor so that a walker's legs can
-  be swung through their ranges without it falling; let go, it starts again
-  from its start pose. The drive watches what the links
+  not the design; the bar's *Pause*, *Reset* and *Stop* do what they say.
+  The drive watches what the links
   collide as: a link that stands on its collision shape clear of the floor,
   or sinks into the floor because the shape is smaller than it or missing,
   is named under the controls. *Contacts* draws a dot wherever the robot
-  touches the floor and names the links that touch it, so that a robot
+  touches the floor, so that a robot
   standing on a shin where a foot was meant shows at once. The sensors ride their links while it
   drives, a lidar's rays reach to whatever they measure, a touch sensor's
   pad lights while it presses on something and a picked camera's picture

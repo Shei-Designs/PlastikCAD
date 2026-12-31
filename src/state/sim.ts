@@ -38,10 +38,6 @@ interface SimState {
   /** The controls the model offers: servos by the design joint they move, motors by theirs. */
   actuators: (SimActuator & { jointId: string | null })[];
   drive: DriveSpec | null;
-  /** The base is free to move, and so can be held in the air. */
-  floating: boolean;
-  /** The base is held still in the air, for the joints to move without the robot falling. */
-  held: boolean;
   /** The servo targets as set, radians or meters. */
   targets: Map<string, number>;
   /** The rover command as held. */
@@ -78,7 +74,7 @@ const DRIVE_KEYS: Record<string, string> = {
   e: 'slide-right',
 };
 
-const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, floating: false, held: false, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
+const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
 
 /** The transform taking a link from where it is designed to where the simulation has its body: a turn by the quaternion about the body's frame origin, and a move. */
 export function frameOf(poses: Float64Array, at: number, origin: Vec3): Mat {
@@ -226,13 +222,6 @@ class SimStore {
     this.set({ time: 0, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, faults: this.watch.clear(), belts: this.beltWatch.clear() });
   }
 
-  /** Holds the base still in the air, or lets it go: let go, the robot starts again from its start pose. */
-  hold(on: boolean): void {
-    if (this.state.status !== 'ready' || !this.state.floating || on === this.state.held) return;
-    this.send({ type: 'hold', on });
-    this.set(on ? { held: true } : { held: false, time: 0, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, faults: this.watch.clear(), belts: this.beltWatch.clear() });
-  }
-
   /** A rover's command, each part -1..1. */
   drive(forward: number, turn: number, side = 0): void {
     if (this.state.status !== 'ready' || !this.state.drive) return;
@@ -329,7 +318,7 @@ class SimStore {
           this.beltTracks.map(({ name, ...t }) => ({ ...t, body: message.bodies.indexOf(name), wheels: beltWheels(message.bodies, name, (b) => this.bodies.has(b)) })).filter((t) => t.body >= 0 && t.wheels.length > 0),
         );
         const actuators = message.actuators.map((a) => ({ ...a, jointId: this.jointIds.get(a.joint) ?? null }));
-        this.set({ status: 'ready', error: null, actuators, running: false, time: 0, floating: message.floating, held: false });
+        this.set({ status: 'ready', error: null, actuators, running: false, time: 0 });
         // Time runs as soon as the model stands: a rover settles onto its wheels and waits for the keys.
         this.setRunning(true);
         break;

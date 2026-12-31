@@ -464,7 +464,7 @@ test.describe("a joint's start", { tag: '@mouse' }, () => {
 });
 
 test.describe('the test drive', { tag: '@mouse' }, () => {
-  test('holds a walker in the air and lets it go', async ({ page }) => {
+  test('runs a walker, says how it goes at the top of the panel, and stops', async ({ page }) => {
     await openApp(page);
     // The reference quadruped, read here and handed to the page: the built app does not serve the repository.
     const bytes = [...readFileSync(new URL('../fixtures/robots/quadruped.plastikcad', import.meta.url))];
@@ -506,21 +506,19 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     expect(await store(page, (m) => m.getState().doc.robot?.scripts)).toBe(false);
     await page.getByRole('button', { name: 'Test drive' }).click();
     // The engine is fetched and the model built before the controls show.
-    const hold = page.getByRole('button', { name: 'Hold in the air' });
-    await expect(hold).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
-    await hold.click();
-    await expect(hold).toHaveAttribute('aria-pressed', 'true');
-    await hold.click();
-    await expect(hold).toHaveAttribute('aria-pressed', 'false');
     // The dots where it touches the floor are on until turned off, and stay as set.
-    const contacts = page.getByRole('button', { name: 'Contacts' });
-    await expect(contacts).toHaveAttribute('aria-pressed', 'true');
-    // It stands on its four lower legs, and the line says so.
-    await expect(page.locator('.inspector').getByText(/^On the floor: (Lower leg [a-z ]+(, )?){4}$/)).toBeVisible();
-    await contacts.click();
-    await expect(contacts).toHaveAttribute('aria-pressed', 'false');
+    const contacts = page.getByRole('switch', { name: 'Contacts' });
+    await expect(contacts).toBeChecked({ timeout: 30_000 });
+    await contacts.uncheck();
     await expect.poll(() => store(page, (m) => m.getState().prefs.robotContacts)).toBe(false);
-    await contacts.click();
+    await contacts.check();
+    // How it goes is said over the sliders, the picture's own pace with it.
+    const facts = page.locator('.inspector .drive-facts');
+    await expect(facts.locator('dt')).toHaveText(['Time', 'FPS', 'Moved', 'Heading']);
+    await expect(facts.locator('dd').nth(1)).toHaveText(/^[1-9]\d*$/);
+    const under = (await facts.boundingBox())!;
+    const slider = (await page.locator('.inspector input[type="range"]').first().boundingBox())!;
+    expect(slider.y).toBeGreaterThan(under.y + under.height);
     // The plate says it shows the drive and not the design, whatever is picked, until it is stopped.
     const bar = page.locator('.mode-bar');
     const frame = page.locator('.mode-frame');
@@ -529,19 +527,20 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     const time = () => testDrive(page).then((d) => d.time);
     await bar.getByRole('button', { name: 'Pause' }).click();
     await expect(bar).toContainText('Paused');
+    await expect(facts.locator('dd').nth(1)).toHaveText('–');
     await bar.getByRole('button', { name: 'Reset' }).click();
     await expect.poll(time).toBe(0);
     await bar.getByRole('button', { name: 'Run' }).click();
     await expect.poll(time).toBeGreaterThan(0);
     await store(page, (m) => m.select([m.getState().doc.scene[0].id]));
-    await expect(hold).toHaveCount(0);
+    await expect(contacts).toHaveCount(0);
     await expect(bar).toContainText('Test drive');
     await bar.getByRole('button', { name: 'Stop' }).click();
     await expect(bar).toHaveCount(0);
     await expect(frame).toHaveCount(0);
     await store(page, (m) => m.select([]));
     await expect(page.getByRole('button', { name: 'Test drive' })).toBeVisible();
-    await expect(hold).toHaveCount(0);
+    await expect(contacts).toHaveCount(0);
   });
   test('says when a link stands on a collision shape larger than it', async ({ page }) => {
     await openApp(page);
@@ -854,8 +853,7 @@ test.describe('a rover on tracks', { tag: '@mouse' }, () => {
     // The test drive takes the robot as it is: it loads, and the robot stands on its tracks.
     await store(page, (m) => m.select([]));
     await page.getByRole('button', { name: 'Test drive' }).click();
-    const hold = page.getByRole('button', { name: 'Hold in the air' });
-    await expect(hold).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
+    await expect(page.getByRole('switch', { name: 'Contacts' })).toBeVisible({ timeout: 30_000 });
   });
 
   test('its belts are seen to run in the test drive: ahead, back, and opposite ways in a turn', async ({ page, errors }) => {
