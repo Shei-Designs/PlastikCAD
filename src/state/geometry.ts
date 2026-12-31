@@ -5,6 +5,8 @@ import { geomKey, textAssetKey } from '../model/geomKey';
 import { apply, boxBounds, emptyBounds, expandBounds, nodeMatrix, squareTurn } from '../model/math';
 import type { Bounds } from '../model/math';
 import type { Asset, Scene, SceneNode, TextNode } from '../model/types';
+import { blocksOf, boundsOfBlocks, boundsOfCorners } from '../geometry/extents';
+import type { Blocks } from '../geometry/extents';
 import { fontReady, loadFont, outlineOf } from '../text/fonts';
 import { Cancelled, GeometryClient } from '../worker/client';
 import type { BuildResult } from '../worker/protocol';
@@ -30,6 +32,8 @@ class GeometryStore {
   private listeners = new Set<() => void>();
   private revision = 0;
   private tight = new WeakMap<SceneNode, { result: BuildResult; bounds: Bounds }>();
+  /** The corners of meshes measured turned, sorted for the next time; null for one measured once so far. */
+  private blocks = new WeakMap<BuildResult, Blocks | null>();
   private wanted: { nodes: Scene; assets: Record<string, Asset> } | null = null;
   private fetching = new Set<string>();
   /** Nodes with a build under way, by id, and the key of it; a newer key for the same node waits its turn. */
@@ -216,8 +220,8 @@ class GeometryStore {
     const cached = this.tight.get(node);
     if (cached && cached.result === entry.result) return cached.bounds;
     const m = nodeMatrix(node);
-    const bounds = emptyBounds();
     if (squareTurn(node.rot)) {
+      const bounds = emptyBounds();
       // Square to the axes, the kernel's own (double precision) box maps corner to corner. The
       // drawn mesh is single precision, and a bound off by a hair means a face missed by a hair.
       const { min, max } = entry.result.bounds;
@@ -227,17 +231,13 @@ class GeometryStore {
     }
     const p = entry.result.render.positions;
     if (p.length === 0) return boxBounds(node);
-    // Written out rather than calling apply(): imported meshes have millions of corners.
-    const { min, max } = bounds;
-    for (let i = 0; i < p.length; i += 3) {
-      for (let r = 0; r < 3; r++) {
-        const v = m[r] * p[i] + m[3 + r] * p[i + 1] + m[6 + r] * p[i + 2] + m[9 + r];
-        if (v < min[r]) min[r] = v;
-        if (v > max[r]) max[r] = v;
-      }
-    }
-    this.tight.set(node, { result: entry.result, bounds });
-    return bounds;
+    // A mesh measured turned once may never be again; one measured twice is on the move (a drag, the test drive), and is worth sorting.
+    let blocks = this.blocks.get(entry.result);
+    if (blocks === null) this.blocks.set(entry.result, (blocks = blocksOf(p)));
+    else if (!blocks) this.blocks.set(entry.result, null);
+    const turned = blocks ? boundsOfBlocks(blocks, m) : boundsOfCorners(p, m);
+    this.tight.set(node, { result: entry.result, bounds: turned });
+    return turned;
   }
 
   private start(id: string, key: string, node: SceneNode): void {
