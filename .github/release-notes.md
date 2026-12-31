@@ -1,17 +1,34 @@
 PlastikCAD is a desktop app for fast solid modeling of 3D parts and robots: drop shapes and parametric parts on the plate, turn some into holes and group them into a part; give the parts joints, motors and sensors and they are a robot to test-drive and export for a simulator. It runs locally; nothing of yours leaves your machine unless you link a Google Drive. Free software under the GPL-3.0.
 
-## New in 0.4.0
+## New in 0.5.0
 
-- **Round edges…** in an object's panel shows its edges on the plate: click the ones to round or chamfer and set the size. Works on shapes, parts, groups and closed imported meshes. The edges keep their size when the object is resized, and can be changed or made sharp again at any time. STEP exports carry them as true surfaces where the solid allows.
-- **Intersect**, beside *Group* in the toolbar, makes one object of what the selected solids share. It is a group with a setting: change it to *Merge*, edit inside it or take it apart when you like.
-- **The bar over the plate** wraps in a narrow window, where it used to run under the side panels.
+**Modeling**
 
-A design with rounded edges or an intersection is refused by earlier versions, which offer to open a copy without them.
+- **Fillet / Chamfer** (was *Round edges…*) has *Select all*, smooth corners where filleted edges meet, and can finish the edges an earlier chamfer made. Edges with no room for it are drawn faint and left alone. It is several times faster on detailed meshes.
+- **Repair mesh** closes an imported mesh that has gaps or holes, so it can be cut, filleted and weighed as a solid. It shows what would fill a wide hole and asks first.
+- **Bar**, a new part beside *Pipe*: round or rectangular, straight or with up to six bends. A pipe whose wall reaches the middle is now solid, with no pinhole left.
+- **Origins**: put an object's origin on any point, turn the object about it, and line objects up by their origins.
+- **Align** sets objects side by side in one click, by the bars at the ends of its lines.
+- **Groups** can hold imported meshes that are not watertight.
+- **The arrow keys** move objects the way the view shows them. *Alt* with an arrow no longer aligns.
+- **A bar over the plate** says which mode you are in, with its buttons beside it.
+
+**Robots**
+
+- **Joints on round shapes**: point at a shaft, hole or housing of a mesh, and the joint takes its center and axis.
+- **Several links or joints at once**: pick them together and set their mass, collision shape, limits or motor in one step.
+- **Grouping keeps the joints** of the objects in the group.
+- **The checks** are a list over the plate that goes to each object, instead of a column of repeated warnings.
+- **The test drive** is smooth with detailed meshes, keeps the robot steady and on the floor, and has a panel of its own: time, frames a second, distance and heading over the joints' sliders. *Follow robot* locks the view to the robot. The floors with bumps, a slope and steps are gone.
+- **Exports**: motors carry the inertia of their rotors, and the MuJoCo starter scripts begin from the robot's start pose. A policy trained with an earlier `env.py` needs that `env.py`.
+- **URDF import** places Collada meshes the way ROS does.
+
+A design with a bar, smooth corners, a second set of finished edges or an origin of its own is refused by earlier versions, which offer to open a copy without them. Designs saved by any earlier release open as they are. Files under the app's former name (`.bashcad`) are no longer opened: open them once in 0.4.0 and save them there first.
 
 ## What's in it
 
-- **Shapes and holes** – boxes, cylinders, wedges, domes and more; any object adds material or cuts it away, a group can keep only what its solids share, picked edges can be rounded or chamfered, and groups never bake anything in.
-- **Parametric parts** – spur, helical, herringbone, ring, rack, bevel and worm gears with a throated worm wheel, timing pulleys, belts and sprockets, wheels and tracks, metric and inch screws and nuts, screw holes and bearing seats that cut their own fit, aluminium rails, pipes and ducts, fan cutouts, panel connectors, motor mounts, and dev boards (Raspberry Pi, Arduino, ESP32, Jetson) with their holes and sockets.
+- **Shapes and holes** – boxes, cylinders, wedges, domes and more; any object adds material or cuts it away, a group can keep only what its solids share, picked edges can be filleted or chamfered, and groups never bake anything in.
+- **Parametric parts** – spur, helical, herringbone, ring, rack, bevel and worm gears with a throated worm wheel, timing pulleys, belts and sprockets, wheels and tracks, metric and inch screws and nuts, screw holes and bearing seats that cut their own fit, aluminium rails, pipes, bars and ducts, fan cutouts, panel connectors, motor mounts, and dev boards (Raspberry Pi, Arduino, ESP32, Jetson) with their holes and sockets.
 - **Mating wizard** – pick a gear and add its mate (gear, ring, rack, worm wheel or bevel pair), the other pulley or sprocket of a belt or chain drive, or the sun and planets of a ring gear, with a live preview, meshed and placed at the right centre distance.
 - **Array** – a panel that copies the selection in a row, a grid or a circle, and stays open while you turn the view.
 - **Text** – seven print-friendly fonts, in Latin, Cyrillic, Greek and Vietnamese, bent round a cylinder or laid along an arc.
