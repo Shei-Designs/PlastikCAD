@@ -214,23 +214,20 @@ export class Viewer {
     this.rig.animateTo(this.rig.poseFor(VIEW_DIRECTIONS[preset]));
   }
 
-  /** Carries the view along by `delta` (mm), as a camera following a driving robot: the view keeps its angle and distance. */
-  follow(delta: Vec3): void {
-    if (!this.ok || this.disposed || this.rig.animating) return;
-    const d = new Vector3(...delta);
-    this.controls.target.add(d);
-    this.camera.position.add(d);
-    this.controls.update();
-    this.requestRender();
+  /** Locks the view to a point, as to a robot that drives: called again as the point moves. Null lets the view go. */
+  lock(point: Vec3 | null): void {
+    if (!this.ok || this.disposed) return;
+    this.rig.lock(point && new Vector3(...point));
   }
 
   /** Brings a point to the middle of the view at once, its angle and distance kept; the point it looked at before. */
   lookAt(point: Vec3): Vec3 {
     if (!this.ok || this.disposed) return [0, 0, 0];
     this.rig.halt();
-    const { x, y, z } = this.controls.target;
-    this.follow([point[0] - x, point[1] - y, point[2] - z]);
-    return [x, y, z];
+    const was = this.controls.target.toArray();
+    this.rig.applyPose({ ...this.rig.currentPose(), target: new Vector3(...point) });
+    this.requestRender();
+    return was;
   }
 
   /** Frame the selection, or everything when nothing is selected. */

@@ -105,6 +105,8 @@ export interface CameraSubject {
 /** Poses the camera and glides it from one pose to the next. */
 export class CameraRig {
   private animation: Animation | null = null;
+  /** What the camera is locked to: every pose looks at it, a glide under way included. It moves with what it stands for. */
+  private aim: Vector3 | null = null;
 
   constructor(
     private readonly stage: Pick<Stage, 'camera' | 'controls' | 'requestRender'>,
@@ -120,6 +122,32 @@ export class CameraRig {
   halt(): void {
     this.animation = null;
     this.stage.controls.enabled = true;
+  }
+
+  /** Locks the camera to a point, which each call may have moved on, or lets it go: locked, it turns about the point and zooms, and nothing moves it aside. */
+  lock(point: Vector3 | null): void {
+    const { controls, camera } = this.stage;
+    controls.enablePan = !point;
+    if (!point) {
+      this.aim = null;
+      return;
+    }
+    if (!this.aim) {
+      // What is left of a pan would carry the view past the point: without damping an update uses it up.
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = true;
+    }
+    this.aim = (this.aim ?? new Vector3()).copy(point);
+    if (this.animation) {
+      this.animation.to.target = this.aim;
+      return;
+    }
+    const by = point.clone().sub(controls.target);
+    controls.target.add(by);
+    camera.position.add(by);
+    controls.update();
+    this.stage.requestRender();
   }
 
   fitDistance(radius = this.subject.radius, aspect = this.subject.aspect): number {
@@ -140,7 +168,8 @@ export class CameraRig {
     this.stage.controls.update();
   }
 
-  animateTo(to: Pose): void {
+  animateTo(pose: Pose): void {
+    const to = this.aim ? { ...pose, target: this.aim } : pose;
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
       this.halt();

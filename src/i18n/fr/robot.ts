@@ -155,7 +155,7 @@ export const robot: Catalog = {
   'Fit to the object': 'Ajuster à l’objet',
   Contacts: 'Contacts',
   'Follow robot': 'Suivi',
-  'Keeps the view on the robot as it moves': 'Garde la vue sur le robot quand il se déplace',
+  'Locks the view to the robot as it moves': 'Verrouille la vue sur le robot quand il se déplace',
   'Shows where the robot touches the floor': 'Affiche les points où le robot touche le sol',
   Command: 'Commande',
   Torque: 'Couple',

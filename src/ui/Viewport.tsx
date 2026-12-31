@@ -50,7 +50,7 @@ import {
   unghostAll,
   useEditor,
 } from '../state/store';
-import { apply, cross, multiply, rotation, stepOf, unit } from '../model/math';
+import { apply, boundsCenter, cross, invert, multiply, rotation, stepOf, unionBounds, unit } from '../model/math';
 import { FEATURE_KINDS } from '../geometry/features';
 import type { FeatureKind } from '../geometry/features';
 import { describe as describeFeature, measure as measureBetween } from '../geometry/measure';
@@ -711,29 +711,32 @@ export function Viewport() {
   }, [driving, driven.tracks, doc.scene]);
   const belts = useMemo(() => (belted ? [...belted].map(([id, t]) => ({ id, ...t, travel: driven.belts.get(id) ?? 0 })) : null), [belted, driven.belts]);
   const contacts = useMemo(() => (simFrames && driven.dots ? driven.contacts.map((c) => c.at) : null), [simFrames, driven.dots, driven.contacts]);
-  // A drive begins looking at the middle of the plate, where the robot stands. From there, unless it is told not to, the
-  // view goes across the floor with the robot's base, never up or down with it. When the drive ends it looks where it did before.
-  const followed = useRef<{ start: Vec3; at: Vec3; follows: boolean; home: Vec3 } | null>(null);
+  // A drive begins looking at the robot's middle. Unless it is told not to, the view is locked to it from there: it goes
+  // across the floor with the robot's base, never up or down with it, and only turns about it. When the drive ends it looks where it did before.
+  const watched = useRef<{ middle: Vec3; height: number; home: Vec3 } | null>(null);
   useEffect(() => {
-    const at = simFrames ? driven.base?.pos ?? null : null;
     const v = viewer.current;
     if (!v) return;
-    const was = followed.current;
-    const { follows } = driven;
-    if (!at) {
-      if (was) v.lookAt(was.home);
-      followed.current = null;
+    const { doc: design } = getState();
+    const base = simFrames && design.robot?.root ? simFrames.get(design.robot.root) : undefined;
+    if (!simFrames || !base) {
+      if (watched.current) {
+        v.lock(null);
+        v.lookAt(watched.current.home);
+      }
+      watched.current = null;
       return;
     }
-    if (!was) {
-      followed.current = { start: at, at, follows, home: v.lookAt([0, 0, 0]) };
-      return;
+    if (!watched.current) {
+      const box = unionBounds(posedScene(design.scene, simFrames).filter((n) => simFrames.has(n.id)).map((n) => geometry.bounds(n)));
+      const at = boundsCenter(box);
+      // Kept as a point of the base, which carries it along however the robot turns.
+      watched.current = { middle: apply(invert(base), at), height: at[2], home: v.lookAt(at) };
     }
-    // Told to follow again, it goes to where the robot has got to.
-    if (follows && !was.follows) v.lookAt([at[0] - was.start[0], at[1] - was.start[1], 0]);
-    else if (follows) v.follow([at[0] - was.at[0], at[1] - was.at[1], 0]);
-    followed.current = { ...was, at, follows };
-  }, [driven, simFrames]);
+    const { middle, height } = watched.current;
+    const [x, y] = apply(base, middle);
+    v.lock(driven.follows ? [x, y, height] : null);
+  }, [simFrames, driven.follows]);
   // The store's own state is the one these were read from: the snap points follow the same four things.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- joint, sensor and doc are not read here but say when the store's state, which is, has changed
   const snaps = useMemo(() => (jointPick ? jointSnaps(getState()) : null), [jointPick, joint, sensor, doc]);
