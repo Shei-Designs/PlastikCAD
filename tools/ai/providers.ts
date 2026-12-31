@@ -27,7 +27,7 @@ export interface Chat {
 }
 
 export interface Model {
-  service: 'anthropic' | 'openai' | 'gemini' | 'mistral';
+  service: 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek';
   id: string;
   /** Dollars per million tokens: read, read from the cache, written to the cache, written by the model. As listed on 2026-12-31. */
   price: Usage;
@@ -44,8 +44,11 @@ export const MODELS: Model[] = [
   { service: 'gemini', id: 'gemini-3.5-flash-lite', price: p(0.3, 0.3, 0.3, 2.5) },
   { service: 'mistral', id: 'mistral-large-4-0', price: p(0.7, 0.07, 0.7, 2.1) },
   { service: 'mistral', id: 'mistral-5-flash', price: p(0.21, 0.21, 0.21, 0.6) },
+  // At the hours it is busy (01-04 and 06-10 UTC on working days in China); half that at others.
+  { service: 'deepseek', id: 'deepseek-v4-pro', price: p(1.32, 0.044, 1.32, 3.96) },
+  { service: 'deepseek', id: 'deepseek-flash', price: p(0.3, 0.006, 0.3, 1.2) },
 ];
-export const KEYS = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', mistral: 'MISTRAL_API_KEY' };
+export const KEYS = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', mistral: 'MISTRAL_API_KEY', deepseek: 'DEEPSEEK_API_KEY' };
 export const cost = (m: Model, u: Usage): number => (u.input * m.price.input + u.cached * m.price.cached + u.written * m.price.written + u.output * m.price.output) / 1e6;
 
 type Json = Record<string, any>;
@@ -160,15 +163,16 @@ function gemini(model: string, key: string): Chat {
   };
 }
 
-function mistral(model: string, key: string): Chat {
+/** The chat format Mistral and DeepSeek share. A message goes back whole: DeepSeek refuses one without the reasoning it came with. */
+const completions = (url: string) => (model: string, key: string): Chat => {
   const messages: Json[] = [{ role: 'system', content: INSTRUCTIONS }];
   const tools = COMMANDS.map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
   const send = async (more: Json[]): Promise<Turn> => {
     messages.push(...more);
-    const r = await post('https://api.mistral.ai/v1/chat/completions', { authorization: `Bearer ${key}` }, { model, messages, tools, tool_choice: 'auto', max_tokens: MOST_OUT });
+    const r = await post(url, { authorization: `Bearer ${key}` }, { model, messages, tools, tool_choice: 'auto', max_tokens: MOST_OUT });
     const { message, finish_reason: why } = r.choices[0] as Json;
     messages.push(message);
-    const cached = r.usage.prompt_tokens_details?.cached_tokens ?? 0;
+    const cached = r.usage.prompt_cache_hit_tokens ?? r.usage.prompt_tokens_details?.cached_tokens ?? 0;
     return {
       // A model that reasons answers in blocks, its reasoning among them.
       text: typeof message.content === 'string' ? message.content : ((message.content ?? []) as Json[]).filter((c) => c.type === 'text').map((c) => c.text).join('\n'),
@@ -178,6 +182,8 @@ function mistral(model: string, key: string): Chat {
     };
   };
   return { ask: (text) => send([{ role: 'user', content: text }]), answer: (results) => send(results.map(({ call, result }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: JSON.stringify(result) }))) };
-}
+};
+const mistral = completions('https://api.mistral.ai/v1/chat/completions');
+const deepseek = completions('https://api.deepseek.com/chat/completions');
 
-export const chatWith = (m: Model, key: string): Chat => ({ anthropic, openai, gemini, mistral })[m.service](m.id, key);
+export const chatWith = (m: Model, key: string): Chat => ({ anthropic, openai, gemini, mistral, deepseek })[m.service](m.id, key);
