@@ -132,12 +132,7 @@ export class CameraRig {
       this.aim = null;
       return;
     }
-    if (!this.aim) {
-      // What is left of a pan would carry the view past the point: without damping an update uses it up.
-      controls.enableDamping = false;
-      controls.update();
-      controls.enableDamping = true;
-    }
+    if (!this.aim) this.still();
     this.aim = (this.aim ?? new Vector3()).copy(point);
     if (this.animation) {
       this.animation.to.target = this.aim;
@@ -168,7 +163,21 @@ export class CameraRig {
     this.stage.controls.update();
   }
 
+  /** Ends what is left of a drag's own glide, which would carry the camera on past where it is sent. */
+  private still(): void {
+    const { controls, camera } = this.stage;
+    const [target, position] = [controls.target.clone(), camera.position.clone()];
+    // Without damping one update uses all of it up; the camera is then put back where it was.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+    controls.target.copy(target);
+    camera.position.copy(position);
+    controls.update();
+  }
+
   animateTo(pose: Pose): void {
+    this.still();
     const to = this.aim ? { ...pose, target: this.aim } : pose;
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
