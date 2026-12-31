@@ -1,5 +1,6 @@
+import { useSyncExternalStore } from 'react';
 import type { JSX, ReactNode } from 'react';
-import { tr } from '../i18n';
+import { tr, trx } from '../i18n';
 import { rich } from '../i18n/rich';
 import {
   alignOrigins,
@@ -15,7 +16,8 @@ import {
   stopMeasuring,
   useEditor,
 } from '../state/store';
-import { AlignIcon, EdgeIcon, GroupIcon, PinIcon, RepairIcon, RulerIcon } from './icons';
+import { sim } from '../state/sim';
+import { AlignIcon, EdgeIcon, GroupIcon, PinIcon, RepairIcon, RobotIcon, RulerIcon } from './icons';
 import { groupKeys } from './keymap';
 
 interface Mode {
@@ -41,8 +43,8 @@ const Cancel = ({ onClick, disabled }: { onClick: () => void; disabled?: boolean
 );
 
 /**
- * While a click on the plate does something other than select: a bar that names the mode and the way out of it, and a
- * line round the plate. A tool used inside an opened group is shown in place of the group, which comes back after it.
+ * While a click on the plate does something other than select, or the plate shows the test drive in place of the design:
+ * a bar that names the mode and the way out of it, and a line round the plate. A tool used inside an opened group is shown in place of the group, which comes back after it.
  */
 export function ModeBar() {
   const mode = useMode();
@@ -63,6 +65,12 @@ export function ModeBar() {
   );
 }
 
+/** What the bar says of the test drive; one that failed shows the design, and the panel says why. Not its time or its frames, which change sixty times a second. */
+const driveState = (): 'loading' | 'running' | 'paused' | null => {
+  const { status, running } = sim.get();
+  return status === 'loading' ? 'loading' : status !== 'ready' ? null : running ? 'running' : 'paused';
+};
+
 function useMode(): Mode | null {
   const busy = useEditor((s) => Boolean(s.busy));
   const placing = useEditor((s) => s.placing);
@@ -72,6 +80,7 @@ function useMode(): Mode | null {
   const edged = useEditor((s) => (s.edging ? s.doc.scene.find((n) => n.id === s.edging!.node) : undefined));
   const aligning = useEditor((s) => s.aligning);
   const editing = useEditor((s) => s.editing);
+  const driving = useSyncExternalStore(sim.subscribe, driveState);
 
   if (placing) {
     return { id: 'place', Icon: PinIcon, title: tr('Place'), text: tr('Click on the plate to place the {name}', { name: placing.name.toLowerCase() }), buttons: <Cancel onClick={cancelPlacing} /> };
@@ -164,6 +173,31 @@ function useMode(): Mode | null {
         <>
           <Cancel disabled={busy} onClick={cancelEditing} />
           <Done disabled={busy} onClick={() => void finishEditing()} />
+        </>
+      ),
+    };
+  }
+  if (driving) {
+    return {
+      id: 'drive',
+      Icon: RobotIcon,
+      title: trx('mode', 'Test drive'),
+      text: driving === 'loading' ? tr('Building the model…') : driving === 'running' ? tr('The robot is simulated; the design stays as it was') : trx('test drive', 'Paused'),
+      buttons: (
+        <>
+          {driving !== 'loading' && (
+            <>
+              <button type="button" className="chip" title={driving === 'running' ? tr('Holds time still') : tr('Lets time run')} onClick={() => sim.setRunning(driving !== 'running')}>
+                {driving === 'running' ? tr('Pause') : tr('Run')}
+              </button>
+              <button type="button" className="chip" title={tr('Puts the robot back at its start, standing still')} onClick={() => sim.reset()}>
+                {tr('Reset')}
+              </button>
+            </>
+          )}
+          <button type="button" className="chip on" title={tr('Ends the test drive; the plate shows the design again')} onClick={() => sim.stop()}>
+            {tr('Stop')}
+          </button>
         </>
       ),
     };

@@ -588,8 +588,9 @@ in the design file and synced with it.
   attached, with the two pads that appear on the plate: the left one drives
   (and slides a mecanum robot), the right one turns, each as far as it is
   pushed. Move an arm's servos with a
-  slider each, and read the time, the distance moved and the heading; *Pause*,
-  *Reset* and *Stop* do what they say. *Hold in the air*, for a robot whose
+  slider each, and read the time, the distance moved and the heading. A line
+  round the plate and a bar at its top say that it is the drive you see and
+  not the design; the bar's *Pause*, *Reset* and *Stop* do what they say. *Hold in the air*, for a robot whose
   base is free, pins the base clear of the floor so that a walker's legs can
   be swung through their ranges without it falling; let go, it starts again
   from its start pose. The drive watches what the links

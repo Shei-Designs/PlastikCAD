@@ -521,7 +521,26 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     await expect(contacts).toHaveAttribute('aria-pressed', 'false');
     await expect.poll(() => store(page, (m) => m.getState().prefs.robotContacts)).toBe(false);
     await contacts.click();
-    await page.getByRole('button', { name: 'Stop' }).click();
+    // The plate says it shows the drive and not the design, whatever is picked, until it is stopped.
+    const bar = page.locator('.mode-bar');
+    const frame = page.locator('.mode-frame');
+    await expect(bar).toContainText('Test drive');
+    await expect(frame).toHaveCount(1);
+    const time = () => testDrive(page).then((d) => d.time);
+    await bar.getByRole('button', { name: 'Pause' }).click();
+    await expect(bar).toContainText('Paused');
+    await bar.getByRole('button', { name: 'Reset' }).click();
+    await expect.poll(time).toBe(0);
+    await bar.getByRole('button', { name: 'Run' }).click();
+    await expect.poll(time).toBeGreaterThan(0);
+    await store(page, (m) => m.select([m.getState().doc.scene[0].id]));
+    await expect(hold).toHaveCount(0);
+    await expect(bar).toContainText('Test drive');
+    await bar.getByRole('button', { name: 'Stop' }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(frame).toHaveCount(0);
+    await store(page, (m) => m.select([]));
+    await expect(page.getByRole('button', { name: 'Test drive' })).toBeVisible();
     await expect(hold).toHaveCount(0);
   });
   test('says when a link stands on a collision shape larger than it', async ({ page }) => {
