@@ -2271,7 +2271,7 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* While a click does something other than select: a line round the plate, and a bar that says what it does. */
+/* While a click does something other than select, or the test drive runs: a line round the plate, and a bar that says so. */
 .mode-frame {
   position: absolute;
   inset: 0;

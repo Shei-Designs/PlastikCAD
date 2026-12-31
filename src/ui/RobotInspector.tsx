@@ -222,7 +222,7 @@ function Drive() {
   );
 }
 
-/** The robot driven on the plate by MuJoCo, built from the design as it stands: run, pause and reset it, steer a rover by the keys or the pads on the plate, move an arm's servos by sliders. */
+/** The robot driven on the plate by MuJoCo, built from the design as it stands: its bar on the plate runs, pauses, resets and stops it (see ModeBar.tsx), steer a rover by the keys or the pads on the plate, move an arm's servos by sliders. */
 function Test() {
   const { doc, robot, nodes, problems } = useRobot();
   const unit = useEditor((s) => s.prefs.units);
@@ -274,12 +274,6 @@ function Test() {
       {s.status === 'ready' && (
         <>
           <div className="chip-row">
-            <button type="button" className="chip" title={s.running ? tr('Holds time still') : tr('Lets time run')} onClick={() => sim.setRunning(!s.running)}>
-              {s.running ? tr('Pause') : tr('Run')}
-            </button>
-            <button type="button" className="chip" title={tr('Puts the robot back at its start, standing still')} onClick={() => sim.reset()}>
-              {tr('Reset')}
-            </button>
             {s.floating && (
               <button type="button" className={s.held ? 'chip on' : 'chip'} aria-pressed={s.held} title={s.held ? tr('Lets the robot go, back at its start') : tr('Holds the base still in the air, clear of the floor')} onClick={() => sim.hold(!s.held)}>
                 {tr('Hold in the air')}
@@ -287,9 +281,6 @@ function Test() {
             )}
             <button type="button" className={contacts ? 'chip on' : 'chip'} aria-pressed={contacts} title={tr('Shows where the robot touches the floor')} onClick={() => setPrefs({ robotContacts: !contacts })}>
               {tr('Contacts')}
-            </button>
-            <button type="button" className="chip" title={tr('Ends the test drive; the plate shows the design again')} onClick={() => sim.stop()}>
-              {tr('Stop')}
             </button>
           </div>
           {contacts && on.length > 0 && <p className="export-note">{tr('On the floor: {names}', { names: on.map((n) => n.name).join(', ') })}</p>}

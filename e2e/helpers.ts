@@ -506,11 +506,11 @@ export function screenPoint(page: Page, point: Vec3): Promise<[number, number]> 
 }
 
 /** The test drive as it stands: whether a model is loaded and running, and how far each track's belt has run, mm, by the track's name. */
-export function testDrive(page: Page): Promise<{ status: string; belts: Record<string, number> }> {
+export function testDrive(page: Page): Promise<{ status: string; time: number; belts: Record<string, number> }> {
   return withModules(page, [SIM, STORE], (s: Internals, m: Store) => {
     const state = s.sim.get();
     const names = new Map(m.getState().doc.scene.map((n) => [n.id, n.name]));
-    return { status: state.status as string, belts: Object.fromEntries([...(state.belts as Map<string, number>)].map(([id, v]) => [names.get(id) ?? id, v])) };
+    return { status: state.status as string, time: state.time as number, belts: Object.fromEntries([...(state.belts as Map<string, number>)].map(([id, v]) => [names.get(id) ?? id, v])) };
   });
 }
 
