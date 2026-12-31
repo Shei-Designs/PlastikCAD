@@ -40,6 +40,10 @@ interface SimState {
   drive: DriveSpec | null;
   /** The servo targets as set, radians or meters. */
   targets: Map<string, number>;
+  /** Whether the plate shows the contacts: on in every new drive, until turned off in it. */
+  dots: boolean;
+  /** Whether the view goes along with the robot: in every new drive, until turned off in it. */
+  follows: boolean;
   /** The rover command as held. */
   command: { forward: number; turn: number; side: number };
   /**
@@ -74,7 +78,7 @@ const DRIVE_KEYS: Record<string, string> = {
   e: 'slide-right',
 };
 
-const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
+const OFF: SimState = { status: 'off', error: null, running: false, time: 0, frames: new Map(), base: null, actuators: [], drive: null, dots: true, follows: true, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, readings: new Map(), contacts: [], faults: [], tracks: new Map(), belts: new Map() };
 
 /** The transform taking a link from where it is designed to where the simulation has its body: a turn by the quaternion about the body's frame origin, and a move. */
 export function frameOf(poses: Float64Array, at: number, origin: Vec3): Mat {
@@ -220,6 +224,16 @@ class SimStore {
     if (this.state.status !== 'ready') return;
     this.send({ type: 'reset' });
     this.set({ time: 0, targets: new Map(), command: { forward: 0, turn: 0, side: 0 }, faults: this.watch.clear(), belts: this.beltWatch.clear() });
+  }
+
+  /** Shows where the robot touches the floor, or not, for the rest of this drive. */
+  showContacts(on: boolean): void {
+    this.set({ dots: on });
+  }
+
+  /** Has the view go along with the robot, or leaves it where the user puts it, for the rest of this drive. */
+  followRobot(on: boolean): void {
+    this.set({ follows: on });
   }
 
   /** A rover's command, each part -1..1. */

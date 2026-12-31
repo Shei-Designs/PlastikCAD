@@ -583,7 +583,7 @@ in the design file and synced with it.
 - **Test drive.** *Test drive* in the overview builds the MuJoCo model of the
   robot as it stands and runs it on the plate (MuJoCo compiled to
   WebAssembly, in a worker), every link drawn where the simulation has it
-  and the view following the base. Drive a rover with W A S D or the arrow
+  and the view, on the middle of the plate at first, following the base across the floor unless *Follow robot* is off. Drive a rover with W A S D or the arrow
   keys (Q and E slide a mecanum robot sideways), or, where no keyboard is
   attached, with the two pads that appear on the plate: the left one drives
   (and slides a mecanum robot), the right one turns, each as far as it is
@@ -592,12 +592,14 @@ in the design file and synced with it.
   moved and the heading over them. A line
   round the plate and a bar at its top say that it is the drive you see and
   not the design; the bar's *Pause*, *Reset* and *Stop* do what they say.
-  The drive watches what the links
+  The settings of the base and
+  the drive make way for the sliders until it stops. The drive watches what the links
   collide as: a link that stands on its collision shape clear of the floor,
   or sinks into the floor because the shape is smaller than it or missing,
   is named under the controls. *Contacts* draws a dot wherever the robot
   touches the floor, so that a robot
-  standing on a shin where a foot was meant shows at once. The sensors ride their links while it
+  standing on a shin where a foot was meant shows at once; both
+  switches are on in every new drive. The sensors ride their links while it
   drives, a lidar's rays reach to whatever they measure, a touch sensor's
   pad lights while it presses on something and a picked camera's picture
   follows it, so a tilt, a range or a foot that misses the floor can be

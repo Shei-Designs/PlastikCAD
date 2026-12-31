@@ -1,6 +1,6 @@
 // Robot mode with fingers.
 import { readFileSync } from 'node:fs';
-import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, stopPicture, store, test, testDrive, withoutKeyboard } from './helpers';
+import { centre, driveCommand, drawnBelts, drawnKeys, expect, fingers, fitView, openApp, screenPoint, settled, started, steer, stopPicture, store, test, testDrive, viewState, withoutKeyboard } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.describe('robot mode on a tablet', { tag: '@touch' }, () => {
@@ -504,14 +504,25 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     await store(page, (m) => m.setPrefs({ robotFormat: 'mjcf' }));
     await scripts.uncheck();
     expect(await store(page, (m) => m.getState().doc.robot?.scripts)).toBe(false);
+    // The design is looked at from somewhere of its own.
+    const looksAt = async () => (await viewState(page)).target;
+    const designView = await looksAt();
+    expect(Math.abs(designView[2])).toBeGreaterThan(5);
     await page.getByRole('button', { name: 'Test drive' }).click();
     // The engine is fetched and the model built before the controls show.
-    // The dots where it touches the floor are on until turned off, and stay as set.
+    // The dots where it touches the floor are on until turned off.
     const contacts = page.getByRole('switch', { name: 'Contacts' });
     await expect(contacts).toBeChecked({ timeout: 30_000 });
     await contacts.uncheck();
-    await expect.poll(() => store(page, (m) => m.getState().prefs.robotContacts)).toBe(false);
-    await contacts.check();
+    await expect(contacts).not.toBeChecked();
+    // What sets the robot up is out of the way until the drive ends.
+    const setUp = page.locator('.inspector').getByRole('radiogroup', { name: /^(Base|Moves on|Forward)$/ });
+    await expect(setUp).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Base link' })).toHaveCount(0);
+    // The view is on the middle of the plate, and stays on the floor as the robot settles; standing, it drifts by less than this.
+    const start = await looksAt();
+    expect(Math.abs(start[2])).toBe(0);
+    expect(Math.hypot(start[0], start[1])).toBeLessThan(5);
     // How it goes is said over the sliders, the picture's own pace with it.
     const facts = page.locator('.inspector .drive-facts');
     await expect(facts.locator('dt')).toHaveText(['Time', 'FPS', 'Moved', 'Heading']);
@@ -541,6 +552,51 @@ test.describe('the test drive', { tag: '@mouse' }, () => {
     await store(page, (m) => m.select([]));
     await expect(page.getByRole('button', { name: 'Test drive' })).toBeVisible();
     await expect(contacts).toHaveCount(0);
+    await expect(setUp).toHaveCount(3);
+    // The view is back where it was; the next drive shows the contacts again.
+    const back = await looksAt();
+    designView.forEach((v, i) => expect(Math.abs(back[i] - v)).toBeLessThan(0.1));
+    await page.getByRole('button', { name: 'Test drive' }).click();
+    await expect(contacts).toBeChecked({ timeout: 30_000 });
+  });
+  test('keeps the view on a rover that drives, or leaves it where it is put', async ({ page }) => {
+    await openApp(page);
+    const bytes = [...readFileSync(new URL('../fixtures/robots/rover.plastikcad', import.meta.url))];
+    await store(
+      page,
+      (m, b) => {
+        void m.receiveFiles([{ name: 'rover.plastikcad', path: null, bytes: new Uint8Array(b) }]);
+      },
+      bytes,
+    );
+    await page.getByRole('button', { name: 'OK' }).click();
+    await expect.poll(() => store(page, (m) => m.getState().doc.robot?.joints.length ?? 0)).toBe(4);
+    await settled(page);
+    await store(page, (m) => {
+      m.enterRobotMode();
+      m.select([]);
+    });
+    const looksAt = async () => (await viewState(page)).target;
+    const home = await looksAt();
+    await page.getByRole('button', { name: 'Test drive' }).click();
+    const follow = page.getByRole('switch', { name: 'Follow robot' });
+    await expect(follow).toBeChecked({ timeout: 30_000 });
+    const away = ([x, y]: number[]) => Math.hypot(x, y);
+    await page.keyboard.down('w');
+    await expect.poll(async () => away(await looksAt())).toBeGreaterThan(100);
+    // Left alone, the view stays where it is while the rover drives on.
+    await follow.uncheck();
+    const left = await looksAt();
+    const from = (await testDrive(page)).time;
+    await expect.poll(async () => (await testDrive(page)).time).toBeGreaterThan(from + 1);
+    expect(await looksAt()).toEqual(left);
+    // Followed again, it goes to where the rover has got to, still on the floor.
+    await follow.check();
+    await expect.poll(async () => away(await looksAt())).toBeGreaterThan(away(left) + 50);
+    expect(Math.abs((await looksAt())[2])).toBe(0);
+    await page.keyboard.up('w');
+    await page.locator('.mode-bar').getByRole('button', { name: 'Stop' }).click();
+    await expect.poll(looksAt).toEqual(home);
   });
   test('says when a link stands on a collision shape larger than it', async ({ page }) => {
     await openApp(page);

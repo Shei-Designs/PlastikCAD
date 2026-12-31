@@ -224,6 +224,15 @@ export class Viewer {
     this.requestRender();
   }
 
+  /** Brings a point to the middle of the view at once, its angle and distance kept; the point it looked at before. */
+  lookAt(point: Vec3): Vec3 {
+    if (!this.ok || this.disposed) return [0, 0, 0];
+    this.rig.halt();
+    const { x, y, z } = this.controls.target;
+    this.follow([point[0] - x, point[1] - y, point[2] - z]);
+    return [x, y, z];
+  }
+
   /** Frame the selection, or everything when nothing is selected. */
   fit(immediate = false): void {
     if (!this.ok || this.disposed) return;

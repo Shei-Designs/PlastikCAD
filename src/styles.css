@@ -3031,7 +3031,7 @@ kbd {
   font-size: 12px;
 }
 
-/* How the test drive goes, in one block over the joints' sliders: its figures side by side, then the contacts switch. */
+/* How the test drive goes, in one block over the joints' sliders: its figures side by side, then what the plate shows of it. */
 .drive-facts {
   margin-bottom: 14px;
   padding-bottom: 10px;
@@ -3060,8 +3060,18 @@ kbd {
   white-space: nowrap;
 }
 
-.drive-facts .field {
-  margin: 0;
+.drive-switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.drive-switches label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 /* ---------- structure graph ---------- */
