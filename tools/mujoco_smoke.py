@@ -469,6 +469,49 @@ for xml in xmls:
             notes.append(f"{script} failed: {run.stderr.strip().splitlines()[-1] if run.stderr.strip() else run.returncode}")
         else:
             notes.append(f"{script} ok")
+    # Left alone, both keep the robot in its start pose: env.py for an action of 0, drive.py as it moves a joint at a
+    # time (a walker), which must not bring it down. A torque motor holds nothing by itself, so env.py is not asked.
+    if os.path.exists(os.path.join(folder, "drive.py")):
+        import importlib.util
+
+        def script_of(name):
+            found = importlib.util.spec_from_file_location("starter_" + name, os.path.join(folder, name + ".py"))
+            mod = importlib.util.module_from_spec(found)
+            found.loader.exec_module(mod)
+            return mod
+
+        drive_py = script_of("drive")
+        sm, sd = drive_py.load()
+        servos = [a for a in range(sm.nu) if sm.actuator_biasprm[a, 1] != 0]
+        at = [sm.jnt_qposadr[sm.actuator_trnid[a, 0]] for a in servos]
+        begun = sd.qpos.copy()
+        torque = any(not sm.actuator_biasprm[a].any() for a in range(sm.nu))
+        if drive_py.KIND == "walker":
+            control = drive_py.controller(sm, sd)
+            height, low = float(sd.subtree_com[1][2]), 1.0
+            while sd.time < 1 + 0.4 * sm.nu:  # a joint moves for 0.4 s
+                control.apply(sd, sd.time)
+                mujoco.mj_step(sm, sd)
+                low = min(low, float(sd.subtree_com[1][2]) / height)
+            ok &= low > 0.8
+            notes.append(f"drive.py moved each joint, body at {100 * low:.0f} % of its height at the least")
+        try:
+            env_py = script_of("env") if servos and not torque else None
+        except ImportError:
+            env_py = None
+        if env_py:
+            env = env_py.RobotEnv()
+            env.reset(seed=1)
+            fell = False
+            for _ in range(int(2 / (env.frame_skip * env.model.opt.timestep))):
+                fell |= env.step(np.zeros(env.model.nu))[2]
+            aimed = float(np.abs(env.data.ctrl[servos] - begun[at]).max())
+            off = float(np.degrees(np.abs(env.data.qpos[at] - begun[at]).max()))
+            ends = [env._ctrl(np.full(env.model.nu, x))[servos] for x in (-1.0, 1.0)]
+            limited = [k for k, a in enumerate(servos) if env.model.jnt_limited[env.model.actuator_trnid[a, 0]]]
+            whole = all(np.allclose(ends[s][limited], env.model.jnt_range[env.model.actuator_trnid[np.array(servos)[limited], 0]][:, s]) for s in (0, 1))
+            ok &= aimed < 1e-6 and whole and not fell
+            notes.append(f"env.py's action 0 aims at the start, {off:.1f} deg off it after 2 s" + ("" if whole else ", but does not reach the limits") + (", and FELL" if fell else ""))
     print("PASS" if ok else "FAIL", name, "·", "; ".join(notes))
     failures += 0 if ok else 1
 sys.exit(1 if failures else 0)

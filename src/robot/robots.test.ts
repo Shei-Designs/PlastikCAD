@@ -48,3 +48,21 @@ describe.each(ROBOTS)('the reference $file', ({ file, make }) => {
     }
   });
 });
+
+// The reference quadruped again, crouched: its joints start well off the middle of their ranges, as a walking robot's
+// do, which is what the starter scripts beside the MuJoCo model must keep it in (see tools/mujoco_smoke.py).
+it('exports a quadruped that starts crouched, its home pose off the middle of its ranges', () => {
+  const doc = ROBOTS.find((r) => r.file === 'quadruped')!.make();
+  const starts: Record<string, number> = { Hip: 25, Knee: -50 };
+  const joints = doc.robot!.joints.map((j) => ({ ...j, start: starts[j.name.split(' ')[0]] ?? j.start }));
+  const robot = { ...doc.robot!, joints };
+  const crouched = { ...doc, name: 'Crouched quadruped', robot };
+  const nodes = linkNodes(doc.scene);
+  const geo = robotGeometry(nodes, Object.fromEntries(nodes.map((n) => [n.id, linkOf(robot, n.id).collision])), true);
+  expect(checkRobot(crouched, new Map(geo.map((g) => [g.id, g.props])), robot)).toEqual([]);
+  const pkg = buildMjcfModel(crouched, new Map(geo.map((g) => [g.id, g])), robot);
+  expect(pkg.warnings).toEqual([]);
+  const xml = new TextDecoder().decode(pkg.files.find((f) => f.name.endsWith('.xml'))!.bytes);
+  expect(xml).toMatch(/<key name="home" qpos="[^"]*0\.436332 -0\.872665/);
+  if (process.env.ROBOT_FIXTURES_OUT) write(pkg, process.env.ROBOT_FIXTURES_OUT);
+});

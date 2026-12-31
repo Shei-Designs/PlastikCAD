@@ -634,7 +634,7 @@ in the design file and synced with it.
   constraints, cameras, IMUs, touch sensors and lidars (a fan of
   rangefinders, up to 90 rays), a `home` keyframe, a flat floor,
   the meshes beside it and, with *Starter scripts* on, `drive.py` to drive it in
-  MuJoCo's viewer, a Gymnasium `env.py` and a Stable-Baselines3 `train.py`. Meters, kilograms and radians, Z up; every link's frame is parallel to the
+  MuJoCo's viewer, a Gymnasium `env.py`, whose neutral action holds the start pose, and a Stable-Baselines3 `train.py`. Meters, kilograms and radians, Z up; every link's frame is parallel to the
   design's axes and sits at its joint, with its meshes written in that frame;
   the base link's frame sits at the base object's own origin (the origin of
   an imported file, else the middle of its box), so the robot comes out the
