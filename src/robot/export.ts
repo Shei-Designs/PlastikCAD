@@ -1241,10 +1241,11 @@ ${
 Scripts (\`pip install mujoco imageio imageio-ffmpeg gymnasium stable-baselines3\`):
 
 - \`drive.py\` moves the robot: a rover from velocity commands, an arm by
-  sweeping its servos, a walker with a simple gait. Opens the viewer, or
-  renders a video with \`--video out.mp4\`.
+  sweeping its servos, anything else by moving one joint at a time as it
+  stands (a walking gait is yours to add). Opens the viewer, or renders a video with \`--video out.mp4\`.
 - \`env.py\` is a Gymnasium environment over the model, with the observation
-  and action spaces wired and a reward to replace.
+  and action spaces wired and a reward to replace. An action of 0 holds a
+  servo at its start.
 - \`train.py\` trains a PPO policy on it and saves \`policy.zip\`.
 `
     : ''

@@ -5,7 +5,7 @@ import { APP_NAME } from '../appInfo';
 
 export type ScriptKind = 'rover' | 'arm' | 'walker';
 
-/** Drives the model: a rover from velocity commands through drive.json, an arm by sweeping its servos, a walker with a simple gait. */
+/** Drives the model: a rover from velocity commands through drive.json, an arm by sweeping its servos, anything else by moving one joint at a time as it stands. */
 export function drivePy(model: string, kind: ScriptKind): string {
   return `"""Moves the robot in MuJoCo. Made with ${APP_NAME}; change it freely.
 
@@ -14,8 +14,9 @@ export function drivePy(model: string, kind: ScriptKind): string {
     python drive.py --headless --seconds 2 # just runs, and reports
 
 A rover follows velocity commands (forward, turn) through drive.json; an arm
-sweeps each servo; a walker stands, then wiggles its joints in turn, which is
-where a gait of your own, or a trained one (see env.py), goes. A joint
+sweeps each servo; anything else ("walker") stands in its start pose, then moves
+each joint a little in turn. It does not walk: a gait of your own, or a trained
+one (see env.py), goes there. A joint
 commanded by torque has no servo: Joints below holds it with a spring and a
 damper, which is where a controller of your own goes.
 """
@@ -48,12 +49,15 @@ def actuator_ids(model):
 
 
 def joint_range(model, a):
-    """The range of the joint an actuator turns, radians each way about its middle; half a radian when it has none."""
+    """Where the joint an actuator turns starts, and the ends of its range (radians or meters); half a radian each way
+    about its start when it has no limits."""
     j = model.actuator_trnid[a, 0]
+    home = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
+    start = float((model.key_qpos[home] if home >= 0 else model.qpos0)[model.jnt_qposadr[j]])
     if model.jnt_limited[j]:
-        lo, hi = model.jnt_range[j]
-        return (lo + hi) / 2, (hi - lo) / 2
-    return 0.0, 0.5
+        lo, hi = (float(v) for v in model.jnt_range[j])
+        return min(hi, max(lo, start)), lo, hi
+    return start, start - 0.5, start + 0.5
 
 
 def ackermann(d, v, w):
@@ -155,29 +159,37 @@ class Rover:
 
 
 class Arm:
-    """Sweeps every servo through its range, each a little out of step with the last."""
+    """Sweeps every servo to and fro about its start, most of the way to its limits, each a little out of step with the last."""
 
     def __init__(self, model, data):
         self.joints = Joints(model, data)
         self.targets = [(a, *joint_range(model, a)) for a in range(model.nu)]
 
     def apply(self, data, t):
-        for i, (a, mid, half) in enumerate(self.targets):
-            self.joints.aim(data, a, mid + 0.6 * half * math.sin(2 * math.pi * t / 4 + 0.7 * i))
+        ease = min(1.0, t)  # the first second leads in from the start pose
+        for i, (a, start, lo, hi) in enumerate(self.targets):
+            x = 0.6 * ease * math.sin(2 * math.pi * t / 4 + 0.7 * i)
+            self.joints.aim(data, a, start + x * (hi - start if x > 0 else start - lo))
         self.joints.apply(data)
 
 
 class Walker:
-    """Stands for a second, then wiggles the joints in alternating pairs. A real gait, or a trained policy, replaces this."""
+    """Stands in its start pose for a second, then moves one joint after another a little to and fro. A gait, or a
+    trained policy, replaces this."""
+
+    EACH = 0.4  # s a joint moves for
+    MOST = 0.2  # rad (or m) it moves each way, or less when its range is small
 
     def __init__(self, model, data):
         self.joints = Joints(model, data)
         self.targets = [(a, *joint_range(model, a)) for a in range(model.nu)]
 
     def apply(self, data, t):
-        for i, (a, mid, half) in enumerate(self.targets):
-            swing = 0.0 if t < 1 else 0.3 * half * math.sin(2 * math.pi * (t - 1) / 1.0 + math.pi * ((i // 2) % 2))
-            self.joints.aim(data, a, mid + swing)
+        turn = (t - 1) / self.EACH
+        for i, (a, start, lo, hi) in enumerate(self.targets):
+            moving = t >= 1 and int(turn) % len(self.targets) == i
+            swing = min(self.MOST, 0.15 * (hi - lo)) * math.sin(2 * math.pi * (turn % 1)) if moving else 0.0
+            self.joints.aim(data, a, min(hi, max(lo, start + swing)))
         self.joints.apply(data)
 
 
@@ -250,8 +262,9 @@ export function envPy(model: string, forward: [number, number, number] = [0, 1, 
 Observations: every joint's position and velocity, and for a free base its
 orientation, turn rate and velocity (the model's sensors, in order), then the
 touch sensors and each lidar's rays (a distance, or -1 where nothing is hit).
-Actions: one per actuator in -1..1, scaled to a servo's joint range, a
-velocity motor's speed or a torque motor's torque. The reward is a stub to replace: speed along
+Actions: one per actuator in -1..1. For a servo 0 holds the joint where the
+robot starts, -1 and 1 are the ends of its range; for a velocity motor it is a
+share of its speed, for a torque motor of its torque. The reward is a stub to replace: speed along
 the robot's own forward (the way its wheels face, from drive.json; the way it
 was set to face in the app when it has none) less a little for effort.
 """
@@ -310,10 +323,12 @@ class RobotEnv(gym.Env):
         ctrl = np.zeros(m.nu)
         for a in range(m.nu):
             x = float(np.clip(action[a], -1, 1))
-            if m.actuator_biasprm[a, 1] != 0:  # a position servo: aim within the joint's range
+            if m.actuator_biasprm[a, 1] != 0:  # a position servo: 0 is the start pose, each way to the end of the range
                 j = m.actuator_trnid[a, 0]
-                lo, hi = (m.jnt_range[j] if m.jnt_limited[j] else (-0.5, 0.5))
-                ctrl[a] = (lo + hi) / 2 + x * (hi - lo) / 2
+                start = (m.key_qpos[self.home] if self.home >= 0 else m.qpos0)[m.jnt_qposadr[j]]
+                lo, hi = m.jnt_range[j] if m.jnt_limited[j] else (start - 0.5, start + 0.5)
+                start = min(hi, max(lo, start))
+                ctrl[a] = start + x * (hi - start if x > 0 else start - lo)
             else:  # a velocity motor or a torque motor: a share of its speed limit, or of its torque
                 top = m.actuator_ctrlrange[a, 1] if m.actuator_ctrllimited[a] else 1.0
                 ctrl[a] = x * top
