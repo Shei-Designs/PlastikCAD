@@ -343,7 +343,7 @@ export class Bench {
           }
         };
         search(this.scene);
-        return { found: found.length, columns: `${COLUMNS} | the group it is in`, objects: found.slice(0, MOST_FOUND).map((f) => `${this.line(f.id)}${f.group ? ` | ${f.group}` : ''}`), ...(found.length > MOST_FOUND ? { note: `Only the first ${MOST_FOUND} are listed: narrow it down.` } : {}) };
+        return { found: found.length, columns: `${COLUMNS} | the group it is in`, objects: found.slice(0, MOST_FOUND).map((f) => `${this.line(f.id)}${f.group ? ` | ${f.group}` : ''}`), ...(found.length ? {} : { note: 'The objects you were given hold nothing of that name or place, and another search will not find it. If the user means an object that is not shown, change nothing and tell them to select it as well.' }), ...(found.length > MOST_FOUND ? { note: `Only the first ${MOST_FOUND} are listed: narrow it down.` } : {}) };
       }
       case 'view': {
         const size = args.size === undefined || args.size === null ? 20 : number(args.size, 'size');

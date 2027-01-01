@@ -113,7 +113,7 @@ async function talk(a: Asking, around: Scene): Promise<Answered> {
   const { words } = await a.work({ do: 'describe', scene: a.scene });
   let reviewed = a.scene;
   let answer = '';
-  let turn: Turn = await a.chat.ask(`${a.selection.length ? `The objects selected${around.length ? ` (${around.length} more in the design are not shown)` : ''}` : 'The design'}: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
+  let turn: Turn = await a.chat.ask(`${a.selection.length ? `The objects selected${around.length ? ` (${around.length} more in the design ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : ''}` : 'The design'}: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
   for (;;) {
     out.turns++;
     for (const k of Object.keys(out.usage) as (keyof Usage)[]) out.usage[k] += turn.usage[k];

@@ -2,7 +2,7 @@
 //
 //   AI_TRIAL=1 AI_KEYS=<file of NAME=value lines> AI_OUT=<folder> pnpm exec vitest run --config tools/ai/vitest.config.ts tools/ai/trial.test.ts
 //
-// AI_SET=hard takes the harder requests. AI_REVIEW=1 shows a model its work before it finishes.
+// AI_SET=hard takes the harder requests, AI_SET=local small changes on something large. AI_REVIEW=1 shows a model its work before it finishes.
 // AI_MODELS and AI_CASES take comma-separated names, to run some only; AI_LIMIT is the most to spend, in dollars.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
@@ -16,6 +16,7 @@ import type { Scene } from '../../src/model/types';
 import { CASES } from './cases';
 import type { Case } from './cases';
 import { HARD } from './hard';
+import { LOCAL } from './local';
 import { KEYS, TRIED, cost, sendWith } from './sending';
 import { ready } from './setup';
 
@@ -88,7 +89,7 @@ it.runIf(AI_TRIAL === '1')('the trial', async () => {
   );
   const listed = (names: string | undefined, id: string) => !names || names.split(',').includes(id);
   const models = TRIED.filter((m) => listed(AI_MODELS, m.id) && keys[KEYS[m.service]]);
-  const cases = (AI_SET === 'hard' ? HARD : CASES).filter((c) => listed(AI_CASES, c.id));
+  const cases = ({ hard: HARD, local: LOCAL }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
   mkdirSync(AI_OUT!, { recursive: true });
   await Promise.all(
     models.map(async (m) => {

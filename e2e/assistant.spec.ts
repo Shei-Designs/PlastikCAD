@@ -109,7 +109,7 @@ test.describe('the assistant', () => {
       expect(await store(page, (m) => m.getState().doc.scene.map((n) => n.id))).toEqual([other, mine]);
       const { sent } = await standing(page);
       expect(sent[0].body).not.toContain(other);
-      expect(sent[0].body).toContain('1 more in the design are not shown');
+      expect(sent[0].body).toContain('1 more in the design is not shown');
       await store(page, (m) => m.select([]));
       await expect(panel(page)).toContainText('Works on the whole design.');
     });
