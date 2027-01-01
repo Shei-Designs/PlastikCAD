@@ -1264,37 +1264,71 @@ ul {
   gap: 4px;
 }
 
-.ai-foot .chip.select {
-  flex: 0 1 auto;
-  gap: 2px;
+/* The model, as plain words until it is pointed at: a border here would be one more box within the box. */
+.ai-foot .popover {
   min-width: 0;
-  padding: 0 2px;
-  border-color: transparent;
+}
+
+.ai-model {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
   background: none;
+  color: var(--muted);
   font-size: 12px;
 }
 
-/* As wide as what is picked, where the webview can: the longest name of the list would leave no room for the other. */
-.ai-foot .chip.select select {
-  field-sizing: content;
-  min-width: 0;
-  margin-right: -14px;
-  padding-right: 14px;
-  font-size: 12px;
-  text-overflow: ellipsis;
+.ai-model:hover,
+.ai-model.on {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
 }
 
-.ai-foot .chip.select svg {
+.ai-model svg {
   flex: none;
   width: 12px;
   height: 12px;
 }
 
-.ai-foot .icon-button {
+.ai-models {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+
+.ai-models > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-models > div + div {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-models h3 {
+  margin: 0;
+  padding: 4px 8px 2px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-models .menu-item.on {
+  background: var(--control);
+  font-weight: 600;
+}
+
+.ai-foot > .icon-button {
   flex: none;
 }
 
-.ai-foot > .chip.select + .icon-button {
+.ai-foot > .popover + .icon-button {
   margin-left: auto;
 }
 
@@ -1321,11 +1355,6 @@ ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.ai-history > .chip {
-  flex: none;
-  align-self: center;
 }
 
 .ai-card {
@@ -1402,6 +1431,15 @@ ul {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.ai-clear {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ai-clear .chip {
+  flex: none;
 }
 .ai-sent {
   width: min(760px, calc(100vw - 32px));

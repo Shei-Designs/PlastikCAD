@@ -493,22 +493,20 @@ export function forgetChat(id: string): void {
   if (getState().ai?.chat.id === id) openChat();
 }
 
-/** Deletes every chat about this design. */
+/** Deletes every chat, about this design and all others. */
 export function clearChats(): void {
-  const { ai, doc } = getState();
-  if (ai?.phase !== 'idle') return;
-  deleteChats(doc.id);
+  if (getState().ai?.phase !== 'idle') return;
+  deleteChats();
   openChat();
 }
 
-/** Picks the service asked, or the model at one, for the chat on show and those begun after it. */
-export function setAssistant(next: { service?: Service; model?: Model }): void {
-  const { ai } = getState().prefs;
-  setPrefs({ ai: { service: next.model?.service ?? next.service ?? ai.service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
-  const now = getState().ai;
-  if (!now) return;
-  const chat = { ...now.chat, model: chosenModel().id };
+/** Picks the model asked, for the chat on show and those begun after it. */
+export function setAssistant({ service, id }: Model): void {
+  setPrefs({ ai: { service, models: { ...getState().prefs.ai.models, [service]: id } } });
+  const { ai } = getState();
+  if (!ai) return;
+  const chat = { ...ai.chat, model: id };
   patch({ chat });
   // What is under way is kept once it is answered.
-  if (now.phase === 'idle' || now.phase === 'preview') keepChat(chat);
+  if (ai.phase === 'idle' || ai.phase === 'preview') keepChat(chat);
 }

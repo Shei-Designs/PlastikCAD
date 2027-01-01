@@ -893,10 +893,11 @@ changes those alone. It does not touch the objects themselves there, and the
 test drive and the export stay yours to start.
 
 The box you write in shows what goes along (the workspace, or the objects
-selected) and the provider and model, which you can change at any time; within a
-chat that loads the chat again, at extra cost. Each answer says about what it
+selected) and the model, a button that lists those of every provider you have a
+key for. You can change it at any time; within a chat that loads the chat again,
+at extra cost. Each answer says about what it
 cost. **History** has the chats about the design, kept on your computer, to go
-on with or delete.
+on with or delete; the settings clear them all.
 
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
 DeepSeek, who bill you for it: **Add API key**, and paste one. Only providers

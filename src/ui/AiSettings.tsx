@@ -3,10 +3,12 @@
 import { useEffect, useId, useState } from 'react';
 import { SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
+import { APP_NAME } from '../appInfo';
 import { asError } from '../errors';
 import { tr } from '../i18n';
-import { chosenModel, removeKey, serviceName, setKey, useEditor, spentSoFar } from '../state/store';
-import { assistant } from '../platform';
+import { hasChats } from '../state/chats';
+import { chosenModel, clearChats, removeKey, serviceName, setKey, useEditor, spentSoFar } from '../state/store';
+import { assistant, confirm } from '../platform';
 import { AiSent } from './AiSent';
 import { dollars } from './dollars';
 import { ChevronIcon } from './icons';
@@ -32,6 +34,8 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
   const there = keys?.includes(at);
   const [typed, setTyped] = useState('');
   const [sent, setSent] = useState(false);
+  // While a request is under way or a preview waits, the chat on show stays.
+  const idle = useEditor((s) => s.ai?.phase === 'idle');
   const [note, setNote] = useState<{ text: string; wrong?: boolean } | null>(null);
   const id = useId();
   const model = chosenModel(ai, at);
@@ -61,6 +65,12 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
     if (!key) return;
     if (/[^\x21-\x7e]/.test(key)) return setNote({ text: tr('This is not a key: it has spaces or accents in it.'), wrong: true });
     void change(async () => ({ text: (await setKey(at, key)) ? tr('Key saved in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
+  };
+
+  const clear = async (): Promise<void> => {
+    if (!(await confirm(tr('Delete all chats, about every design?'), { title: APP_NAME, okLabel: tr('Delete'), cancelLabel: tr('Cancel') }))) return;
+    clearChats();
+    setNote({ text: tr('Chat history cleared.') });
   };
 
   const visit = (page: 'keys' | 'privacy') => (): void =>
@@ -127,6 +137,12 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           </button>
           <button type="button" className="chip" title={tr('Shows the last message sent, word for word.')} onClick={() => setSent(true)}>
             {tr('What was sent…')}
+          </button>
+        </div>
+        <div className="ai-clear">
+          <p>{tr('Chats are kept on this computer only.')}</p>
+          <button type="button" className="chip danger" title={tr('Deletes every chat, about all designs.')} disabled={!idle || !hasChats()} onClick={() => void clear()}>
+            {tr('Clear chat history')}
           </button>
         </div>
         <div className="ask-buttons">

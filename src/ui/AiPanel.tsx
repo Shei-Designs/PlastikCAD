@@ -5,18 +5,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { MODELS, SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
-import { APP_NAME } from '../appInfo';
 import { plural, tr } from '../i18n';
-import { confirm } from '../platform';
 import { chatsOf } from '../state/chats';
 import type { ChatLog, Message } from '../state/chats';
-import { acceptAnswer, answerAssistant, askAssistant, askedAbout, chosenModel, clearChats, discardAnswer, forgetChat, modelOf, openChat, reloads, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
+import { acceptAnswer, answerAssistant, askAssistant, askedAbout, chosenModel, discardAnswer, forgetChat, modelOf, openChat, reloads, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
 import { AiSettings } from './AiSettings';
 import { dollars } from './dollars';
 import { ChevronIcon, PlusIcon, SendIcon, SlidersIcon, StopIcon, TrashIcon } from './icons';
+import { Popover } from './Popover';
 import { when } from './when';
 
 const STEPS = { thinking: tr('Thinking…'), working: tr('Working on the design…'), checking: tr('Checking the result…') };
+/** Whether fingers do the pointing. */
+const coarse = (): boolean => window.matchMedia?.('(pointer: coarse)').matches ?? false;
 const OUTCOMES = { accepted: tr('Accepted'), discarded: tr('Discarded') };
 
 /** What a chat goes by: the words it began with. */
@@ -32,11 +33,6 @@ function History({ go }: { go: () => void }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const chats = useMemo(() => chatsOf(project), [project, current, deleted]);
   if (!chats.length) return <p className="ai-none ai-history">{tr('No chats about this design yet.')}</p>;
-  const clear = async (): Promise<void> => {
-    if (!(await confirm(tr('Delete all chats about this design?'), { title: APP_NAME, okLabel: tr('Delete'), cancelLabel: tr('Cancel') }))) return;
-    clearChats();
-    setDeleted((n) => n + 1);
-  };
   return (
     <div className="ai-history">
       <ul>
@@ -81,10 +77,51 @@ function History({ go }: { go: () => void }) {
           );
         })}
       </ul>
-      <button type="button" className="chip danger" disabled={still} onClick={() => void clear()}>
-        {tr('Clear history')}
-      </button>
     </div>
+  );
+}
+
+/** Whose model is asked: a list of those there is a key for, by provider. */
+function ModelPicker({ keys, picked }: { keys: Service[]; picked: () => void }) {
+  const model = useEditor((s) => chosenModel(s.prefs.ai));
+  return (
+    <Popover
+      className="ai-model"
+      title={tr('Model: {name}', { name: model.name })}
+      side="up"
+      button={
+        <>
+          <span className="clip">{model.name}</span>
+          <ChevronIcon />
+        </>
+      }
+    >
+      {(close) => (
+        <div className="menu ai-models" role="menu">
+          {SERVICES.filter((s) => keys.includes(s.id)).map((s) => (
+            <div key={s.id} role="group" aria-label={s.name}>
+              <h3>{s.name}</h3>
+              {MODELS.filter((m) => m.service === s.id).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={m === model}
+                  className={m === model ? 'menu-item on' : 'menu-item'}
+                  onClick={() => {
+                    setAssistant(m);
+                    close();
+                    picked();
+                  }}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </Popover>
   );
 }
 
@@ -131,7 +168,7 @@ export function AiPanel() {
   const ready = Boolean(ai?.keys?.length);
   // The box is there to be typed in, except by touch, where that raises the keypad unasked.
   useEffect(() => {
-    if (!busy && !window.matchMedia?.('(pointer: coarse)').matches) box.current?.focus({ preventScroll: true });
+    if (!busy && !coarse()) box.current?.focus({ preventScroll: true });
   }, [busy, phase, ai?.chat.id, tab, ready]);
   const length = ai?.chat.messages.length;
   // The last thing said stays in view.
@@ -141,7 +178,6 @@ export function AiPanel() {
   if (!ai) return null;
 
   const { chat, draft, keys } = ai;
-  const model = chosenModel(prefs);
   const fixed = busy || phase === 'asking';
   // A preview made before the last key was taken away can still be settled.
   const unconnected = keys?.length === 0 && phase === 'idle';
@@ -200,7 +236,7 @@ export function AiPanel() {
           <button type="button" className="primary" onClick={() => setSettings(true)}>
             {tr('Add API key')}
           </button>
-          <p>{tr('To use AI features, connect a service provider to the app.')}</p>
+          <p>{tr('Add an API key to enable AI features.')}</p>
         </div>
       ) : !keys ? null : tab === 'history' ? (
         <History go={() => setTab('chat')} />
@@ -266,26 +302,7 @@ export function AiPanel() {
               <Context />
               <textarea ref={box} rows={3} value={draft} aria-label={label} placeholder={hint} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} />
               <div className="ai-foot">
-                <label className="chip select" title={tr('Provider')}>
-                  <select aria-label={tr('Provider')} value={prefs.service} onChange={(e) => setAssistant({ service: e.target.value as Service })}>
-                    {SERVICES.filter((s) => keys.includes(s.id)).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronIcon />
-                </label>
-                <label className="chip select" title={tr('Model')}>
-                  <select aria-label={tr('Model')} value={model.id} onChange={(e) => setAssistant({ model: MODELS.find((m) => m.id === e.target.value) })}>
-                    {MODELS.filter((m) => m.service === prefs.service).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronIcon />
-                </label>
+                <ModelPicker keys={keys} picked={() => !coarse() && box.current?.focus({ preventScroll: true })} />
                 {fixed && (
                   <button type="button" className="icon-button" title={tr('Cancel')} aria-label={tr('Cancel')} onClick={stopAssistant}>
                     <StopIcon />
