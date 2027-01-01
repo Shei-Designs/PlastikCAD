@@ -1,14 +1,14 @@
-// The assistant: a request in words, worked on by a language model with the app's own commands (see src/ai).
+// The assistant: a chat with a language model, which works on the design with the app's own commands (see src/ai).
 //
 // What it makes stays beside the design, in `ai.preview`, until it is accepted: nothing is saved, synced or put on the
 // undo stack before that, and dropping it is letting go of it. While it works or shows a preview the design is held
-// still; should it change all the same (a sync from another device, a file dropped on the window), the request is
-// dropped, since what it made was made of something else.
+// still; should it change all the same (a sync from another device, a file dropped on the window), what it made is
+// dropped, since it was made of something else.
 import { MODELS, Refused, SERVICES, chatWith } from '../../ai/providers';
 import type { Model, Send, Service } from '../../ai/providers';
 import { cost } from '../../ai/prices';
 import { Conversation } from '../../ai/session';
-import type { Question, Step } from '../../ai/session';
+import type { Step } from '../../ai/session';
 import type { AiDone, AiJob } from '../../ai/types';
 import { asError } from '../../errors';
 import { language, tr } from '../../i18n';
@@ -17,28 +17,25 @@ import { assistant } from '../../platform';
 import { holdsKey, withoutKeys } from '../../secrets';
 import { pruned } from '../../robot/model';
 import { Cancelled } from '../../worker/client';
+import { chatsOf, deleteChat, keepChat, newChat } from '../chats';
+import type { ChatLog, Message } from '../chats';
 import { geometry } from '../geometry';
 import { commit, getState, set, setPrefs, subscribe } from './core';
 import { cancelMate } from './parts';
 import { cancelPlacing } from './placing';
+import { cancelArray } from './tools';
 
 export interface AiState {
-  /**
-   * `idle` to begin with, `working` on a request, `asking` the user something, `preview` of what was made, `said` for an
-   * answer that changes nothing, and `failed`.
-   */
-  phase: 'idle' | 'working' | 'asking' | 'preview' | 'said' | 'failed';
-  /** What was asked, and the last reply to what came of it. */
-  request: string;
-  reply: string;
+  /** `idle`, `working` on a request, `asking` the user something, or `preview` of what was made. */
+  phase: 'idle' | 'working' | 'asking' | 'preview';
+  chat: ChatLog;
+  /** What is typed for it, sent or not. */
+  draft: string;
   step: Step;
-  question: Question | null;
-  /** What the model says at the end, or what went wrong. */
-  text: string;
-  /** Why the last reply came to nothing; the preview is as it was before. */
+  /** The likely answers to what it asks. */
+  options: string[];
+  /** Why the last request came to nothing; its words are back in `draft`. */
   wrong: string;
-  /** What the request has cost so far with its replies, in dollars, by the prices listed; null before anything was sent. */
-  cost: number | null;
   /** Something to know before accepting. */
   notes: string[];
   /** The design as it would be, and the objects in it that are new or changed. */
@@ -50,22 +47,29 @@ export interface AiState {
   key: boolean | null;
 }
 
-const IDLE: AiState = { phase: 'idle', request: '', reply: '', step: 'thinking', question: null, text: '', wrong: '', cost: null, notes: [], preview: null, changed: [], shown: [], key: null };
+/** What a request starts from, and goes back to when it comes to nothing. */
+type Before = Pick<AiState, 'phase' | 'chat' | 'notes' | 'preview' | 'changed'>;
+const STILL = { step: 'thinking', options: [], wrong: '', notes: [], preview: null, changed: [], shown: [] } satisfies Partial<AiState>;
 
-/** The request under way or on show, and the design it was made for. */
+/** The request under way. */
 interface Run {
-  scene: Scene;
-  epoch: number;
   stop: AbortController;
   /** The geometry worker is at a job of it. */
   inWorker: boolean;
   answer: ((said: string | null) => void) | null;
-  talk: Conversation | null;
-  /** For a reply: the preview it was made to, to go back to when it comes to nothing. */
-  back: { run: Run; ai: AiState } | null;
+  words: string;
+  before: Before;
+  cost: number;
 }
-const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let run: Run | null = null;
+/** The design what is under way or on show was made of, and the objects it is about. */
+let base: { scene: Scene; epoch: number; selection: string[] } | null = null;
+/** The conversation behind the chat on show, as its model has it; made anew for another model or another chat. */
+let talk: { conversation: Conversation; model: Model; chat: string } | null = null;
+/** Past so many tokens, which each request sends again, a conversation goes on from its words alone. */
+const LONG = 60_000;
+
+const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let lastId = 0;
 
 /** The last thing sent to a service, word for word, for the user to look at. Kept in memory alone. */
@@ -87,7 +91,7 @@ const patch = (ai: Partial<AiState>): void => {
 };
 
 /** Whether the design is held still for the assistant. */
-export const assistantHolds = (s = getState()): boolean => s.ai !== null && (s.ai.phase === 'working' || s.ai.phase === 'asking' || s.ai.phase === 'preview');
+export const assistantHolds = (s = getState()): boolean => s.ai !== null && s.ai.phase !== 'idle';
 
 export const serviceName = (service: Service): string => SERVICES.find((s) => s.id === service)!.name;
 
@@ -117,21 +121,19 @@ export async function removeKey(service: Service): Promise<void> {
   await checkKey();
 }
 
-export function openAssistant(): void {
+/** The chat about a design that was last on, or a new one. */
+const lastChat = (project: string): ChatLog => chatsOf(project)[0] ?? newChat(project);
+
+/** Shows the assistant in the right panel, or what it stands before: the settings of what is selected. */
+export function showAssistant(on: boolean): void {
   const s = getState();
-  if (s.robot || s.ai) return;
-  if (s.mating) cancelMate();
-  set({ ai: IDLE });
+  if (!on || s.ai) return set({ assistant: on });
+  set({ assistant: true, ai: { ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '', key: null } });
   void checkKey();
 }
 
-export function closeAssistant(): void {
-  drop();
-  set({ ai: null });
-}
-
-/** Lets go of the request: what is under way is called off, and what was made is forgotten. */
-function drop(): void {
+/** Calls off what is under way. */
+function halt(): void {
   const r = run;
   run = null;
   if (!r) return;
@@ -140,14 +142,27 @@ function drop(): void {
   if (r.inWorker) geometry.cancel();
 }
 
+/** The chat with something more said in it. */
+const plus = (chat: ChatLog, ...said: Message[]): ChatLog => ({ ...chat, at: Date.now(), messages: [...chat.messages, ...said] });
+/** The chat with what became of the last thing made. */
+const settled = (chat: ChatLog, outcome: Message['outcome']): ChatLog => ({ ...chat, messages: chat.messages.map((m, i) => (i === chat.messages.length - 1 ? { ...m, outcome } : m)) });
+
 subscribe(() => {
-  if (!run) return;
   const s = getState();
-  if (!s.ai) drop();
-  else if (s.doc.scene !== run.scene || s.epoch !== run.epoch) {
-    drop();
-    patch({ ...IDLE, key: s.ai.key, request: s.ai.request, phase: 'failed', text: tr('The design changed meanwhile, so the request was dropped. Ask again.') });
+  if (!s.ai) return;
+  if (s.ai.chat.project !== s.doc.id) {
+    halt();
+    base = null;
+    return patch({ ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '' });
   }
+  if (!base || (s.doc.scene === base.scene && s.epoch === base.epoch)) return;
+  const words = run?.words ?? '';
+  const before = run?.before ?? s.ai;
+  halt();
+  base = null;
+  const chat = before.phase === 'preview' ? settled(before.chat, 'discarded') : before.chat;
+  keepChat(chat);
+  patch({ ...STILL, phase: 'idle', chat, draft: words || s.ai.draft, wrong: tr('The design changed meanwhile, so the request was dropped. Ask again.') });
 });
 
 /** What went wrong, in words for the user. */
@@ -184,20 +199,14 @@ function stoppedShort(fault: string, model: Model): string {
 /** What the model writes, without the marks it may put round words. */
 const plain = (text: string): string => text.replace(/\*\*|`/g, '').trim();
 
-/** Asks for something: of the objects selected, or of the whole design when none is. */
-export async function askAssistant(request: string): Promise<void> {
-  const s = getState();
-  if (!s.ai || assistantHolds(s) || !request.trim()) return;
-  const clean = { ...IDLE, key: s.ai.key, request };
-  // A key pasted in the wrong box would be sent along with the words.
-  if (holdsKey(request)) return patch({ ...clean, request: '', phase: 'failed', text: KEY_IN_WORDS });
-  if (s.editing) return patch({ ...clean, phase: 'failed', text: tr('Finish editing the group first.') });
-  if (s.placing) cancelPlacing();
-  const { scene, assets } = s.doc;
-  const model = chosenModel(s.prefs.ai);
-  set({ aligning: null, measuring: null, edging: null, repairing: null, ai: { ...clean, phase: 'working' } });
+export function setDraft(draft: string): void {
+  patch({ draft });
+}
 
-  // Each of these is about the run under way when it is called: the request's, or that of a reply to it.
+/** The conversation to go on with: the one there is, or one that starts from the words of the chat. */
+function conversationWith(model: Model, chat: ChatLog): Conversation {
+  if (talk && talk.model === model && talk.chat === chat.id && talk.conversation.size < LONG) return talk.conversation;
+  // Each of these is about the request under way when it is called.
   const going = (): Run => {
     if (!run) throw new Cancelled();
     return run;
@@ -218,7 +227,7 @@ export async function askAssistant(request: string): Promise<void> {
   };
   const work = async (job: AiJob): Promise<AiDone> => {
     const me = going();
-    const worker = await geometry.prepare([], assets);
+    const worker = await geometry.prepare([], getState().doc.assets);
     if (run !== me) throw new Cancelled();
     me.inWorker = true;
     try {
@@ -227,134 +236,158 @@ export async function askAssistant(request: string): Promise<void> {
       me.inWorker = false;
     }
   };
-  const talk = new Conversation({
-    model,
-    chat: chatWith(model, send),
-    work,
-    scene,
-    selection: s.selection,
-    language: { en: 'English', fr: 'French' }[language],
-    onStep: (step) => run && patch({ phase: 'working', step }),
-    onUsage: (usage) => {
-      const dollars = cost(model, usage);
-      spent += dollars;
-      patch({ cost: (getState().ai?.cost ?? 0) + dollars });
+  const conversation = new Conversation(
+    {
+      model,
+      chat: chatWith(model, send),
+      work,
+      language: { en: 'English', fr: 'French' }[language],
+      onStep: (step) => run && patch({ phase: 'working', step }),
+      onUsage: (usage) => {
+        const dollars = cost(model, usage);
+        spent += dollars;
+        if (run) run.cost += dollars;
+      },
+      ask: (question) =>
+        new Promise((resolve) => {
+          const { ai } = getState();
+          if (!run || !ai) return resolve(null);
+          run.answer = resolve;
+          patch({ phase: 'asking', chat: plus(ai.chat, { by: 'assistant', text: plain(question.text), model: model.name }), options: question.options });
+        }),
     },
-    ask: (question) =>
-      new Promise((resolve) => {
-        if (!run) return resolve(null);
-        run.answer = resolve;
-        patch({ phase: 'asking', question: { text: plain(question.text), options: question.options } });
-      }),
-  });
-  await follow({ scene, epoch: s.epoch, stop: new AbortController(), inWorker: false, answer: null, talk, back: null }, request, model);
+    chat.messages,
+  );
+  talk = { conversation, model, chat: chat.id };
+  return conversation;
 }
 
-/** Says what to change about the preview: the model carries on from it. */
-export async function replyToAnswer(reply: string): Promise<void> {
-  const { ai } = getState();
-  if (ai?.phase !== 'preview' || !run?.talk || !reply.trim()) return;
-  if (holdsKey(reply)) return patch({ wrong: KEY_IN_WORDS, reply: '' });
-  const was = run;
-  const next: Run = { ...was, stop: new AbortController(), inWorker: false, answer: null, back: { run: was, ai: { ...ai, wrong: '', reply } } };
-  patch({ phase: 'working', step: 'thinking', reply, text: '', wrong: '', shown: [] });
-  await follow(next, reply, chosenModel());
-}
+/**
+ * Asks for something: of the objects selected, or of the whole design when none is. While a preview is on show it is a
+ * reply to that, and the preview is changed.
+ */
+export async function askAssistant(typed: string): Promise<void> {
+  const s = getState();
+  const { ai } = s;
+  const words = typed.trim();
+  if (!ai || !words || ai.phase === 'working' || ai.phase === 'asking') return;
+  // A key pasted in the wrong box would be sent along with the words.
+  if (holdsKey(words)) return patch({ draft: '', wrong: KEY_IN_WORDS });
+  if (s.editing) return patch({ wrong: tr('Finish editing the group first.') });
+  if (s.placing) cancelPlacing();
+  if (s.mating) cancelMate();
+  if (s.arraying) cancelArray();
 
-/** Sends a request or a reply, and shows what comes of it. */
-async function follow(me: Run, words: string, model: Model): Promise<void> {
+  const { phase, chat, notes, preview, changed } = ai;
+  const { doc, epoch, selection } = getState();
+  const on = base ?? { scene: doc.scene, epoch, selection };
+  base = on;
+  const model = chosenModel(s.prefs.ai);
+  const me: Run = { stop: new AbortController(), inWorker: false, answer: null, words, before: { phase, chat, notes, preview, changed }, cost: 0 };
   run = me;
-  const gone = (): boolean => run !== me;
-  const { scene } = me;
-  /** It came to nothing: a reply leaves the preview as it was, a request leaves nothing. */
-  const failed = (text: string): void => {
-    if (me.back) return goBack(me.back, text);
-    run = null;
-    endWith({ phase: 'failed', text });
-  };
-  const endWith = (end: Partial<AiState>): void => {
-    const ai = getState().ai;
-    if (ai) patch({ ...IDLE, key: ai.key, request: ai.request, cost: ai.cost, ...end });
-  };
+  const conversation = conversationWith(model, chat);
+  set({ aligning: null, measuring: null, edging: null, repairing: null, ai: { ...ai, phase: 'working', step: 'thinking', chat: plus(chat, { by: 'user', text: words }), draft: '', wrong: '', shown: [] } });
+
+  const old = new Set(on.scene.map((n) => n.id));
+  // A reply is about what the request was about, and what was made since.
+  const about = preview && on.selection.length ? preview.filter((n) => on.selection.includes(n.id) || !old.has(n.id)).map((n) => n.id) : on.selection;
+  const last = preview ? 'preview' : chat.messages[chat.messages.length - 1]?.outcome;
   try {
-    const done = await me.talk!.say(words);
-    if (gone()) return;
-    if (done.fault && done.fault !== 'turns') return failed(stoppedShort(done.fault, model));
-    me.talk!.keep();
-    const before = new Map(scene.map((n) => [n.id, JSON.stringify(n)]));
-    const changed = done.scene.filter((n) => before.get(n.id) !== JSON.stringify(n)).map((n) => n.id);
-    const same = changed.length === 0 && done.scene.length === scene.length;
-    const text = plain(done.reply);
-    if (same) {
-      run = null;
-      return endWith({ phase: done.fault ? 'failed' : 'said', text: done.fault ? tr('It did not get there. Ask in other words, or for less at a time.') : text || tr('Nothing to change.'), shown: done.shown });
-    }
-    const robot = getState().doc.robot;
-    me.back = null;
-    endWith({
-      phase: 'preview',
-      text,
-      notes: [
-        ...(done.fault ? [tr('It was stopped before it was done: look it over.')] : []),
-        ...(robot && pruned(robot, done.scene) !== robot ? [tr('Accepting removes joints or sensors of the robot.')] : []),
-      ],
-      preview: done.scene,
-      changed,
+    const done = await conversation.say({ prompt: words, scene: preview ?? on.scene, selection: about, ...(last ? { last } : {}) });
+    if (run !== me) return;
+    if (done.fault && done.fault !== 'turns') return goBack(stoppedShort(done.fault, model));
+    const before = new Map(on.scene.map((n) => [n.id, JSON.stringify(n)]));
+    const touched = done.scene.filter((n) => before.get(n.id) !== JSON.stringify(n)).map((n) => n.id);
+    const same = touched.length === 0 && done.scene.length === on.scene.length;
+    if (same && done.fault) return goBack(tr('It did not get there. Ask in other words, or for less at a time.'));
+    conversation.keep();
+    run = null;
+    const { ai: now, doc: { robot } } = getState();
+    if (!now) return;
+    const log = plus(now.chat, { by: 'assistant', text: plain(done.reply) || (same ? tr('Nothing to change.') : tr('Done.')), model: model.name, cost: me.cost });
+    keepChat(log);
+    if (same) base = null;
+    patch({
+      ...STILL,
+      phase: same ? 'idle' : 'preview',
+      chat: log,
       shown: done.shown,
+      ...(same
+        ? {}
+        : {
+            notes: [...(done.fault ? [tr('It was stopped before it was done: look it over.')] : []), ...(robot && pruned(robot, done.scene) !== robot ? [tr('Accepting removes joints or sensors of the robot.')] : [])],
+            preview: done.scene,
+            changed: touched,
+          }),
     });
   } catch (e) {
-    if (gone()) return;
-    // Called off along with other work of the geometry worker.
-    if (!(e instanceof Cancelled)) return failed(inWords(e, model));
-    if (me.back) return goBack(me.back);
-    run = null;
-    endWith({});
+    // Called off along with other work of the geometry worker, there is nothing to say of it.
+    if (run === me) goBack(e instanceof Cancelled ? '' : inWords(e, model));
   }
 }
 
-/** Back to the preview a reply was made to, with the reply in its box to say it better. */
-function goBack(back: NonNullable<Run['back']>, wrong = ''): void {
-  run = back.run;
-  // What the reply cost is spent all the same.
-  patch({ ...back.ai, wrong, cost: getState().ai?.cost ?? null });
+/** Back to how things stood before the request under way, with its words in the box to say them better. */
+function goBack(wrong = ''): void {
+  const me = run;
+  halt();
+  if (!me) return;
+  if (me.before.phase === 'idle') base = null;
+  patch({ ...STILL, ...me.before, draft: me.words, wrong });
 }
 
 /** Answers what the model asked. */
-export function answerAssistant(said: string): void {
+export function answerAssistant(typed: string): void {
   const answer = run?.answer;
-  if (!answer || !said.trim()) return;
-  if (holdsKey(said)) return patch({ text: KEY_IN_WORDS });
+  const { ai } = getState();
+  const words = typed.trim();
+  if (!answer || !ai || !words) return;
+  if (holdsKey(words)) return patch({ draft: '', wrong: KEY_IN_WORDS });
   run!.answer = null;
-  patch({ phase: 'working', step: 'thinking', question: null, text: '' });
-  answer(said.trim());
+  patch({ phase: 'working', step: 'thinking', options: [], draft: '', wrong: '', chat: plus(ai.chat, { by: 'user', text: words }) });
+  answer(words);
 }
 
-/** Calls the request off; the design is as it was. */
-export function stopAssistant(): void {
-  const ai = getState().ai;
-  if (!ai) return;
-  const back = run?.back;
-  drop();
-  // Calling a reply off goes back to the preview it was made to.
-  if (back) return goBack(back);
-  patch({ ...IDLE, key: ai.key, request: ai.request, cost: ai.cost });
+/** Calls the request under way off; the design is as it was, and so is the preview a reply was made to. */
+export const stopAssistant = (): void => goBack();
+
+/** Ends a preview: the design is as it was, or has what was made in it. */
+function settle(outcome: 'accepted' | 'discarded'): AiState | null {
+  const { ai } = getState();
+  if (ai?.phase !== 'preview') return null;
+  const chat = settled(ai.chat, outcome);
+  base = null;
+  keepChat(chat);
+  patch({ ...STILL, phase: 'idle', chat });
+  return ai;
 }
 
 /** Puts what was made in the design, as one step to undo, with what is new or changed selected. */
 export function acceptAnswer(): void {
-  const { ai } = getState();
-  if (!ai?.preview || !run) return;
-  run = null;
-  set({ ai: { ...IDLE, key: ai.key, cost: ai.cost } });
-  commit(ai.preview, { selection: ai.changed });
+  const ai = settle('accepted');
+  if (ai?.preview) commit(ai.preview, { selection: ai.changed });
 }
 
-export const discardAnswer = stopAssistant;
+export const discardAnswer = (): void => void settle('discarded');
+
+/** Goes on with an earlier chat about this design, or starts one; not while the one on show is at something. */
+export function openChat(chat?: ChatLog): void {
+  const s = getState();
+  if (!s.ai || s.ai.phase !== 'idle') return;
+  patch({ ...STILL, chat: chat ?? newChat(s.doc.id), draft: '' });
+}
+
+/** Deletes a chat; the one on show gives way to a new one. */
+export function forgetChat(id: string): void {
+  deleteChat(id);
+  if (getState().ai?.chat.id === id) openChat();
+}
 
 /** Picks the service asked, or the model at one. */
 export function setAssistant(next: { service?: Service; model?: Model }): void {
   const { ai } = getState().prefs;
-  setPrefs({ ai: { service: next.service ?? ai.service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
+  const service = next.service ?? ai.service;
+  setPrefs({ ai: { service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
+  if (service === ai.service) return;
   patch({ key: null });
   void checkKey();
 }

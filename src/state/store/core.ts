@@ -111,8 +111,10 @@ export interface EditorState {
    * what). `at` is the one asked about; those before it were left. `rest` are the objects that come after this one.
    */
   repairing: { node: string; rest: string[]; key: string; holes: Hole[] | null; at: number } | null;
-  /** The assistant's panel: what it is asked and where that stands; null while it is closed. */
+  /** The assistant's chat and where its work stands; null until it is first shown. */
   ai: AiState | null;
+  /** The right panel shows the assistant, in place of the settings of what is selected. */
+  assistant: boolean;
   /** The phone's viewer: how the design on show is scaled; null as it was opened. Never saved. */
   scaling: Scaling | null;
   /** The handles of one selected object follow its own axes instead of the design's; not saved. */
@@ -177,6 +179,7 @@ let state: EditorState = {
   edging: null,
   repairing: null,
   ai: null,
+  assistant: false,
   scaling: null,
   objectAxes: false,
   aboutOrigin: false,
@@ -213,8 +216,6 @@ export function set(patch: Partial<EditorState>): void {
   if (state.edging && patch.edging === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, edging: null };
   // So it is with the holes of a mesh, and any other tool takes their place.
   if (state.repairing && patch.repairing === undefined && ((patch.selection && !sameIds(patch.selection, state.selection)) || patch.edging || patch.aligning || patch.measuring || patch.placing || patch.arraying)) patch = { ...patch, repairing: null };
-  // The assistant's panel shares its place with these two, and works on designs, not on robots.
-  if (state.ai && patch.ai === undefined && (patch.arraying || patch.mating || patch.robot)) patch = { ...patch, ai: null };
   // So is the origin put on the one object selected.
   if (state.measuring?.origin && patch.measuring === undefined && patch.selection && !sameIds(patch.selection, state.selection)) patch = { ...patch, measuring: null };
   // A measurement is of the objects as they stood: once one of them changes, its picks are dropped.

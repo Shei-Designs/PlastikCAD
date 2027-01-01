@@ -1,178 +1,232 @@
-// The assistant's panel, at the top right of the plate: a request in words, what the model is at, what it asks back, and
-// what it made, to accept or discard (see state/store/ai.ts).
+// The assistant, as a tab of the right panel: whose model is asked, the chat about this design, and the box to ask in.
+// What the model made is shown on the plate, to accept or discard here (see state/store/ai.ts).
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { MODELS, SERVICES } from '../ai/providers';
+import type { Service } from '../ai/providers';
 import { plural, tr } from '../i18n';
-import { dollars } from './dollars';
-import { acceptAnswer, answerAssistant, askAssistant, chosenModel, closeAssistant, discardAnswer, replyToAnswer, serviceName, stopAssistant, useEditor } from '../state/store';
-import { holdsKey } from '../secrets';
+import { chatsOf } from '../state/chats';
+import type { ChatLog, Message } from '../state/chats';
+import { acceptAnswer, answerAssistant, askAssistant, chosenModel, discardAnswer, forgetChat, openChat, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
 import { AiSettings } from './AiSettings';
-import { clearLights, dimWhenPressed, lightUp } from './lightUp';
-import { CloseIcon, SlidersIcon } from './icons';
+import { dollars } from './dollars';
+import { ChevronIcon, HistoryIcon, PlusIcon, SlidersIcon, TrashIcon } from './icons';
+import { Popover } from './Popover';
+import { when } from './when';
 
 const STEPS = { thinking: tr('Thinking…'), working: tr('Working on the design…'), checking: tr('Checking the result…') };
+const OUTCOMES = { accepted: tr('Accepted'), discarded: tr('Discarded') };
 
-/** Enter sends, and Shift+Enter starts a new line, as in any chat. */
-const onEnter = (send: () => void) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
-  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
-  e.preventDefault();
-  send();
-};
+/** What a chat goes by: the words it began with. */
+const titleOf = (chat: ChatLog): string => chat.messages[0]?.text ?? tr('New chat');
+
+/** The earlier chats about this design, to go on with or delete. */
+function Chats({ current, close }: { current: string; close: () => void }) {
+  const project = useEditor((s) => s.doc.id);
+  const [chats, setChats] = useState(() => chatsOf(project));
+  if (!chats.length) return <p className="ai-none">{tr('No chats about this design yet.')}</p>;
+  return (
+    <ul className="ai-chats">
+      {chats.map((chat) => (
+        <li key={chat.id}>
+          <button
+            type="button"
+            className={chat.id === current ? 'menu-item on' : 'menu-item'}
+            title={titleOf(chat)}
+            onClick={() => {
+              openChat(chat);
+              close();
+            }}
+          >
+            <span className="clip">{titleOf(chat)}</span>
+            <small>{when(chat.at)}</small>
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            title={tr('Delete chat')}
+            aria-label={tr('Delete chat')}
+            onClick={() => {
+              forgetChat(chat.id);
+              setChats(chatsOf(project));
+            }}
+          >
+            <TrashIcon />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Bubble({ message }: { message: Message }) {
+  const { by, text, outcome, model, cost } = message;
+  const notes = [model, cost !== undefined && dollars(cost), outcome && OUTCOMES[outcome]].filter(Boolean);
+  return (
+    <li className={`ai-message ${by}`}>
+      <p>{text}</p>
+      {notes.length > 0 && <small title={cost !== undefined ? tr('The cost is worked out from listed prices; your bill may differ.') : undefined}>{notes.join(' · ')}</small>}
+    </li>
+  );
+}
 
 export function AiPanel() {
   const ai = useEditor((s) => s.ai);
   const prefs = useEditor((s) => s.prefs.ai);
   const count = useEditor((s) => s.selection.length);
-  const [draft, setDraft] = useState('');
-  const [said, setSaid] = useState('');
   const [settings, setSettings] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
   const phase = ai?.phase;
-  const writing = phase === 'idle' || phase === 'said' || phase === 'failed';
-  const reply = ai?.reply;
-  // One box does for the request and for an answer, each with what was typed in it.
+  const busy = phase === 'working';
+  // The box is there to be typed in, except by touch, where that raises the keypad unasked.
   useEffect(() => {
-    if (writing || phase === 'asking') box.current?.focus({ preventScroll: true });
-    // A reply that came to nothing is put back, to say it better.
-    setSaid(phase === 'preview' ? (reply ?? '') : '');
-  }, [writing, phase, reply]);
-  const shown = ai?.shown;
+    if (!busy && !window.matchMedia?.('(pointer: coarse)').matches) box.current?.focus({ preventScroll: true });
+  }, [busy, phase, ai?.chat.id]);
+  const length = ai?.chat.messages.length;
+  // The last thing said stays in view.
   useEffect(() => {
-    if (shown?.length) lightUp(shown);
-    return clearLights;
-  }, [shown]);
-  useEffect(dimWhenPressed, []);
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [length, phase, ai?.wrong]);
   if (!ai) return null;
 
+  const { chat, draft } = ai;
   const service = serviceName(prefs.service);
-  const ask = (): void => {
-    void askAssistant(draft.trim());
-    // It was not sent (see askAssistant), and is not left on the screen either.
-    if (holdsKey(draft)) setDraft('');
+  const model = chosenModel(prefs);
+  const fixed = busy || phase === 'asking';
+  const send = (): void => {
+    if (phase === 'asking') answerAssistant(draft);
+    else void askAssistant(draft);
   };
-  const answer = (): void => {
-    answerAssistant(said);
-    if (holdsKey(said)) setSaid('');
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // Enter sends, and Shift+Enter starts a new line, as in any chat.
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    send();
   };
-  const respond = (): void => {
-    void replyToAnswer(said.trim());
-    if (holdsKey(said)) setSaid('');
-  };
-  const accept = (): void => {
-    acceptAnswer();
-    setDraft('');
-  };
+  const [label, hint, action] =
+    phase === 'asking'
+      ? [tr('Answer'), ai.options.length ? tr('Or another answer') : tr('Your answer'), tr('Answer')]
+      : phase === 'preview'
+        ? [tr('Reply'), tr('What to change about it'), tr('Reply')]
+        : [tr('Request'), tr('What to make or change, or how to do something'), tr('Ask')];
   return (
-    <div className="mate-panel ai-panel" role="dialog" aria-label={tr('Assistant')}>
-      <div className="ai-head">
-        <span className="array-title">{tr('Assistant')}</span>
-        <button type="button" className="chip" title={tr('Sets the provider, the model and the key.')} disabled={!writing} onClick={() => setSettings(true)}>
+    <section className="ai-panel" aria-label={tr('Assistant')}>
+      <div className="ai-bar">
+        <label className="chip select" title={tr('Provider')}>
+          <select aria-label={tr('Provider')} value={prefs.service} disabled={fixed} onChange={(e) => setAssistant({ service: e.target.value as Service })}>
+            {SERVICES.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <ChevronIcon />
+        </label>
+        <label className="chip select" title={tr('Model')}>
+          <select aria-label={tr('Model')} value={model.id} disabled={fixed} onChange={(e) => setAssistant({ model: MODELS.find((m) => m.id === e.target.value) })}>
+            {MODELS.filter((m) => m.service === prefs.service).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <ChevronIcon />
+        </label>
+        <button type="button" className="icon-button" title={tr('API key and data…')} aria-label={tr('API key and data…')} disabled={fixed} onClick={() => setSettings(true)}>
           <SlidersIcon />
-          {chosenModel(prefs).name}
         </button>
-        <button type="button" className="icon-button" aria-label={tr('Close')} title={tr('Close')} onClick={closeAssistant}>
-          <CloseIcon />
+      </div>
+      <div className="ai-bar ai-title">
+        <h2 className="clip" title={titleOf(chat)}>
+          {titleOf(chat)}
+        </h2>
+        <Popover className="icon-button" title={tr('Earlier chats')} button={<HistoryIcon />} align="right" disabled={phase !== 'idle'}>
+          {(close) => <Chats key={chat.project} current={chat.id} close={close} />}
+        </Popover>
+        <button type="button" className="icon-button" title={tr('New chat')} aria-label={tr('New chat')} disabled={phase !== 'idle' || !chat.messages.length} onClick={() => openChat()}>
+          <PlusIcon />
         </button>
       </div>
 
-      {!writing && <p className="ai-request">{phase !== 'preview' && ai.reply ? ai.reply : ai.request}</p>}
-      {ai.text && (
-        <p className={phase === 'failed' ? 'ai-text ai-wrong' : 'ai-text'} role={phase === 'failed' ? 'alert' : 'status'}>
-          {ai.text}
-        </p>
-      )}
-
-      {writing && ai.key === false && (
-        <div className="ai-key">
-          <p>{tr('The assistant works with your own account at {service}.', { service })}</p>
-          <button type="button" className="primary" onClick={() => setSettings(true)}>
-            {tr('Add a key…')}
-          </button>
-        </div>
-      )}
-      {writing && ai.key !== false && (
-        <>
-          <textarea ref={box} className="text-input area" rows={3} value={draft} aria-label={tr('Request')} placeholder={tr('What to make or change, or how to do something')} onChange={(e) => setDraft(e.target.value)} onKeyDown={onEnter(ask)} />
-          <div className="array-foot">
-            <span className="field-note">{count ? plural(count, 'Sends and changes only the object selected.', 'Sends and changes only the {n} objects selected.') : tr('Works on the whole design. Select objects to work on those alone.')}</span>
-            <button type="button" className="primary" disabled={!draft.trim() || ai.key === null} onClick={ask}>
-              {tr('Ask')}
-            </button>
+      <div className="ai-log" ref={log}>
+        {ai.key === false && !chat.messages.length ? (
+          <div className="ai-key">
+            <p>{tr('The assistant works with your own account at {service}.', { service })}</p>
           </div>
-        </>
-      )}
-
-      {phase === 'working' && (
-        <div className="ai-working">
-          <span className="spinner" />
-          <span role="status">{STEPS[ai.step]}</span>
-          <button type="button" className="chip" onClick={stopAssistant}>
-            {tr('Cancel')}
-          </button>
-        </div>
-      )}
-
-      {phase === 'asking' && ai.question && (
-        <>
-          <p className="ai-text" role="status">
-            {ai.question.text}
+        ) : (
+          !chat.messages.length && <p className="ai-none">{tr('Makes or changes things from a request in words.')}</p>
+        )}
+        <ol role="log" aria-label={tr('Chat')}>
+          {chat.messages.map((message, i) => (
+            <Bubble key={i} message={message} />
+          ))}
+        </ol>
+        {phase === 'asking' && ai.options.length > 0 && (
+          <div className="ai-options">
+            {ai.options.map((option) => (
+              <button key={option} type="button" className="chip" onClick={() => answerAssistant(option)}>
+                {option}
+              </button>
+            ))}
+          </div>
+        )}
+        {busy && (
+          <div className="ai-working">
+            <span className="spinner" />
+            <span role="status">{STEPS[ai.step]}</span>
+          </div>
+        )}
+        {ai.wrong && (
+          <p className="ai-wrong" role="alert">
+            {ai.wrong}
           </p>
-          {ai.question.options.length > 0 && (
-            <div className="ai-options">
-              {ai.question.options.map((option) => (
-                <button key={option} type="button" className="chip" onClick={() => answerAssistant(option)}>
-                  {option}
-                </button>
-              ))}
-            </div>
-          )}
-          <textarea ref={box} className="text-input area" rows={2} value={said} aria-label={tr('Answer')} placeholder={ai.question.options.length ? tr('Or another answer') : tr('Your answer')} onChange={(e) => setSaid(e.target.value)} onKeyDown={onEnter(answer)} />
-          <div className="array-foot">
-            <button type="button" className="chip" onClick={stopAssistant}>
-              {tr('Cancel')}
-            </button>
-            <button type="button" className="primary" disabled={!said.trim()} onClick={answer}>
-              {tr('Answer')}
-            </button>
-          </div>
-        </>
-      )}
+        )}
+      </div>
 
       {phase === 'preview' && (
-        <>
+        <div className="ai-preview">
           {ai.notes.map((note) => (
             <p key={note} className="field-note warn">
               {note}
             </p>
           ))}
-          {ai.wrong && (
-            <p className="ai-text ai-wrong" role="alert">
-              {ai.wrong}
-            </p>
-          )}
-          <span className="field-note">{tr('A preview: the design has not changed yet.')}</span>
-          <div className="array-foot">
+          <p className="field-note">{tr('A preview: the design has not changed yet.')}</p>
+          <div className="ai-settle">
             <button type="button" className="chip" title={tr('Leaves the design as it was.')} onClick={discardAnswer}>
               {tr('Discard')}
             </button>
-            <button type="button" className="primary" title={tr('Puts the preview in the design.')} onClick={accept}>
+            <button type="button" className="primary" title={tr('Puts the preview in the design.')} onClick={acceptAnswer}>
               {tr('Accept')}
             </button>
           </div>
-          <textarea className="text-input area" rows={2} value={said} aria-label={tr('Reply')} placeholder={tr('What to change about it')} onChange={(e) => setSaid(e.target.value)} onKeyDown={onEnter(respond)} />
-          <div className="array-foot">
-            <button type="button" className="chip" title={tr('Has the assistant change the preview.')} disabled={!said.trim()} onClick={respond}>
-              {tr('Reply')}
-            </button>
-          </div>
-        </>
+        </div>
       )}
-      {ai.cost !== null && phase !== 'asking' && (
-        <p className="ai-cost" title={tr('Worked out from the prices {service} lists; your bill may differ.', { service })}>
-          {writing ? tr('Last request: {amount}', { amount: dollars(ai.cost) }) : tr('Cost: {amount}', { amount: dollars(ai.cost) })}
-        </p>
-      )}
+      <div className="ai-compose">
+        {ai.key === false ? (
+          <button type="button" className="primary" onClick={() => setSettings(true)}>
+            {tr('Add a key…')}
+          </button>
+        ) : (
+          <>
+            <textarea ref={box} className="text-input area" rows={3} value={draft} aria-label={label} placeholder={hint} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} />
+            <div className="ai-foot">
+              <span className="field-note">{phase !== 'idle' ? '' : count ? plural(count, 'Sends and changes only the object selected.', 'Sends and changes only the {n} objects selected.') : tr('Works on the whole design. Select objects to work on those alone.')}</span>
+              {fixed && (
+                <button type="button" className="chip" onClick={stopAssistant}>
+                  {tr('Cancel')}
+                </button>
+              )}
+              {!busy && (
+                <button type="button" className={phase === 'preview' ? 'chip' : 'primary'} disabled={!draft.trim() || ai.key === null} onClick={send}>
+                  {action}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
       <AiSettings open={settings} onClose={() => setSettings(false)} />
-    </div>
+    </section>
   );
 }

@@ -9,7 +9,7 @@ import { picturesOf, solidsOf } from '../model/ops';
 import { TEXT_FONTS } from '../model/types';
 import type { GroupNode, ImageAsset, PictureMapping, PictureNode, SceneNode, ShapeNode, TextAlign, TextNode } from '../model/types';
 import { geometry } from '../state/geometry';
-import { assistantHolds, editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
+import { assistantHolds, showAssistant, editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
 import { inUnit, lengthText, sizeText } from '../units';
 import { EdgeFields } from './EdgeFields';
 import { CommitInput, NumberBox, SliderField } from './Fields';
@@ -19,7 +19,10 @@ import { shortcutRows, tip } from './keymap';
 import { useCoarsePointer, useKeyboardAttached } from './inputMode';
 import { partFigures } from '../parts/figures';
 import { tell } from './ask';
-import { CloseIcon, LockIcon, PictureIcon, SaveAsPartIcon, UnlockIcon, WarningIcon } from './icons';
+import { AiPanel } from './AiPanel';
+import { clearLights, dimWhenPressed, lightUp } from './lightUp';
+import { hasAssistant } from '../platform';
+import { AssistantIcon, CloseIcon, LockIcon, PictureIcon, SaveAsPartIcon, UnlockIcon, WarningIcon } from './icons';
 import { PartsBin } from './PartsBin';
 import { RobotInspector } from './RobotInspector';
 import { PartFields } from './PartFields';
@@ -544,10 +547,40 @@ function Warnings() {
 export function Inspector() {
   const robot = useEditor((s) => s.robot);
   const held = useEditor(assistantHolds);
+  // The assistant works on designs; of robots it knows nothing yet.
+  const offered = hasAssistant() && !robot;
+  const asking = useEditor((s) => s.assistant) && offered;
+  const shown = useEditor((s) => s.ai?.shown);
+  // What the assistant points at is lit as it says so. What is in the other tab is lit again once that is opened.
+  useEffect(() => {
+    if (shown?.length) lightUp(shown, !asking);
+    return clearLights;
+  }, [shown, asking]);
+  useEffect(dimWhenPressed, []);
+  const near = 'hole edges repair texture mate';
   return (
-    <aside className="inspector" inert={held} data-control-near="hole edges repair texture mate">
-      <div className="params">{robot ? <RobotInspector /> : <Design />}</div>
-      {!robot && <Warnings />}
+    <aside className="inspector">
+      {offered && (
+        <div className="page-tabs inspector-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={!asking} className={asking ? '' : 'on'} data-control-near={asking ? near : undefined} onClick={() => showAssistant(false)}>
+            {tr('Properties')}
+          </button>
+          <button type="button" role="tab" aria-selected={asking} className={asking ? 'on' : ''} title={tr('Makes or changes things from a request in words.')} onClick={() => showAssistant(true)}>
+            <AssistantIcon />
+            {tr('Assistant')}
+          </button>
+        </div>
+      )}
+      {asking ? (
+        <AiPanel />
+      ) : (
+        <>
+          <div className="params" inert={held} data-control-near={near}>
+            {robot ? <RobotInspector /> : <Design />}
+          </div>
+          {!robot && <Warnings />}
+        </>
+      )}
     </aside>
   );
 }

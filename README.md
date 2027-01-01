@@ -873,14 +873,19 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
 
 ## Assistant
 
-In the desktop app, **Assistant** at the top right of the plate makes or
-changes things from a request in words: "a 24 tooth gear for an 8 mm shaft",
-"drill a 5 mm hole through the middle" with an object selected, or "how do I
-round an edge?", which lights up the control. It asks when a size is missing,
-looks its own work over, and shows a preview that only **Accept** puts in the
-design, as one step to undo. Reply to a preview to have it changed ("a bit
-taller"). The panel says about what a request cost. With objects selected it sees and changes those
-alone; with none it works on the whole design. Locked objects are left alone.
+In the desktop app, the **Assistant** tab of the right panel makes or changes
+things from a request in words: "a 24 tooth gear for an 8 mm shaft", "drill a
+5 mm hole through the middle" with an object selected, or "how do I round an
+edge?", which lights up the control. It asks when a size is missing, looks its
+own work over, and shows a preview that only **Accept** puts in the design, as
+one step to undo. Reply to a preview to have it changed ("a bit taller"), or go
+on with the chat once it is accepted. With objects selected it sees and changes
+those alone; with none it works on the whole design. Locked objects are left
+alone.
+
+The provider and the model are at the top of the tab, each answer says about
+what it cost, and the chats about a design are kept on your computer, to go on
+with later.
 
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
 DeepSeek, who bill you for it: pick one and paste an API key in its settings.

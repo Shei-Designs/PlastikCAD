@@ -9,8 +9,10 @@ const LIT = 'data-lit';
 const LEFT = new Set(['library', 'objects', 'import', 'export', 'units', 'language', 'projects', 'robot-mode']);
 const RIGHT = new Set(['hole', 'edges', 'repair', 'texture', 'mate']);
 
-export function lightUp(ids: string[]): void {
+/** `settings` lights only what the right panel has for a selected object. */
+export function lightUp(all: string[], settings = false): void {
   clearLights();
+  const ids = settings ? all.filter((id) => RIGHT.has(id)) : all;
   if (!ids.length) return;
   const { leftPanel, rightPanel } = getState().prefs;
   const left = ids.some((id) => LEFT.has(id)) && !leftPanel;

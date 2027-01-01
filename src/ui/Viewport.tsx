@@ -33,7 +33,6 @@ import {
   setPrefs,
   startArray,
   assistantHolds,
-  openAssistant,
   stopWork,
   toggleAligning,
   toggleMeasuring,
@@ -71,7 +70,6 @@ import { fromUnit, lengthFigure, snapLabel, snapSteps, unitName } from '../units
 import { GIZMO_SIZE, Viewer } from '../viewer/Viewer';
 import type { HandlePrompt, Marker, ViewItem, ViewPreset } from '../viewer/Viewer';
 import {
-  AssistantIcon,
   AlignIcon,
   RulerIcon,
   ObjectAxesIcon,
@@ -98,8 +96,6 @@ import {
   UnghostIcon,
   UngroupIcon,
 } from './icons';
-import { hasAssistant } from '../platform';
-import { AiPanel } from './AiPanel';
 import { ArrayPanel } from './ArrayPanel';
 import { ChecksPanel } from './ChecksPanel';
 import { DrivePads } from './DrivePads';
@@ -215,18 +211,6 @@ function Actions() {
         </button>
       </div>
     </>
-  );
-}
-
-/** Opens the assistant's panel, from where the panel will be; not in Robot mode, which it knows nothing of, nor under another panel. */
-function AssistantButton() {
-  const away = useEditor((s) => s.robot || s.ai !== null || s.arraying || s.mating !== null);
-  if (away || !hasAssistant()) return null;
-  return (
-    <button type="button" className="chip ai-open" title={tr('Makes or changes things from a request in words.')} onClick={openAssistant}>
-      <AssistantIcon />
-      {tr('Assistant')}
-    </button>
   );
 }
 
@@ -803,7 +787,6 @@ export function Viewport() {
   const held = useEditor(assistantHolds);
   const offer = useEditor((s) => s.ai?.preview ?? null);
   const touched = useEditor((s) => s.ai?.changed);
-  const helped = useEditor((s) => s.ai !== null);
   // Another selection, or an edit from elsewhere, and the typing boxes no longer belong to anything.
   useEffect(() => {
     viewer.current?.dismissPrompt();
@@ -956,7 +939,6 @@ export function Viewport() {
 
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}
-      {helped ? <AiPanel /> : !viewing() && <AssistantButton />}
       {loopMotors && <LoopMotorsPanel />}
       <DrivePads />
 

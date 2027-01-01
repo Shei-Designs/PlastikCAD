@@ -30,7 +30,7 @@ export function AiSent({ open, onClose }: { open: boolean; onClose: () => void }
     <Modal open={open} onClose={onClose} className="ask ai-sent" label={tr('What was sent')}>
       <div className="ask-body">
         <h2>{tr('What was sent')}</h2>
-        <p>{sent ? tr('The last message to {service}, word for word. It holds the whole conversation of that request, and not your key.', { service: serviceName(sent.service) }) : tr('Nothing has been sent since the app started.')}</p>
+        <p>{sent ? tr('The last message to {service}, word for word. It holds the whole chat so far, and not your key.', { service: serviceName(sent.service) }) : tr('Nothing has been sent since the app started.')}</p>
         {shown?.pictures.map((src, i) => <img key={i} src={src} alt={tr('picture {n}', { n: i + 1 })} />)}
         {shown && <pre tabIndex={0}>{shown.text}</pre>}
         <div className="ask-buttons">

@@ -1,4 +1,4 @@
-// One request to a model, from the words to a changed design: the model gives commands, they are run and answered,
+// A conversation with a model, and each request in it from the words to a changed design: the model gives commands, they are run and answered,
 // what came out is measured and shown to it, and it puts right what it finds wrong. The app and the trial in tools/ai
 // both go through here; what differs is where the commands run and who answers a question.
 import { uniqueName } from '../model/ops';
@@ -24,9 +24,6 @@ interface Asking {
   chat: Chat;
   /** Runs a job on the design, in the worker as a rule. */
   work: (job: AiJob) => Promise<AiDone>;
-  scene: Scene;
-  /** The objects it is about: nothing else is sent or changed. None for the whole design. */
-  selection: string[];
   /** The language the model writes to the user in, in English; the user's own when left out. */
   language?: string;
   /** Off, the model's first answer stands. */
@@ -36,6 +33,24 @@ interface Asking {
   onStep?: (step: Step) => void;
   /** Told of the tokens of each answer as it comes, so that one called off later is counted too. */
   onUsage?: (usage: Usage) => void;
+}
+
+/** What was said earlier, by the words alone: all that is left of a conversation once the app was closed or the model changed. */
+export interface Said {
+  by: 'user' | 'assistant';
+  text: string;
+  /** What the user did with what was made. */
+  outcome?: 'accepted' | 'discarded';
+}
+
+export interface Request {
+  prompt: string;
+  /** The design as it stands, or for a reply the preview it is made to. */
+  scene: Scene;
+  /** The objects it is about: nothing else is sent or changed. None for the whole design. */
+  selection: string[];
+  /** What became of what the model made last. */
+  last?: 'preview' | 'accepted' | 'discarded';
 }
 
 export interface Review {
@@ -54,6 +69,8 @@ export interface Answered {
   commands: { name: string; args: unknown; ok: boolean; error?: unknown }[];
   turns: number;
   usage: Usage;
+  /** Tokens the whole conversation has come to, as the last answer counted them. */
+  size: number;
   reviews: Review[];
   /** The design as it was before the first review. */
   first?: Scene;
@@ -96,67 +113,104 @@ export function joined(whole: Scene, about: Set<string>, made: Scene): Scene {
   return at < 0 ? [...out, ...fresh] : [...out.slice(0, at), ...fresh, ...out.slice(at)];
 }
 
+/** How much of what was said earlier is told again: so many messages, and so many characters of each. */
+const TOLD = 16;
+const TOLD_OF_EACH = 800;
+
+function toldAgain(history: Said[]): string {
+  if (!history.length) return '';
+  const lines = history.slice(-TOLD).map(({ by, text, outcome }) => `${by === 'user' ? 'The user' : 'You'}: ${text.slice(0, TOLD_OF_EACH)}${outcome ? ` (The user ${outcome} what you made.)` : ''}`);
+  return `Earlier in this conversation:\n${lines.join('\n')}\n\n`;
+}
+
+const LAST = {
+  preview: '',
+  accepted: 'The user accepted what you made; it is in the design.\n\n',
+  discarded: 'The user discarded what you made; none of it is in the design.\n\n',
+};
+
 /**
- * A request and the replies to what came of it. A model works on the objects selected, and on those alone, or on the
- * whole design when there are none; a reply carries on from the design it made.
+ * Requests one after the other, with what was said before them behind each. A model works on the objects selected, and on
+ * those alone, or on the whole design when there are none. It is told how they stand when that is not as it left them.
  *
  * What `say` gives counts only once it is kept (`keep`): one that failed or was called off leaves no trace, and the next
  * carries on from before it.
  */
 export class Conversation {
-  private readonly about: Set<string>;
-  private readonly around: Scene;
-  /** What the request is about as it stands, and how much of the conversation led there. */
-  private scene: Scene;
+  /** Tokens it has come to; each request sends them all again. */
+  size = 0;
+  private readonly start: number;
   private mark: number;
-  private said: string[] = [];
-  /** The last one was stopped halfway: the model has to be told how the design stands. */
-  private adrift = false;
-  private last: { prompt: string; scene: Scene; fault?: string } | null = null;
+  /** What the model knows of the design, as `standing` has it; null when it has to be told. */
+  private known: string | null = null;
+  /** What was asked for since the design last changed for good: a review holds the preview against all of it. */
+  private asked: string[] = [];
+  /** Requests whose working was lost, since it was stopped halfway: the model is told of them in words. */
+  private lost: string[] = [];
+  private pending: { prompt: string; asked: string[]; known: string; size: number; fault?: string } | null = null;
 
-  constructor(private readonly a: Asking) {
-    this.about = new Set(a.scene.filter((n) => a.selection.includes(n.id)).map((n) => n.id));
-    this.around = this.about.size ? a.scene.filter((n) => !this.about.has(n.id)) : [];
-    this.scene = this.about.size ? a.scene.filter((n) => this.about.has(n.id)) : a.scene;
-    this.mark = a.chat.mark();
+  constructor(
+    private readonly a: Asking,
+    private readonly history: Said[] = [],
+  ) {
+    this.start = this.mark = a.chat.mark();
   }
 
-  async say(prompt: string): Promise<Answered> {
-    const { a, scene, around } = this;
+  async say({ prompt, scene, selection, last }: Request): Promise<Answered> {
+    const { a } = this;
     a.chat.cut(this.mark);
-    this.last = null;
-    const language = a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : '';
+    this.pending = null;
     a.onStep?.('thinking');
-    let words = '';
-    if (!this.said.length || this.adrift) {
+    const about = new Set(scene.filter((n) => selection.includes(n.id)).map((n) => n.id));
+    const part = about.size ? scene.filter((n) => about.has(n.id)) : scene;
+    const around = about.size ? scene.filter((n) => !about.has(n.id)) : [];
+    const standing = (now: Scene): string => `${around.length} ${JSON.stringify(now)}`;
+
+    const fresh = this.mark === this.start;
+    let opening = fresh ? toldAgain(this.history) : '';
+    if (this.lost.length) opening += `The user asked: ${this.lost.join('\nThen: ')}\n\nYou worked on that and were stopped before you were done.\n\n`;
+    else if (last && (!fresh || this.history.length)) opening += LAST[last];
+    const told = this.known === standing(part);
+    if (!told) {
       const rest = around.length ? ` (${around.length} more in the design ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : '';
-      const said = this.said.length ? `The user asked: ${this.said.join('\nThen: ')}\n\nYou worked on that and were stopped before you were done. ` : '';
-      words = `${said}${this.about.size ? `The objects selected${rest}${this.said.length ? ' as they stand now' : ''}` : `The design${this.said.length ? ' as it stands now' : ''}`}: ${(await a.work({ do: 'describe', scene })).words}\n\n`;
+      const now = opening || !fresh;
+      const { words } = await a.work({ do: 'describe', scene: part });
+      opening += `${about.size ? `The objects selected${rest}${now ? ' as they stand now' : ''}` : `The design${now ? ' as it stands now' : ''}`}: ${words}\n\n`;
     }
-    const opening = this.said.length ? `${words}The user has seen a preview of what you made and replies: ${prompt}\n\nCarry on from the design as you left it: change what the reply asks for and keep the rest.${language}` : `${words}The request: ${prompt}${language}`;
-    const done = await talk({ ...a, scene, prompt: [...this.said, prompt].join('", then "') }, around, opening);
-    this.last = { prompt, scene: done.scene, ...(done.fault ? { fault: done.fault } : {}) };
-    const whole = (made: Scene): Scene => (!this.about.size ? made : made === scene && !this.said.length ? a.scene : joined(a.scene, this.about, made));
+    opening += last === 'preview' ? `The user has seen a preview of what you made and replies: ${prompt}\n\nCarry on from the design as you left it: change what the reply asks for and keep the rest.` : `The request: ${prompt}`;
+    if (a.language) opening += `\n\nWrite to the user in ${a.language}, questions and their options too.`;
+
+    const asked = last === 'preview' ? [...this.asked, prompt] : [prompt];
+    const done = await talk({ ...a, scene: part, prompt: asked.join('", then "') }, around, opening);
+    this.pending = { prompt, asked, known: standing(done.scene), size: done.size, ...(done.fault ? { fault: done.fault } : {}) };
+    const whole = (made: Scene): Scene => (!about.size ? made : made === part ? scene : joined(scene, about, made));
     return { ...done, scene: whole(done.scene), ...(done.first ? { first: whole(done.first) } : {}) };
   }
 
-  /** Takes what was said last for good: a reply carries on from it. */
+  /** Takes what was said last for good: the next request carries on from it. */
   keep(): void {
-    if (!this.last) return;
-    this.said.push(this.last.prompt);
-    this.scene = this.last.scene;
-    // Stopped halfway, commands are left that were never answered, which no service takes: the model is told anew instead.
-    this.adrift = this.last.fault !== undefined;
-    if (!this.adrift) this.mark = this.a.chat.mark();
-    this.last = null;
+    const p = this.pending;
+    if (!p) return;
+    this.pending = null;
+    this.asked = p.asked;
+    if (p.fault !== undefined) {
+      // Stopped halfway, commands are left that were never answered, which no service takes: the model is told anew instead.
+      this.lost.push(p.prompt);
+      this.known = null;
+      return;
+    }
+    this.lost = [];
+    this.known = p.known;
+    this.size = p.size;
+    this.mark = this.a.chat.mark();
   }
 }
 
 /** One request, without replies. */
-export const converse = (a: Asking & { prompt: string }): Promise<Answered> => new Conversation(a).say(a.prompt);
+export const converse = ({ prompt, scene, selection, ...a }: Asking & Request): Promise<Answered> => new Conversation(a).say({ prompt, scene, selection });
 
-async function talk(a: Asking & { prompt: string }, around: Scene, opening: string): Promise<Answered> {
-  const out: Answered = { scene: a.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
+async function talk(a: Asking & { prompt: string; scene: Scene }, around: Scene, opening: string): Promise<Answered> {
+  const out: Answered = { scene: a.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, size: 0, reviews: [] };
   const step = (s: Step): void => a.onStep?.(s);
   const wanted = a.reviews !== false;
   let reviewed = a.scene;
@@ -165,6 +219,7 @@ async function talk(a: Asking & { prompt: string }, around: Scene, opening: stri
   for (;;) {
     out.turns++;
     for (const k of Object.keys(out.usage) as (keyof Usage)[]) out.usage[k] += turn.usage[k];
+    out.size = turn.usage.input + turn.usage.cached + turn.usage.written + turn.usage.output;
     a.onUsage?.(turn.usage);
     out.reply = turn.text;
     if (turn.fault) {
