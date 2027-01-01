@@ -45,7 +45,7 @@ const command = (name: string, description: string, properties: Record<string, u
 
 export const COMMANDS: Command[] = [
   command('look', 'Reads objects again: boxes, settings and what groups contain. Every command answers with this for what it changed, so it is seldom needed.', { ids }),
-  command('add_shape', 'Adds a basic shape.', { shape: text('Which shape.', SHAPES.map((s) => s.kind)), size: triple('Width (x), depth (y) and height (z) in mm.'), settings: settings('Settings of the shape, such as {"sides": 6}.'), ...common }, ['shape', 'size']),
+  command('add_shape', 'Adds a basic shape. A wedge has its upright face on the left (-x) and slopes down to the right (+x); turn it about z to face it another way: 90 puts the upright face in front (-y), -90 at the back (+y).', { shape: text('Which shape.', SHAPES.map((s) => s.kind)), size: triple('Width (x), depth (y) and height (z) in mm.'), settings: settings('Settings of the shape, such as {"sides": 6}.'), ...common }, ['shape', 'size']),
   command('part_settings', 'Lists the settings of a parametric part with their ranges and defaults. Read it before add_part.', { part: text('Id of the part.') }, ['part']),
   command('add_part', 'Adds a parametric part from the library.', { part: text('Id of the part.'), settings: settings('Settings that differ from the defaults, by key.'), ...common }, ['part']),
   command('add_text', 'Adds lettering lying flat, readable from above.', { text: text('The words.'), font: text('Font.', TEXT_FONTS.map((f) => f.id)), width: num('Overall width in mm; the height follows.'), thickness: num('Thickness in mm.'), ...common }, ['text', 'thickness']),
@@ -62,6 +62,8 @@ export const COMMANDS: Command[] = [
   command('ungroup', 'Takes a group apart.', { id: text('Id of the group.') }, ['id']),
   command('remove', 'Deletes objects.', { ids }, ['ids']),
   command('finish_edges', 'Fillets or chamfers edges of an object, or makes them sharp again. Replaces the finish it had.', { id: text('Id of the object.'), style: text('What to do.', ['fillet', 'chamfer', 'sharp']), size: num('Radius, or width of the chamfer along each face, in mm.'), edges: text('Which edges; all when left out.', ['all', 'top', 'bottom', 'vertical']) }, ['id', 'style']),
+  command('probe', 'Measures the finished design along a straight line: where the line meets material and where it is open. Gives the width of a slot or bore, the depth of a hole, the thickness of a wall.', { axis: text('Direction of the line.', ['x', 'y', 'z']), at: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'A point the line goes through, [x, y, z] in mm.' } }, ['axis', 'at']),
+  command('ask_user', 'Puts a question to the user and waits for the answer. Give it on its own, before changing anything.', { question: text('One short question; it may ask for two or three sizes that belong together.'), options: { type: 'array', items: { type: 'string' }, description: 'Two to four likely answers to pick from, if there are any. The user can always type another.' } }, ['question']),
   command('show_control', 'Lights up a control of the app, to show the user where it is.', { control: text('Which control.', CONTROLS.map((c) => c.id)) }, ['control']),
 ];
 
@@ -78,9 +80,12 @@ How to work
 - The user's message comes with the design and the ids selected. With objects selected, "this" or "it" means them. With none selected, work on the whole design, or add to it.
 - Do what was asked and no more. Leave other objects as they are.
 - Place objects by rules against each other rather than by coordinates you worked out.
-- Use a parametric part where the library has one, instead of building it from shapes.
+- Parts first. Before building anything, look through the library below: where it has the part (gears, pulleys, screws and their holes, bearing seats, pipes, bars, fans, motors, boards, wheels and so on) add that part with its settings, and never imitate it with shapes. Shapes are for what the library has not got.
 - Several commands can be given at once when none needs the result of another.
-- When a request could mean clearly different things and the design does not settle it, ask one short question and change nothing. Otherwise choose sensible sizes and say what you chose.
+- Ask before you build, with ask_user, when the result has to fit a real thing (a phone, a board, a shaft, a bottle) whose model or size is neither given nor in the design. Do not guess it. With a well-known model named, use its published size and say which figures you used.
+- Ask too when a request could mean clearly different things, such as a change with nothing selected and several objects it could be about.
+- Do not ask about what you can choose sensibly yourself (wall thickness, clearance, rounding, colors): choose, and say what you chose.
+- After your changes the app answers with a review: measured facts and, where you can see them, pictures. Look for faults in it as a critical user would. Measure with probe every slot, bore, depth and gap that something real has to fit, compare it with the size of that thing, correct what is wrong, and only then finish.
 - When the user asks how something is done in the app, do not do it for them: light up the control with show_control and explain it in a sentence or two.
 - When the app or the commands cannot do what is asked, say so plainly and change nothing.
 - End with one or two short sentences on what you did, in the user's language. No ids and no command names in them.

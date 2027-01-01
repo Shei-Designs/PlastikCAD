@@ -22,7 +22,8 @@ export interface Turn {
   fault?: string;
 }
 export interface Chat {
-  ask(text: string): Promise<Turn>;
+  /** `picture` is a PNG in base64. */
+  ask(text: string, picture?: string): Promise<Turn>;
   answer(results: { call: Call; ok: boolean; result: unknown }[]): Promise<Turn>;
 }
 
@@ -31,6 +32,8 @@ export interface Model {
   id: string;
   /** Dollars per million tokens: read, read from the cache, written to the cache, written by the model. As listed on 2026-12-31. */
   price: Usage;
+  /** It takes no pictures: it gets the measured facts alone. */
+  blind?: true;
 }
 const p = (input: number, cached: number, written: number, output: number): Usage => ({ input, cached, written, output });
 export const MODELS: Model[] = [
@@ -45,7 +48,7 @@ export const MODELS: Model[] = [
   { service: 'mistral', id: 'mistral-large-4-0', price: p(0.7, 0.07, 0.7, 2.1) },
   { service: 'mistral', id: 'mistral-5-flash', price: p(0.21, 0.21, 0.21, 0.6) },
   // At the hours it is busy (01-04 and 06-10 UTC on working days in China); half that at others.
-  { service: 'deepseek', id: 'deepseek-v4-pro', price: p(1.32, 0.044, 1.32, 3.96) },
+  { service: 'deepseek', id: 'deepseek-v4-pro', price: p(1.32, 0.044, 1.32, 3.96), blind: true },
   { service: 'deepseek', id: 'deepseek-flash', price: p(0.3, 0.006, 0.3, 1.2) },
 ];
 export const KEYS = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY', mistral: 'MISTRAL_API_KEY', deepseek: 'DEEPSEEK_API_KEY' };
@@ -100,7 +103,7 @@ function anthropic(model: string, key: string): Chat {
       ...(['end_turn', 'tool_use'].includes(r.stop_reason) ? {} : { fault: String(r.stop_reason) }),
     };
   };
-  return { ask: (text) => send(text), answer: (results) => send(results.map(({ call, ok, result }) => ({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
+  return { ask: (text, picture) => send(picture ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text }] : text), answer: (results) => send(results.map(({ call, ok, result }) => ({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
 }
 
 function openai(model: string, key: string): Chat {
@@ -129,7 +132,7 @@ function openai(model: string, key: string): Chat {
       ...(r.status === 'completed' ? {} : { fault: `${r.status} ${JSON.stringify(r.incomplete_details ?? r.error ?? '')}` }),
     };
   };
-  return { ask: (text) => send([{ role: 'user', content: text }]), answer: (results) => send(results.map(({ call, result }) => ({ type: 'function_call_output', call_id: call.id, output: JSON.stringify(result) }))) };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'input_image', image_url: `data:image/png;base64,${picture}` }, { type: 'input_text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ type: 'function_call_output', call_id: call.id, output: JSON.stringify(result) }))) };
 }
 
 function gemini(model: string, key: string): Chat {
@@ -158,7 +161,7 @@ function gemini(model: string, key: string): Chat {
     };
   };
   return {
-    ask: (text) => send([{ text }]),
+    ask: (text, picture) => send([...(picture ? [{ inlineData: { mimeType: 'image/png', data: picture } }] : []), { text }]),
     answer: (results) => send(results.map(({ call, result }) => ({ functionResponse: { ...(call.id.startsWith('call-') ? {} : { id: call.id }), name: call.name, response: { result } } }))),
   };
 }
@@ -181,7 +184,7 @@ const completions = (url: string) => (model: string, key: string): Chat => {
       ...(['stop', 'tool_calls'].includes(why) ? {} : { fault: String(why) }),
     };
   };
-  return { ask: (text) => send([{ role: 'user', content: text }]), answer: (results) => send(results.map(({ call, result }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: JSON.stringify(result) }))) };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: JSON.stringify(result) }))) };
 };
 const mistral = completions('https://api.mistral.ai/v1/chat/completions');
 const deepseek = completions('https://api.deepseek.com/chat/completions');

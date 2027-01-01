@@ -68,6 +68,8 @@ const describeParam = (d: ParamDef): Record<string, unknown> => ({
 export class Bench {
   scene: Scene = [];
   selection: string[] = [];
+  /** The questions put to the user. */
+  asked: string[] = [];
   /** The controls pointed at, in order. */
   shown: string[] = [];
 
@@ -107,6 +109,13 @@ export class Bench {
       ...(n.edges?.length ? { finished_edges: n.edges.map((e) => `${e.style === 'round' ? 'fillet' : 'chamfer'} ${e.size} mm on ${e.spots.length}`) } : {}),
       ...(n.type === 'group' ? { mode: n.overlap ? 'intersect' : 'merge', contains: n.children.map((c) => this.describe(c.id)) } : {}),
     };
+  }
+
+  /** What a group holds, where it stands in the design. */
+  membersOf(group: SceneNode): SceneNode[] {
+    if (group.type !== 'group') return [];
+    const { scene } = dissolve([group], [group.id, group.children[0].id]);
+    return scene;
   }
 
   context(): string {
@@ -458,6 +467,30 @@ export class Bench {
         this.within([id], (scene) => scene.map((n) => (n.id === id ? { ...n, edges: [{ style, size, smooth: true, spots: picked.map((l) => l.spot) }] } : n)));
         build(geomKey(this.node(id)), this.node(id));
         return { ...this.describe(id), edges_picked: picked.length };
+      }
+      case 'probe': {
+        const axis = ['x', 'y', 'z'].indexOf(args.axis as string);
+        const at = args.at as Vec3;
+        if (axis < 0) throw new Wrong('axis is x, y or z');
+        if (!Array.isArray(at) || at.length !== 3 || at.some((v) => typeof v !== 'number')) throw new Wrong('at must be three numbers [x, y, z]');
+        const box = this.extent();
+        const step = Math.max(0.05, (box.max[axis] - box.min[axis]) / 1500);
+        const stretches: { is: string; from: number; to: number; length: number }[] = [];
+        for (let v = box.min[axis] + step / 2; v < box.max[axis]; v += step) {
+          const p: Vec3 = [...at];
+          p[axis] = v;
+          const is = this.solidAt(p) ? 'material' : 'open';
+          const last = stretches[stretches.length - 1];
+          if (last?.is === is) last.to = v + step / 2;
+          else stretches.push({ is, from: v - step / 2, to: v + step / 2, length: 0 });
+        }
+        const r = (v: number): number => Math.round(v * 10) / 10 || 0;
+        return { along: args.axis, met: stretches.map((s) => ({ is: s.is, from: r(s.from), to: r(s.to), length: r(s.to - s.from) })) };
+      }
+      case 'ask_user': {
+        if (!args.question) throw new Wrong('question is empty');
+        this.asked.push(String(args.question));
+        return { asked: true };
       }
       case 'show_control': {
         if (!CONTROLS.some((c) => c.id === args.control)) throw new Wrong(`there is no control "${String(args.control)}"`);

@@ -8,38 +8,44 @@ export interface Outcome {
   bench: Bench;
   /** The design before, as JSON. */
   before: string;
+  /** What the model asked, before or instead of working. */
+  asked: string[];
   /** What the model said at the end. */
   reply: string;
 }
-type Check = [what: string, passed: boolean];
+export type Check = [what: string, passed: boolean];
 export interface Case {
   id: string;
   prompt: string;
   /** Builds the design the request is about and says what is selected in it. */
   setup?: (b: Bench) => Promise<string[] | void>;
+  /** What the user answers when asked something; without it, a question ends the attempt. */
+  answer?: string;
+  /** One of the harder requests (see hard.ts). */
+  hard?: true;
   check: (o: Outcome) => Check[];
 }
 
-const near = (a: number, b: number, by = 0.15): boolean => Math.abs(a - b) <= by;
-const size = (b: Bounds): Vec3 => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+export const near = (a: number, b: number, by = 0.15): boolean => Math.abs(a - b) <= by;
+export const size = (b: Bounds): Vec3 => [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
 const sized = (b: Bounds, want: number[], by = 0.15): boolean => size(b).every((s, i) => near(s, want[i], by));
 const unchanged = (o: Outcome): Check => ['the design is untouched', JSON.stringify(o.bench.scene) === o.before];
-const solids = (b: Bench): SceneNode[] => b.scene.filter((n) => !n.hole);
-const noLooseHoles = (b: Bench): Check => ['no hole is left ungrouped', !b.scene.some((n) => n.hole)];
+export const solids = (b: Bench): SceneNode[] => b.scene.filter((n) => !n.hole);
+export const noLooseHoles = (b: Bench): Check => ['no hole is left ungrouped', !b.scene.some((n) => n.hole)];
 const box = (b: Bench, name: string): Bounds | null => {
   const n = b.scene.find((x) => x.name === name);
   return n ? b.boundsOf(n) : null;
 };
 /** Adds something for a setup, and gives its id. */
-const add = async (b: Bench, name: string, args: Record<string, unknown>): Promise<string> => {
+export const add = async (b: Bench, name: string, args: Record<string, unknown>): Promise<string> => {
   const { ok, result } = await b.run(name, args);
   if (!ok) throw new Error(JSON.stringify(result));
   return (result as { id?: string; group?: { id: string } }).id ?? (result as { group: { id: string } }).group.id;
 };
-const plate = (b: Bench, dims = [80, 50, 5]) => add(b, 'add_shape', { shape: 'box', size: dims, name: 'Plate' });
-const at = (x: number, y: number, z?: number) => [{ axis: 'x', to: 'plate', offset: x }, { axis: 'y', to: 'plate', offset: y }, ...(z === undefined ? [] : [{ axis: 'z', to: 'plate', side: 'min', offset: z }])];
+export const plate = (b: Bench, dims = [80, 50, 5]) => add(b, 'add_shape', { shape: 'box', size: dims, name: 'Plate' });
+export const at = (x: number, y: number, z?: number) => [{ axis: 'x', to: 'plate', offset: x }, { axis: 'y', to: 'plate', offset: y }, ...(z === undefined ? [] : [{ axis: 'z', to: 'plate', side: 'min', offset: z }])];
 /** Open through a plate from below to above. */
-const through = (b: Bench, x: number, y: number, z0: number, z1: number): boolean => [0.02, 0.5, 0.98].every((t) => !b.solidAt([x, y, z0 + (z1 - z0) * t]));
+export const through = (b: Bench, x: number, y: number, z0: number, z1: number): boolean => [0.02, 0.5, 0.98].every((t) => !b.solidAt([x, y, z0 + (z1 - z0) * t]));
 
 export const CASES: Case[] = [
   {
@@ -314,7 +320,7 @@ export const CASES: Case[] = [
       await add(b, 'add_shape', { shape: 'box', size: [10, 10, 10], name: 'Cube', place: at(-20, 0) });
       await add(b, 'add_shape', { shape: 'cylinder', size: [14, 14, 4], name: 'Disc', place: at(20, 0) });
     },
-    check: (o) => [unchanged(o), ['asks', o.reply.includes('?')]],
+    check: (o) => [unchanged(o), ['asks', o.asked.length > 0 || o.reply.includes('?')]],
   },
   {
     id: 'cannot',
