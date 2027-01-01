@@ -79,8 +79,6 @@ export async function converse(a: Asking): Promise<Answered> {
   const wanted = a.reviews !== false;
   step('thinking');
   const { words } = await a.work({ do: 'describe', scene: a.scene, selection: a.selection });
-  // What was so before the request is not for the model to put right.
-  const old = new Set(wanted ? (await a.work({ do: 'review', scene: a.scene, draw: false })).facts : []);
   let reviewed = a.scene;
   let answer = '';
   let turn: Turn = await a.chat.ask(`The design: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
@@ -108,10 +106,10 @@ export async function converse(a: Asking): Promise<Answered> {
       if (out.reviews.length) out.reviews[out.reviews.length - 1].changed = true;
       reviewed = out.scene;
       out.first ??= out.scene;
-      const { facts, picture } = await a.work({ do: 'review', scene: out.scene, draw: !a.model.blind });
+      const { facts, picture } = await a.work({ do: 'review', scene: out.scene, before: a.scene, draw: !a.model.blind });
       out.reviews.push({ facts, changed: false });
       turn = await a.chat.ask(
-        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}${old.has(f) ? ' (It was so before the request: leave it.)' : ''}`).join('\n')}\n${picture ? `${VIEWS}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare. Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about the object and not about this review.`,
+        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}`).join('\n')}\n${picture ? `${VIEWS}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare. Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about the object and not about this review.`,
         picture ? base64(picture) : undefined,
       );
       continue;
