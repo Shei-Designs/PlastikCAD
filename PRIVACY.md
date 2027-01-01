@@ -59,10 +59,19 @@ when they were last read, on 2027-01-01, for use with an API key:
 - **Remove** in the settings deletes it. If you think a key got out, also revoke
   it at the provider.
 
-What this cannot protect against: another program running under your own account
-on the same computer. A keychain keeps keys from other users and from whoever
-copies the disk, but on Linux and Windows not from such a program. A key made
-for this app alone, with a spending limit, keeps the harm small.
+What this cannot protect against:
+
+- Another program running under your own account on the same computer. A keychain
+  keeps keys from other users and from whoever copies the disk, but on Linux and
+  Windows not from such a program.
+- A Linux keyring with an empty password, as some set up to log in without one.
+  GNOME Keyring then keeps what is in it unencrypted, and the app cannot tell.
+- Memory. While the app runs it holds the key as it is, to send it. The native
+  part wipes its copy when done with it; the box the key was typed in may leave
+  one for a while. The system can write memory to the disk (swap, hibernation, a
+  crash dump), where an encrypted disk protects the first two if they are on it.
+
+A key made for this app alone, with a spending limit, keeps the harm small.
 
 The assistant is in the desktop app only. The Android app and the browser build
 hold no keys.
