@@ -8,6 +8,8 @@ export interface Outcome {
   bench: Bench;
   /** The design before, as JSON. */
   before: string;
+  /** For a reply, the design it was made to, as JSON. */
+  last?: string;
   /** What the model asked, before or instead of working. */
   asked: string[];
   /** What the model said at the end. */
@@ -24,6 +26,8 @@ export interface Case {
   /** One of the harder requests (see hard.ts). */
   hard?: true;
   check: (o: Outcome) => Check[];
+  /** What the user says to what came of it, one after the other (see replies.ts). */
+  replies?: { say: string; check: (o: Outcome) => Check[] }[];
 }
 
 export const near = (a: number, b: number, by = 0.15): boolean => Math.abs(a - b) <= by;
