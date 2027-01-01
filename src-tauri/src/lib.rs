@@ -127,8 +127,8 @@ const DESIGN_EXTENSION: &str = "plastikcad";
 const READABLE: &[&str] = &[
     DESIGN_EXTENSION, "stl", "obj", "mtl", "3mf", "glb", "gltf", "bin", "dae", "ply", "step", "stp", "svg", "dxf", "urdf", "xacro", "yaml", "yml", "png", "jpg", "jpeg", "zip",
 ];
-/// What the app saves: designs and exports.
-const WRITABLE: &[&str] = &[DESIGN_EXTENSION, "stl", "3mf", "obj", "mtl", "ply", "glb", "step", "svg", "dxf", "zip"];
+/// What the app saves: designs, exports and the report of what the assistant sent.
+const WRITABLE: &[&str] = &[DESIGN_EXTENSION, "stl", "3mf", "obj", "mtl", "ply", "glb", "step", "svg", "dxf", "zip", "html"];
 const DESIGNS: &[&str] = &[DESIGN_EXTENSION];
 
 /// Whether a path names a file of one of `kinds`, by its extension, whatever its case. A hidden file is none of them.
@@ -865,7 +865,7 @@ pub fn run() {
             #[cfg(desktop)]
             ai::ai_cancel,
             #[cfg(desktop)]
-            ai::ai_open_page
+            ai::ai_open_policy
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
@@ -1041,6 +1041,8 @@ mod tests {
         assert!(allowed("/home/me/bracket.step", WRITABLE, "save").is_ok());
         assert!(allowed("/home/me/Documents/PlastikCAD/Box.plastikcad", WRITABLE, "save").is_ok());
         assert!(allowed("/home/me/export.zip", WRITABLE, "save").is_ok());
+        assert!(allowed("/home/me/log.html", WRITABLE, "save").is_ok());
+        assert!(allowed("/home/me/log.html", READABLE, "open").is_err());
         // Keys, profiles and start-up scripts are none of them, whatever they are dressed as.
         for path in ["/home/me/.ssh/id_rsa", "/etc/passwd", "/home/me/.bashrc", "/home/me/notes.txt", "/home/me/.hidden.stl", "/home/me/stl", ""] {
             assert!(allowed(path, READABLE, "open").is_err(), "{path}");

@@ -1419,46 +1419,89 @@ ul {
   color: var(--ok-text);
 }
 
-.ai-settings .field {
+.ai-settings {
+  width: min(540px, calc(100vw - 32px));
+  margin-top: max(16px, 6vh);
+}
+
+.ai-settings h3 {
+  margin: 4px 0 -4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-rows {
   margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  list-style: none;
 }
 
-.ai-settings .ask-name .chip {
-  height: 36px;
-}
-
-.ai-links {
+.ai-rows li {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-}
-.ai-clear {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
+  padding: 10px 12px;
 }
-.ai-clear .chip {
+
+.ai-rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.ai-rows li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-rows strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-rows p {
+  font-size: 12px;
+}
+
+.ai-rows .chip {
   flex: none;
 }
-.ai-sent {
-  width: min(760px, calc(100vw - 32px));
+
+/* What is typed or said about a service, on a line of its own under it. */
+.ai-rows .ask-name,
+.ai-rows li > p {
+  flex: 1 0 100%;
 }
-.ai-sent img {
+
+.ai-rows .ask-name .text-input {
+  flex: 1;
+  height: 32px;
+  min-width: 0;
+}
+
+.ai-rows .ask-name .chip {
+  height: 32px;
+}
+
+.ai-link {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ai-settings .ask-buttons p {
+  flex: 1;
   align-self: center;
-  max-width: 100%;
-  max-height: 260px;
-  border-radius: var(--radius-sm, 6px);
 }
-.ai-sent pre {
-  max-height: 45vh;
-  margin: 0;
-  overflow: auto;
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
+
 .ai-working {
   display: flex;
   align-items: center;

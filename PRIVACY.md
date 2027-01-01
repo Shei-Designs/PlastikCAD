@@ -38,14 +38,16 @@ so. The assistant cannot change them either.
 
 Imported models go as a name and a size, not as their mesh, though they show in
 the pictures. The file's path, your other projects, your Google account and your
-key are not part of it. **What was sent…** in the assistant's settings shows the
-last message word for word.
+key are not part of it. **AI log** in the assistant's settings saves a report of
+everything sent to every provider since the app started, word for word and with
+its pictures. It is kept in memory until the app closes, and goes nowhere but the
+file you save.
 
 **What is kept.** The chats are kept on your computer, by design: what you and
 the assistant said, without designs or pictures. They are not part of the
 project's file and do not go to Google Drive. The last hundred are kept. In
-**History** the bin beside a chat deletes it, and **Clear chat history** in
-the assistant's settings deletes all of them.
+**History** the bin beside a chat deletes it, and **Clear** in the
+assistant's settings deletes all of them.
 
 **Where it goes.** From your computer straight to the provider, over TLS. The
 addresses are fixed in the app
@@ -80,7 +82,7 @@ when they were last read, on 2027-01-01, for use with an API key:
 - It is never in a design, the app's preferences, Google Drive or the report
   the About box makes. A request or an answer that holds something like a key is
   not sent.
-- **Remove** in the settings deletes it. If you think a key got out, also revoke
+- **Remove key** in the settings deletes it. If you think a key got out, also revoke
   it at the provider.
 
 What this cannot protect against:

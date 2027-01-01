@@ -14,6 +14,7 @@ import { asError } from '../../errors';
 import { language, tr } from '../../i18n';
 import type { Scene } from '../../model/types';
 import { assistant } from '../../platform';
+import { SentLog } from '../../ai/log';
 import { holdsKey, withoutKeys } from '../../secrets';
 import { linkNodes, pruned, robotOf, wholeRobot } from '../../robot/model';
 import type { Robot } from '../../robot/types';
@@ -80,14 +81,8 @@ const LONG = 60_000;
 const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let lastId = 0;
 
-/** The last thing sent to a service, word for word, for the user to look at. Kept in memory alone. */
-export interface Sent {
-  service: Service;
-  model: string;
-  body: string;
-}
-let sent: Sent | null = null;
-export const lastSent = (): Sent | null => sent;
+/** All that was sent to the services since the app started, for the user to save. */
+export const sentLog = new SentLog();
 
 /** What the assistant has cost since the app started, in dollars. */
 let spent = 0;
@@ -245,12 +240,13 @@ function conversationWith(model: Model, chat: ChatLog, robots: boolean): Convers
   };
   const send: Send = async (service, id, body) => {
     const me = going();
-    sent = { service, model: id, body };
+    const came = sentLog.add(service, id, body);
     const number = ++lastId;
     const off = (): void => void assistant().cancel(number);
     me.stop.signal.addEventListener('abort', off);
     try {
       const answer = await assistant().request(number, service, id, body);
+      came(answer);
       if (run !== me) throw new Cancelled();
       return answer;
     } finally {
