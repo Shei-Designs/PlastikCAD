@@ -546,7 +546,7 @@ export function steer(page: Page, forward: number, turn: number): Promise<void> 
  * piece that holds still, how far each wheel is turned (radians), how many lugs are drawn and where the first
  * one's first corner is in the part's own axes, and whether what is drawn over the part is on show with its edges.
  */
-export function drawnBelts(page: Page): Promise<Record<string, { still: boolean; wheels: number[]; lugs: number; first: number[]; shown: boolean; edges: boolean }>> {
+export function drawnBelts(page: Page): Promise<Record<string, { still: boolean; wheels: number[]; lugs: number; pitch: number; first: number[]; shown: boolean; edges: boolean }>> {
   return viewer(page, (v) => {
     const out: Record<string, unknown> = {};
     for (const [id, h] of v.belts.held as Map<string, Internals>) {
@@ -556,12 +556,13 @@ export function drawnBelts(page: Page): Promise<Record<string, { still: boolean;
         still: String(d.shown.key).startsWith('still:'),
         wheels: h.wheels.map((w: Internals) => w.mesh.rotation.y as number),
         lugs: at.count / 30,
+        pitch: v.stage.options.belts.find((b: Internals) => b.id === id).figures.lug.pitch,
         first: [at.getX(0), at.getY(0), at.getZ(0)],
         shown: h.group.visible && h.group.parent !== null,
         edges: h.lugEdges.visible,
       };
     }
-    return out as Record<string, { still: boolean; wheels: number[]; lugs: number; first: number[]; shown: boolean; edges: boolean }>;
+    return out as Record<string, { still: boolean; wheels: number[]; lugs: number; pitch: number; first: number[]; shown: boolean; edges: boolean }>;
   });
 }
 
