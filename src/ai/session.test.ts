@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { initKernel } from '../geometry/kernel';
 import { MODELS } from './providers';
 import type { Chat, Turn } from './providers';
-import { MOST_TURNS, converse } from './session';
+import { MOST_TURNS, converse, joined } from './session';
 import { work } from './work';
 
 beforeAll(async () => void (await initKernel()));
@@ -79,4 +79,31 @@ it('stops a model that goes round in circles, and one that is cut off', async ()
   const round = await converse({ ...base, chat: scripted([gives('look', {})]).chat });
   expect(round).toMatchObject({ fault: 'turns', turns: MOST_TURNS });
   expect((await converse({ ...base, chat: scripted([says('', 'max_tokens')]).chat })).fault).toBe('max_tokens');
+});
+
+it('with objects selected, sends and changes those alone', async () => {
+  const { scene } = await converse({ ...base, chat: scripted([box('Secret'), box('Mine'), box('Hidden'), says('ok')]).chat });
+  const [secret, mine, hidden] = scene;
+  const { chat, heard } = scripted([gives('change', { ids: [mine.id], size: [9, 9, 9] }), gives('remove', { ids: [secret.id] }), gives('find', { name: 'e' }), box('Hidden'), says('ok')]);
+  const done = await converse({ ...base, scene, selection: [mine.id], chat });
+  expect(heard[0]).toContain('The objects selected (2 more in the design are not shown)');
+  expect(JSON.stringify(heard)).not.toMatch(/Secret|"Hidden"[^]*"Hidden 2"/);
+  expect(JSON.stringify(heard[0])).not.toContain(hidden.id);
+  expect(done.commands.map((c) => c.ok)).toEqual([true, false, true, true]);
+  // The others are the very same, each in its place, and a new one gets a name of its own.
+  expect(done.scene[0]).toBe(secret);
+  expect(done.scene[2]).toBe(hidden);
+  expect(done.scene.map((n) => n.name)).toEqual(['Secret', 'Mine', 'Hidden', 'Hidden 2']);
+  expect(done.scene[1].size).toEqual([9, 9, 9]);
+  expect(joined(scene, new Set([mine.id]), [])).toEqual([secret, hidden]);
+  const group = { ...mine, id: 'group', name: 'Group' };
+  expect(joined(scene, new Set([mine.id]), [group])).toEqual([secret, group, hidden]);
+});
+
+it('hands a picture on that a command shows', async () => {
+  const { scene } = await converse({ ...base, chat: scripted([box('Cube'), says('ok')]).chat });
+  const { chat, heard } = scripted([gives('view', { at: [10, 10, 20], size: 5 }), says('I see.')]);
+  await converse({ ...base, scene, chat });
+  const [{ picture }] = heard[1] as { picture: string }[];
+  expect(atob(picture).slice(1, 4)).toBe('PNG');
 });

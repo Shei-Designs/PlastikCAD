@@ -13,15 +13,23 @@ only when you ask for them:
 
 ## The assistant
 
-**What is sent.** With each request: your words, a description of the whole
-design (the names, kinds, sizes, positions, colors, settings and lettering of
-its objects, and which are selected), and the commands the assistant may use.
-As it works, what those commands answered; and, to have it check its work,
-measurements and pictures of the design (no pictures to DeepSeek). Imported
-models go as a name and a size, not as their mesh, though they show in the
-pictures. The file's path, your other projects, your Google account and your
-key are not part of it. **What was sent…** in the assistant's settings shows
-the last message word for word.
+**What is sent.** With each request: your words, the commands the assistant may
+use, and a description of the objects you selected (their names, kinds, sizes,
+positions, colors, settings and lettering). With nothing selected it is about
+the whole design: a small one is described in full, a large one by an outline
+or by how many there are of what, and the assistant then reads the objects it
+needs. As it works, what its commands answered; and, to have it check its work,
+measurements and pictures of those objects (no pictures to DeepSeek V4 Pro,
+which takes none).
+
+With objects selected, nothing of the others is sent but how many there are, and
+that one of them is in the way, or is left with nothing under it, where that is
+so. The assistant cannot change them either.
+
+Imported models go as a name and a size, not as their mesh, though they show in
+the pictures. The file's path, your other projects, your Google account and your
+key are not part of it. **What was sent…** in the assistant's settings shows the
+last message word for word.
 
 **Where it goes.** From your computer straight to the provider, over TLS. The
 addresses are fixed in the app

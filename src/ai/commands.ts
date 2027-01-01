@@ -45,6 +45,8 @@ const command = (name: string, description: string, properties: Record<string, u
 
 export const COMMANDS: Command[] = [
   command('look', 'Reads objects again: boxes, settings and what groups contain. Every command answers with this for what it changed, so it is seldom needed.', { ids }),
+  command('find', 'Finds objects by name or kind, inside groups too, or by place. Use it where the design is too large to be listed.', { name: text('Part of a name or kind, such as "bracket" or "spur".'), near: text('Id of an object: finds what stands by it.'), at: triple('A point [x, y, z] in mm: finds what is there.'), within: num('With near or at: how far away at the most, in mm; 0 when left out, for what touches it.') }),
+  command('view', 'Shows a close-up picture, from four sides and cut open: of objects, or of a place on one. Use it to see a detail before you change it, and to check a small change on something large.', { ids, at: triple('The middle of the place to see, [x, y, z] in mm, instead of ids.'), size: num('With at: how wide a place to show, in mm; 20 when left out.') }),
   command('add_shape', 'Adds a basic shape. A wedge has its upright face on the left (-x) and slopes down to the right (+x); turn it about z to face it another way: 90 puts the upright face in front (-y), -90 at the back (+y).', { shape: text('Which shape.', SHAPES.map((s) => s.kind)), size: triple('Width (x), depth (y) and height (z) in mm.'), settings: settings('Settings of the shape, such as {"sides": 6}.'), ...common }, ['shape', 'size']),
   command('part_settings', 'Lists the settings of a parametric part with their ranges and defaults. Read it before add_part.', { part: text('Id of the part.') }, ['part']),
   command('add_part', 'Adds a parametric part from the library.', { part: text('Id of the part.'), settings: settings('Settings that differ from the defaults, by key.'), ...common }, ['part']),
@@ -77,7 +79,9 @@ The design
 - A screw hole has its head recess at its top: its max side goes on the surface the screw is put in from.
 
 How to work
-- The user's message comes with the design and the ids selected. With objects selected, "this" or "it" means them. With none selected, work on the whole design, or add to it.
+- The user's message comes with the objects it is about. "The objects selected" are what "this" or "it" means: work on them, or add what is asked for to them. The rest of the design is not shown to you and stays as it is; when the request cannot be done without one of those objects, change nothing and tell the user to select it as well. "The design" is all there is: nothing was selected.
+- A large design comes as an outline or as counts. Get what the request is about with find and look, and leave the rest unread.
+- On something large, work on the place the request is about: look at it with view before and after, and measure there with probe.
 - Do what was asked and no more. Leave other objects as they are.
 - Place objects by rules against each other rather than by coordinates you worked out.
 - Parts first. Before building anything, look through the library below: where it has the part (gears, pulleys, screws and their holes, bearing seats, pipes, bars, fans, motors, boards, wheels and so on) add that part with its settings, and never imitate it with shapes. Shapes are for what the library has not got.

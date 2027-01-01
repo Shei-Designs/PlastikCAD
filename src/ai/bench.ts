@@ -15,6 +15,8 @@ import { sanitizeParams } from '../parts/generators/types';
 import type { ParamDef } from '../parts/generators/types';
 import { DEFAULT_FONT, loadFont, outlineOf } from '../text/fonts';
 import { CONTROLS } from './controls';
+import { picture } from './review';
+import { VIEWS } from './views';
 
 type Args = Record<string, unknown>;
 type Axis = 0 | 1 | 2;
@@ -65,13 +67,23 @@ const describeParam = (d: ParamDef): Record<string, unknown> => ({
   ...(d.help ? { help: d.help } : {}),
 });
 
+/** Up to this many objects are described in full, up to `MOST_LINES` in a line each, and past that by how many of what. */
+const IN_FULL = 12;
+const MOST_LINES = 60;
+const MOST_FOUND = 40;
+const COLUMNS = 'id | name | kind | min x, y, z | size x, y, z';
+const kindOf = (n: SceneNode): string => (n.type === 'shape' ? n.shape : n.type === 'part' ? `part ${n.part}` : n.type === 'group' ? `group of ${n.children.length}` : n.type);
+
 export class Bench {
   scene: Scene = [];
+  /** What the user had selected, for a trial to set up. */
   selection: string[] = [];
   /** The questions put to the user. */
   asked: string[] = [];
   /** The controls pointed at, in order. */
   shown: string[] = [];
+  /** What the last command shows, as a PNG. */
+  sight: Uint8Array | null = null;
 
   // --- reading ---------------------------------------------------------------
 
@@ -99,7 +111,7 @@ export class Bench {
     return {
       id: n.id,
       name: n.name,
-      kind: n.type === 'shape' ? n.shape : n.type === 'part' ? `part ${n.part}` : n.type,
+      kind: n.type === 'group' ? 'group' : kindOf(n),
       ...(n.hole ? { hole: true } : {}),
       ...(n.locked ? { locked: true } : {}),
       ...(this.isOpen(n) ? { not_watertight: true } : {}),
@@ -109,8 +121,15 @@ export class Bench {
       ...(n.type === 'text' ? { text: n.text, font: n.font } : {}),
       ...(n.type === 'part' ? { settings: n.params } : {}),
       ...(n.edges?.length ? { finished_edges: n.edges.map((e) => `${e.style === 'round' ? 'fillet' : 'chamfer'} ${e.size} mm on ${e.spots.length}`) } : {}),
-      ...(n.type === 'group' ? { mode: n.overlap ? 'intersect' : 'merge', contains: n.children.map((c) => this.describe(c.id)) } : {}),
+      ...(n.type === 'group' ? { mode: n.overlap ? 'intersect' : 'merge', ...(n.children.length > IN_FULL ? { columns: COLUMNS, contains: n.children.map((c) => this.line(c.id)) } : { contains: n.children.map((c) => this.describe(c.id)) }) } : {}),
     };
+  }
+
+  /** An object in one line, see `COLUMNS`. */
+  line(id: string): string {
+    const n = this.node(id);
+    const b = this.boundsOf(n);
+    return [n.id, n.name, `${kindOf(n)}${n.hole ? ', hole' : ''}${n.locked ? ', locked' : ''}`, rounded(b.min).join(', '), rounded(boundsSize(b)).join(', ')].join(' | ');
   }
 
   /** What a group holds, where it stands in the design. */
@@ -120,8 +139,25 @@ export class Bench {
     return scene;
   }
 
+  /** The objects in words: as much of each as their number leaves room for. */
   context(): string {
-    return JSON.stringify({ selected: this.selection, objects: this.scene.map((n) => this.describe(n.id)) });
+    const many = this.scene.length;
+    if (many <= IN_FULL) return JSON.stringify({ objects: this.scene.map((n) => this.describe(n.id)) });
+    if (many <= MOST_LINES) return JSON.stringify({ columns: COLUMNS, objects: this.scene.map((n) => this.line(n.id)), note: 'This is an outline. Read the objects you need with look.' });
+    const sorts = new Map<string, number>();
+    for (const n of this.scene) {
+      const sort = `${n.name.replace(/\s*\d+$/, '')} (${n.hole ? 'hole, ' : ''}${kindOf(n)})`;
+      sorts.set(sort, (sorts.get(sort) ?? 0) + 1);
+    }
+    const most = [...sorts].sort((a, b) => b[1] - a[1]);
+    const box = unionBounds(this.scene.map(this.boundsOf));
+    return JSON.stringify({
+      number_of_objects: many,
+      box: { min: rounded(box.min), max: rounded(box.max) },
+      kinds: most.slice(0, MOST_LINES).map(([sort, n]) => `${n} × ${sort}`),
+      ...(most.length > MOST_LINES ? { kinds_left_out: most.length - MOST_LINES } : {}),
+      note: 'Too many to list. Get the ones you need with find, then read them with look.',
+    });
   }
 
   /** The volume of what is left standing: every object that is no hole, on its own. */
@@ -132,6 +168,12 @@ export class Bench {
         const built = builtSize(n);
         return sum + (build(geomKey(n), n).volume * n.size[0] * n.size[1] * n.size[2]) / (built[0] * built[1] * built[2]);
       }, 0);
+  }
+
+  /** Whether the box of an object comes within a distance of another box. */
+  private reaches(id: string, box: Bounds, within: number): boolean {
+    const b = this.boundsOf(this.node(id));
+    return Math.hypot(...[0, 1, 2].map((i) => Math.max(0, b.min[i] - box.max[i], box.min[i] - b.max[i]))) <= within + 1e-3;
   }
 
   /** Whether a node is, or holds, an imported mesh that is not watertight: it has no inside to measure or to cut. */
@@ -273,7 +315,7 @@ export class Bench {
       const held = kept.find((n) => n.locked && JSON.stringify(n) !== JSON.stringify(this.scene.find((x) => x.id === n.id)));
       if (held) throw new Wrong(`"${held.name}" is locked by the user: leave it as it is, and say so if the request needs it changed`);
       const loose = this.loose();
-      return { ok: true, result: { ...(result as object), ...(loose.length && name !== 'look' ? { holes_not_grouped_yet: loose } : {}) } };
+      return { ok: true, result: { ...(result as object), ...(loose.length && !['look', 'find', 'view'].includes(name) ? { holes_not_grouped_yet: loose } : {}) } };
     } catch (e) {
       this.scene = kept;
       return { ok: false, result: { error: e instanceof Error ? e.message : String(e) } };
@@ -283,7 +325,36 @@ export class Bench {
   private async command(name: string, args: Args): Promise<unknown> {
     switch (name) {
       case 'look':
-        return { objects: (args.ids ? this.ids(args) : this.scene.map((n) => n.id)).map((id) => this.describe(id)) };
+        return args.ids ? { objects: this.ids(args).map((id) => this.describe(id)) } : (JSON.parse(this.context()) as unknown);
+      case 'find': {
+        const words = args.name ? String(args.name).toLowerCase() : '';
+        const beside = args.near ? String(args.near) : '';
+        const within = args.within === undefined || args.within === null ? 0 : number(args.within, 'within');
+        const at = args.at === undefined || args.at === null ? null : vec(args.at, 'at');
+        if (!words && !beside && !at) throw new Wrong('give a name, near or at');
+        const from: Bounds | null = beside ? this.boundsOf(this.node(beside)) : at ? { min: at, max: at } : null;
+        const found: { id: string; group?: string }[] = [];
+        const search = (nodes: Scene, group?: string): void => {
+          for (const n of nodes) {
+            const named = !words || n.name.toLowerCase().includes(words) || kindOf(n).includes(words);
+            if (named && n.id !== beside && (!from || this.reaches(n.id, from, within))) found.push({ id: n.id, ...(group ? { group } : {}) });
+            // What is in a group is looked for by name only: by place the group itself is the answer.
+            if (words && n.type === 'group') search(n.children, n.id);
+          }
+        };
+        search(this.scene);
+        return { found: found.length, columns: `${COLUMNS} | the group it is in`, objects: found.slice(0, MOST_FOUND).map((f) => `${this.line(f.id)}${f.group ? ` | ${f.group}` : ''}`), ...(found.length > MOST_FOUND ? { note: `Only the first ${MOST_FOUND} are listed: narrow it down.` } : {}) };
+      }
+      case 'view': {
+        const size = args.size === undefined || args.size === null ? 20 : number(args.size, 'size');
+        if (size <= 0) throw new Wrong('size must be above 0');
+        const at = args.at === undefined || args.at === null ? null : vec(args.at, 'at');
+        if (!at && !args.ids) throw new Wrong('give ids or at');
+        const box: Bounds = at ? { min: at.map((v) => v - size / 2) as Vec3, max: at.map((v) => v + size / 2) as Vec3 } : unionBounds(this.ids(args).map((id) => this.boundsOf(this.node(id))));
+        this.sight = picture(this, box, true);
+        if (!this.sight) throw new Wrong('there is nothing to see');
+        return { shown: VIEWS };
+      }
       case 'add_shape': {
         const def = SHAPES.find((s) => s.kind === args.shape);
         if (!def) throw new Wrong(`shape is one of ${SHAPES.map((s) => s.kind).join(', ')}`);

@@ -1,15 +1,15 @@
 // One request to a model, from the words to a changed design: the model gives commands, they are run and answered,
 // what came out is measured and shown to it, and it puts right what it finds wrong. The app and the trial in tools/ai
 // both go through here; what differs is where the commands run and who answers a question.
+import { uniqueName } from '../model/ops';
 import type { Scene } from '../model/types';
-import type { Chat, Model, Turn, Usage } from './providers';
-import type { AiDone, AiJob, Outcome } from './types';
+import type { Chat, Model, Result, Turn, Usage } from './providers';
+import type { AiDone, AiJob } from './types';
+import { CLOSE, VIEWS } from './views';
 
 /** Requests to the service before a model that goes round in circles is stopped. */
 export const MOST_TURNS = 24;
 const MOST_REVIEWS = 2;
-
-const VIEWS = 'The picture shows it, first row: from the front right above, from the front, from the right. Second row: from above, and cut open through its middle, seen from the front and from the right; what the cut goes through is red.';
 
 export interface Question {
   text: string;
@@ -25,6 +25,7 @@ interface Asking {
   /** Runs a job on the design, in the worker as a rule. */
   work: (job: AiJob) => Promise<AiDone>;
   scene: Scene;
+  /** The objects it is about: nothing else is sent or changed. None for the whole design. */
   selection: string[];
   prompt: string;
   /** The language the model writes to the user in, in English; the user's own when left out. */
@@ -73,15 +74,46 @@ function questionOf(args: Record<string, unknown>): Question {
   return { text: String(args.question), options: options.slice(0, 4) };
 }
 
+/** The design with what became of the objects a request was about put back among the others. */
+export function joined(whole: Scene, about: Set<string>, made: Scene): Scene {
+  const left = new Map(made.map((n) => [n.id, n]));
+  const out: Scene = [];
+  let at = -1;
+  for (const n of whole) {
+    if (!about.has(n.id)) out.push(n);
+    else {
+      const now = left.get(n.id);
+      if (now) out.push(now);
+      else if (at < 0) at = out.length;
+      left.delete(n.id);
+    }
+  }
+  // What is new takes the place of the first that is gone, as a group does of its members, or comes last; its name is one
+  // no other object has.
+  const fresh: Scene = [];
+  for (const n of left.values()) fresh.push({ ...n, name: uniqueName([...out, ...fresh], n.name) });
+  return at < 0 ? [...out, ...fresh] : [...out.slice(0, at), ...fresh, ...out.slice(at)];
+}
+
+/** Has a model work on the objects selected, and on those alone, or on the whole design when there are none. */
 export async function converse(a: Asking): Promise<Answered> {
+  const about = new Set(a.scene.filter((n) => a.selection.includes(n.id)).map((n) => n.id));
+  if (!about.size) return talk(a, []);
+  const scene = a.scene.filter((n) => about.has(n.id));
+  const done = await talk({ ...a, scene }, a.scene.filter((n) => !about.has(n.id)));
+  const whole = (made: Scene): Scene => (made === scene ? a.scene : joined(a.scene, about, made));
+  return { ...done, scene: whole(done.scene), ...(done.first ? { first: whole(done.first) } : {}) };
+}
+
+async function talk(a: Asking, around: Scene): Promise<Answered> {
   const out: Answered = { scene: a.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
   const step = (s: Step): void => a.onStep?.(s);
   const wanted = a.reviews !== false;
   step('thinking');
-  const { words } = await a.work({ do: 'describe', scene: a.scene, selection: a.selection });
+  const { words } = await a.work({ do: 'describe', scene: a.scene });
   let reviewed = a.scene;
   let answer = '';
-  let turn: Turn = await a.chat.ask(`The design: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
+  let turn: Turn = await a.chat.ask(`${a.selection.length ? `The objects selected${around.length ? ` (${around.length} more in the design are not shown)` : ''}` : 'The design'}: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
   for (;;) {
     out.turns++;
     for (const k of Object.keys(out.usage) as (keyof Usage)[]) out.usage[k] += turn.usage[k];
@@ -106,10 +138,10 @@ export async function converse(a: Asking): Promise<Answered> {
       if (out.reviews.length) out.reviews[out.reviews.length - 1].changed = true;
       reviewed = out.scene;
       out.first ??= out.scene;
-      const { facts, picture } = await a.work({ do: 'review', scene: out.scene, before: a.scene, draw: !a.model.blind });
+      const { facts, picture, close } = await a.work({ do: 'review', scene: out.scene, before: a.scene, around, draw: !a.model.blind });
       out.reviews.push({ facts, changed: false });
       turn = await a.chat.ask(
-        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}`).join('\n')}\n${picture ? `${VIEWS}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare. Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about the object and not about this review.`,
+        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}`).join('\n')}\n${picture ? `The picture shows it. ${close ? CLOSE : VIEWS}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare. Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about the object and not about this review.`,
         picture ? base64(picture) : undefined,
       );
       continue;
@@ -119,9 +151,9 @@ export async function converse(a: Asking): Promise<Answered> {
       break;
     }
     step('working');
-    const done = await a.work({ do: 'run', scene: out.scene, selection: a.selection, calls: turn.calls });
+    const done = await a.work({ do: 'run', scene: out.scene, calls: turn.calls });
     out.scene = done.scene;
-    const results: ({ call: (typeof turn.calls)[number] } & Outcome)[] = [];
+    const results: Result[] = [];
     let silent = false;
     for (const [i, call] of turn.calls.entries()) {
       let { ok, result } = done.outcomes[i];
@@ -137,7 +169,8 @@ export async function converse(a: Asking): Promise<Answered> {
           result = { answer: said };
         }
       }
-      results.push({ call, ok, result });
+      const { picture } = done.outcomes[i];
+      results.push({ call, ok, result, ...(picture ? { picture: base64(picture) } : {}) });
     }
     if (silent) break;
     step('thinking');

@@ -87,7 +87,7 @@ export function AiPanel() {
         <>
           <textarea ref={box} className="text-input area" rows={3} value={draft} aria-label={tr('Request')} placeholder={tr('What to make or change, or how to do something')} onChange={(e) => setDraft(e.target.value)} onKeyDown={onEnter(ask)} />
           <div className="array-foot">
-            <span className="field-note">{count ? plural(count, 'Works on the object selected.', 'Works on the {n} objects selected.') : tr('Works on the whole design.')}</span>
+            <span className="field-note">{count ? plural(count, 'Sends and changes only the object selected.', 'Sends and changes only the {n} objects selected.') : tr('Works on the whole design. Select objects to work on those alone.')}</span>
             <button type="button" className="primary" disabled={!draft.trim() || ai.key === null} onClick={ask}>
               {tr('Ask')}
             </button>

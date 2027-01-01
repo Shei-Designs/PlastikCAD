@@ -878,7 +878,8 @@ changes things from a request in words: "a 24 tooth gear for an 8 mm shaft",
 "drill a 5 mm hole through the middle" with an object selected, or "how do I
 round an edge?", which lights up the control. It asks when a size is missing,
 looks its own work over, and shows a preview that only **Accept** puts in the
-design, as one step to undo. Locked objects are left alone.
+design, as one step to undo. With objects selected it sees and changes those
+alone; with none it works on the whole design. Locked objects are left alone.
 
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
 DeepSeek, who bill you for it: pick one and paste an API key in its settings.

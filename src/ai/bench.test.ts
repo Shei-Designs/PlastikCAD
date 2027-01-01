@@ -33,3 +33,24 @@ it('a locked object can be placed against and copied, and the others changed', a
   expect((await bench.run('place', { ids: ['free'], rules: [{ axis: 'x', side: 'min', to: 'kept', to_side: 'max' }] })).ok).toBe(true);
   expect((await bench.run('copy', { ids: ['kept'], grid: { count: [2, 1, 1], pitch: [0, 0, 0] } })).ok).toBe(true);
 });
+
+it('says as much of the objects as their number leaves room for, and finds them by name or place', async () => {
+  const bench = new Bench();
+  const row = (n: number): SceneNode[] => Array.from({ length: n }, (_, i) => shape(`Peg ${i + 1}`, i * 40, { id: `p${i + 1}` }));
+  bench.scene = row(12);
+  expect(JSON.parse(bench.context())).toMatchObject({ objects: expect.arrayContaining([expect.objectContaining({ id: 'p1', box: expect.anything() })]) });
+  bench.scene = row(40);
+  expect((JSON.parse(bench.context()) as { objects: string[] }).objects[1]).toMatch(/^p2 \| Peg 2 \| box \| /);
+  bench.scene = [...row(300), shape('Bracket', 0, { id: 'b', pos: [0, 200, 10] })];
+  const words = bench.context();
+  expect(words.length).toBeLessThan(600);
+  expect(words).toContain('300 × Peg (box)');
+  const found = async (args: Record<string, unknown>): Promise<string[]> => ((await bench.run('find', args)).result as { objects: string[] }).objects.map((o) => o.split(' | ')[0]);
+  expect(await found({ name: 'brack' })).toEqual(['b']);
+  expect(await found({ near: 'p5', within: 25 })).toEqual(['p4', 'p6']);
+  expect(await found({ at: [80, 0, 10] })).toEqual(['p3']);
+  expect(await found({ name: 'peg' })).toHaveLength(40);
+  await bench.run('group', { ids: ['p7', 'b'], name: 'Pair' });
+  expect((await bench.run('find', { name: 'bracket' })).result).toMatchObject({ found: 1, objects: [expect.stringMatching(new RegExp(` \\| ${bench.scene.find((n) => n.name === 'Pair')!.id}$`))] });
+  expect((await bench.run('find', {})).ok).toBe(false);
+});
