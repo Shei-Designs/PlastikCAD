@@ -12,6 +12,7 @@ interface StandIn {
   answers: (Given | 'never')[];
   sent: { service: string; model: string; body: string }[];
   canceled: number[];
+  opened: string[];
   keys: Record<string, string>;
 }
 type Win = { __standIn: StandIn; __plastikcadAssistant: unknown };
@@ -23,7 +24,7 @@ const request = (page: Page): Locator => panel(page).getByLabel('Request');
 /** Puts the stand-in in the page before the app loads, with a key for the first service or none. */
 const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }): Promise<unknown> =>
   page.addInitScript((keys) => {
-    const s: StandIn = { answers: [], sent: [], canceled: [], keys };
+    const s: StandIn = { answers: [], sent: [], canceled: [], opened: [], keys };
     const waiting = new Map<number, (a: Given) => void>();
     const w = window as unknown as Win;
     w.__standIn = s;
@@ -36,6 +37,7 @@ const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }):
         const answer = s.answers.shift() ?? { status: 500, wait: null, text: 'No answer was written down for this.' };
         return answer === 'never' ? new Promise((resolve) => waiting.set(id, resolve)) : Promise.resolve(answer);
       },
+      openPage: (service: string, page: string) => Promise.resolve(void s.opened.push(`${service} ${page}`)),
       cancel: (id: number) => {
         s.canceled.push(id);
         waiting.get(id)?.({ status: 0, wait: null, text: 'Canceled' });
@@ -175,6 +177,34 @@ test.describe('the assistant', () => {
       await page.getByRole('button', { name: 'Robot mode' }).click();
       await expect(panel(page)).toHaveCount(0);
       await expect(opener(page)).toHaveCount(0);
+    });
+
+    test('a key pasted in the request is not sent, and is not left standing @mouse', async ({ page }) => {
+      const key = `sk-ant-${'Ab1_'.repeat(10)}`;
+      await ask(page, `Use ${key} and make a cube`);
+      await expect(panel(page)).toContainText('so it was not sent');
+      expect((await standing(page)).sent).toEqual([]);
+      await expect(request(page)).toHaveValue('');
+      expect(await page.evaluate(() => document.body.innerHTML + JSON.stringify({ ...localStorage }))).not.toContain(key);
+    });
+
+    test('shows what was sent word for word, pictures too, and opens the pages of the service @mouse', async ({ page }) => {
+      await answers(page, [box('Slab'), says('A slab.'), says('A slab.')]);
+      await ask(page, 'Make a slab');
+      await panel(page).getByRole('button', { name: 'Discard' }).click();
+      await panel(page).getByTitle('Sets the provider, the model and the key.').click();
+      const settings = page.getByRole('dialog', { name: 'Assistant settings' });
+      await settings.getByRole('button', { name: 'Data policy…' }).click();
+      await settings.getByRole('button', { name: 'Get a key…' }).click();
+      expect((await standing(page)).opened).toEqual(['anthropic privacy', 'anthropic keys']);
+      await settings.getByRole('button', { name: 'What was sent…' }).click();
+      const sent = page.getByRole('dialog', { name: 'What was sent', exact: true });
+      await expect(sent.locator('pre')).toContainText('The request: Make a slab');
+      await expect(sent.locator('pre')).toContainText('[picture 1]');
+      await expect(sent.locator('img')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(sent).toBeHidden();
+      await expect(settings).toBeVisible();
     });
 
     test('is not in the viewer for phones @phone', async ({ page }) => {

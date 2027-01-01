@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { plural, tr } from '../i18n';
 import { acceptAnswer, answerAssistant, askAssistant, chosenModel, closeAssistant, discardAnswer, serviceName, stopAssistant, useEditor } from '../state/store';
+import { holdsKey } from '../secrets';
 import { AiSettings } from './AiSettings';
 import { clearLights, dimWhenPressed, lightUp } from './lightUp';
 import { CloseIcon, SlidersIcon } from './icons';
@@ -41,7 +42,15 @@ export function AiPanel() {
   if (!ai) return null;
 
   const service = serviceName(prefs.service);
-  const ask = (): void => void askAssistant(draft.trim());
+  const ask = (): void => {
+    void askAssistant(draft.trim());
+    // It was not sent (see askAssistant), and is not left on the screen either.
+    if (holdsKey(draft)) setDraft('');
+  };
+  const answer = (): void => {
+    answerAssistant(said);
+    if (holdsKey(said)) setSaid('');
+  };
   const accept = (): void => {
     acceptAnswer();
     setDraft('');
@@ -110,12 +119,12 @@ export function AiPanel() {
               ))}
             </div>
           )}
-          <textarea ref={box} className="text-input area" rows={2} value={said} aria-label={tr('Answer')} placeholder={ai.question.options.length ? tr('Or another answer') : tr('Your answer')} onChange={(e) => setSaid(e.target.value)} onKeyDown={onEnter(() => answerAssistant(said))} />
+          <textarea ref={box} className="text-input area" rows={2} value={said} aria-label={tr('Answer')} placeholder={ai.question.options.length ? tr('Or another answer') : tr('Your answer')} onChange={(e) => setSaid(e.target.value)} onKeyDown={onEnter(answer)} />
           <div className="array-foot">
             <button type="button" className="chip" onClick={stopAssistant}>
               {tr('Cancel')}
             </button>
-            <button type="button" className="primary" disabled={!said.trim()} onClick={() => answerAssistant(said)}>
+            <button type="button" className="primary" disabled={!said.trim()} onClick={answer}>
               {tr('Answer')}
             </button>
           </div>

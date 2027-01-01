@@ -1,0 +1,75 @@
+# What leaves your computer
+
+PlastikCAD has no server, no account and no telemetry. Your designs are files
+on your own device. Four things can use the network, and all but the first
+only when you ask for them:
+
+| What | When | Goes to |
+| --- | --- | --- |
+| Looking for a newer version | When the desktop app starts; **File → About** turns it off | GitHub |
+| Google Drive | Once you link one | Google, under your own account |
+| The assistant | Each time you ask it something | The AI provider you picked, under your own account |
+| Pages opened in your browser | When you press the button for one | That page |
+
+## The assistant
+
+**What is sent.** With each request: your words, a description of the whole
+design (the names, kinds, sizes, positions, colors, settings and lettering of
+its objects, and which are selected), and the commands the assistant may use.
+As it works, what those commands answered; and, to have it check its work,
+measurements and pictures of the design (no pictures to DeepSeek). Imported
+models go as a name and a size, not as their mesh, though they show in the
+pictures. The file's path, your other projects, your Google account and your
+key are not part of it. **What was sent…** in the assistant's settings shows
+the last message word for word.
+
+**Where it goes.** From your computer straight to the provider, over TLS. The
+addresses are fixed in the app
+([`src-tauri/src/ai.rs`](src-tauri/src/ai.rs)), and no redirect is followed.
+
+**What it can do.** Only the commands in
+[`src/ai/commands.ts`](src/ai/commands.ts), on the open design. It cannot read
+or write files, open pages or run programs, and nothing it makes is in your
+design before you press **Accept**.
+
+**What the provider does with it** is up to its terms. This is what they said
+when they were last read, on 2027-01-01, for use with an API key:
+
+| Provider | Trains on it | Keeps it | Terms |
+| --- | --- | --- | --- |
+| Anthropic | No, by default | Deleted within 30 days; longer if flagged as misuse | [Training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), [storage](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
+| OpenAI | No, by default | Up to 30 days | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
+| Google, paid tier | No | "A limited period" | [Terms](https://ai.google.dev/gemini-api/terms) |
+| Google, free tier | Yes, and people may read it; not in the EEA, Switzerland and the UK, where the paid terms apply | Not stated there | [Terms](https://ai.google.dev/gemini-api/terms) |
+| Mistral | Depends on your plan and account settings | Not found in its commercial terms | [Terms](https://legal.mistral.ai/terms/commercial-terms-of-service) |
+| DeepSeek | Its policy allows it | As long as you have an account; stored in China | [Policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
+
+## How API keys are kept
+
+- A key is typed in one box, in the assistant's settings. It goes from there to
+  the native part of the app, which has no command that gives it back: the
+  window can only ask whether there is one.
+- It is kept in the system's keychain: Keychain on macOS, Credential Manager on
+  Windows, the Secret Service (GNOME Keyring, KWallet) on Linux. Where there is
+  none it is held in memory until the app closes, and is never written to a
+  file.
+- It is never in a design, the app's preferences, Google Drive or the report
+  the About box makes. A request or an answer that holds something like a key is
+  not sent.
+- **Remove** in the settings deletes it. If you think a key got out, also revoke
+  it at the provider.
+
+What this cannot protect against: another program running under your own account
+on the same computer. A keychain keeps keys from other users and from whoever
+copies the disk, but on Linux and Windows not from such a program. A key made
+for this app alone, with a spending limit, keeps the harm small.
+
+The assistant is in the desktop app only. The Android app and the browser build
+hold no keys.
+
+## Google Drive
+
+The app asks for access to the files it made itself, and no others
+(`drive.file`). The sign-in is kept in the system's keychain too. On a Linux
+session without one it is kept in the app's own storage, unencrypted, so that
+the link lasts; unlink the Drive if that is not what you want.

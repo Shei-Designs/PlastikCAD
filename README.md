@@ -10,8 +10,10 @@ Give the parts joints, motors and sensors and they are a robot, to test-drive
 on the plate and export for a simulator.
 
 Runs locally on Linux, Windows, macOS and Android. Nothing of yours leaves
-your machine unless you link a Google Drive; the desktop app asks the releases
-page for a newer version when it starts, which **File → About** turns off.
+your machine unless you link a Google Drive or ask the assistant, which works
+with your own account at the AI provider you pick; the desktop app asks the
+releases page for a newer version when it starts, which **File → About** turns
+off. [PRIVACY.md](PRIVACY.md) says exactly what goes where.
 Free software under the GPL-3.0.
 
 PlastikCAD is a [Shei Designs](https://sheidesigns.com) project, designed and
@@ -868,6 +870,20 @@ plus the thumbnail line at the top (and `Trash/` and `History/` belong in
   "color": "#8fa3bf"
 }
 ```
+
+## Assistant
+
+In the desktop app, **Assistant** at the top right of the plate makes or
+changes things from a request in words: "a 24 tooth gear for an 8 mm shaft",
+"drill a 5 mm hole through the middle" with an object selected, or "how do I
+round an edge?", which lights up the control. It asks when a size is missing,
+looks its own work over, and shows a preview that only **Accept** puts in the
+design, as one step to undo. Locked objects are left alone.
+
+It works with your own account at Anthropic, OpenAI, Google, Mistral or
+DeepSeek, who bill you for it: pick one and paste an API key in its settings.
+What is sent, to whom, and how the key is kept is in
+[PRIVACY.md](PRIVACY.md).
 
 ## Mouse and keyboard
 

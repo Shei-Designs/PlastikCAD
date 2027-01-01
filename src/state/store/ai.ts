@@ -13,6 +13,7 @@ import { asError } from '../../errors';
 import { language, tr } from '../../i18n';
 import type { Scene } from '../../model/types';
 import { assistant } from '../../platform';
+import { holdsKey, withoutKeys } from '../../secrets';
 import { pruned } from '../../robot/model';
 import { Cancelled } from '../../worker/client';
 import { geometry } from '../geometry';
@@ -54,8 +55,18 @@ interface Run {
   inWorker: boolean;
   answer: ((said: string | null) => void) | null;
 }
+const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let run: Run | null = null;
 let lastId = 0;
+
+/** The last thing sent to a service, word for word, for the user to look at. Kept in memory alone. */
+export interface Sent {
+  service: Service;
+  model: string;
+  body: string;
+}
+let sent: Sent | null = null;
+export const lastSent = (): Sent | null => sent;
 
 const patch = (ai: Partial<AiState>): void => {
   const now = getState().ai;
@@ -145,7 +156,7 @@ function inWords(e: unknown, model: Model): string {
       return tr('No answer from {service}. Check your connection and try again.', { service });
     default:
       // The service's own words are all there is to go by.
-      return tr('The request failed: {message}', { message: /"message"\s*:\s*"([^"]{1,300})/.exec(asError(e).message)?.[1] ?? asError(e).message.slice(0, 300) });
+      return tr('The request failed: {message}', { message: withoutKeys(/"message"\s*:\s*"([^"]{1,300})/.exec(asError(e).message)?.[1] ?? asError(e).message.slice(0, 300)) });
   }
 }
 
@@ -165,6 +176,8 @@ export async function askAssistant(request: string): Promise<void> {
   const s = getState();
   if (!s.ai || assistantHolds(s) || !request.trim()) return;
   const clean = { ...IDLE, key: s.ai.key, request };
+  // A key pasted in the wrong box would be sent along with the words.
+  if (holdsKey(request)) return patch({ ...clean, request: '', phase: 'failed', text: KEY_IN_WORDS });
   if (s.editing) return patch({ ...clean, phase: 'failed', text: tr('Finish editing the group first.') });
   if (s.placing) cancelPlacing();
   const { scene, assets } = s.doc;
@@ -176,6 +189,7 @@ export async function askAssistant(request: string): Promise<void> {
 
   const send: Send = async (service, id, body) => {
     if (gone()) throw new Cancelled();
+    sent = { service, model: id, body };
     const number = ++lastId;
     const off = (): void => void assistant().cancel(number);
     me.stop.signal.addEventListener('abort', off);
@@ -253,8 +267,9 @@ export async function askAssistant(request: string): Promise<void> {
 export function answerAssistant(said: string): void {
   const answer = run?.answer;
   if (!answer || !said.trim()) return;
+  if (holdsKey(said)) return patch({ text: KEY_IN_WORDS });
   run!.answer = null;
-  patch({ phase: 'working', step: 'thinking', question: null });
+  patch({ phase: 'working', step: 'thinking', question: null, text: '' });
   answer(said.trim());
 }
 

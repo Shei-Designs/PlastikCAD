@@ -3,6 +3,7 @@
 // nowhere by itself: the app has no telemetry.
 import { APP_NAME, APP_VERSION } from './appInfo';
 import { asError } from './errors';
+import { withoutKeys } from './secrets';
 
 export interface DiagnosticEntry {
   /** When, in ms since the epoch. */
@@ -15,7 +16,8 @@ const KEEP = 200;
 const entries: DiagnosticEntry[] = [];
 
 /** Notes something for the report. The same thing said again straight away is counted, not repeated. */
-export function noteDiagnostic(kind: DiagnosticEntry['kind'], text: string, now = Date.now()): void {
+export function noteDiagnostic(kind: DiagnosticEntry['kind'], said: string, now = Date.now()): void {
+  const text = withoutKeys(said);
   const last = entries[entries.length - 1];
   if (last && last.kind === kind && last.text.replace(/ \(×\d+\)$/, '') === text) {
     const count = Number(/ \(×(\d+)\)$/.exec(last.text)?.[1] ?? 1) + 1;
@@ -47,7 +49,7 @@ function surroundings(): string[] {
 export function diagnosticsReport(extra: string[] = [], now = Date.now()): string {
   const head = [`${APP_NAME} ${APP_VERSION}`, `Report made ${new Date(now).toISOString()}`, ...surroundings(), ...extra];
   const body = entries.length ? entries.map((e) => `${new Date(e.at).toISOString()} [${e.kind}] ${e.text}`) : ['Nothing has gone wrong this session.'];
-  return withoutNames([...head, '', ...body].join('\n'));
+  return withoutKeys(withoutNames([...head, '', ...body].join('\n')));
 }
 
 /**

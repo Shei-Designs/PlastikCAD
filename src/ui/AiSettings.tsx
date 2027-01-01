@@ -6,13 +6,28 @@ import type { Service } from '../ai/providers';
 import { asError } from '../errors';
 import { tr } from '../i18n';
 import { chosenModel, removeKey, serviceName, setAssistant, setKey, useEditor } from '../state/store';
+import { assistant } from '../platform';
+import { AiSent } from './AiSent';
 import { ChevronIcon } from './icons';
 import { Modal } from './Modal';
+
+/**
+ * What each service says it does with what it is sent, read in its own terms on 2027-01-01 (see PRIVACY.md). Terms
+ * change: the button beside it opens them.
+ */
+const TERMS: Record<Service, string> = {
+  anthropic: tr('By default Anthropic does not train on it and deletes it within 30 days.'),
+  openai: tr('By default OpenAI does not train on it and keeps it for up to 30 days.'),
+  gemini: tr('On the free tier Google may train on it and have people read it, outside the EEA, Switzerland and the UK. On the paid tier it does not train on it.'),
+  mistral: tr('Mistral may train on it, depending on your plan and the settings of your account.'),
+  deepseek: tr('DeepSeek stores it in China and may train on it.'),
+};
 
 export function AiSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ai = useEditor((s) => s.prefs.ai);
   const there = useEditor((s) => s.ai?.key ?? null);
   const [typed, setTyped] = useState('');
+  const [sent, setSent] = useState(false);
   const [note, setNote] = useState<{ text: string; wrong?: boolean } | null>(null);
   const id = useId();
   const model = chosenModel(ai);
@@ -38,6 +53,11 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
     if (/[^\x21-\x7e]/.test(key)) return setNote({ text: tr('This is not a key: it has spaces or accents in it.'), wrong: true });
     void change(async () => ({ text: (await setKey(ai.service, key)) ? tr('Key saved in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
   };
+
+  const visit = (page: 'keys' | 'privacy') => (): void =>
+    void assistant()
+      .openPage(ai.service, page)
+      .catch((e: unknown) => setNote({ text: asError(e).message, wrong: true }));
 
   return (
     <Modal open={open} onClose={onClose} className="ask ai-settings" label={tr('Assistant settings')}>
@@ -98,14 +118,27 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           {model.blind
             ? tr('Sends each request and a description of the design to {service}.', { service })
             : tr('Sends each request, a description of the design and pictures of it to {service}.', { service })}{' '}
-          {tr('{service} bills your account for it.', { service })}
+          {TERMS[ai.service]} {tr('{service} bills your account for it.', { service })}
         </p>
+        <p>{tr('Nothing goes to the makers of this app. The key is kept in the system keychain and sent to {service} alone.', { service })}</p>
+        <div className="ai-links">
+          <button type="button" className="chip" title={tr('Opens the page of {service} where keys are made.', { service })} onClick={visit('keys')}>
+            {tr('Get a key…')}
+          </button>
+          <button type="button" className="chip" title={tr('Opens what {service} says about the data it is sent.', { service })} onClick={visit('privacy')}>
+            {tr('Data policy…')}
+          </button>
+          <button type="button" className="chip" title={tr('Shows the last message sent, word for word.')} onClick={() => setSent(true)}>
+            {tr('What was sent…')}
+          </button>
+        </div>
         <div className="ask-buttons">
           <button type="button" className="primary" onClick={onClose}>
             {tr('Close')}
           </button>
         </div>
       </form>
+      <AiSent open={sent} onClose={() => setSent(false)} />
     </Modal>
   );
 }
