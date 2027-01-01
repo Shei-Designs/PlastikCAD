@@ -79,7 +79,7 @@ export function ExportPanel() {
         <p className="export-note">
           {refused ? tooDetailed(past) : note}
         </p>
-        <button type="button" className="primary" disabled={saving || count === 0 || refused} onClick={run}>
+        <button type="button" className="primary" data-control="export" disabled={saving || count === 0 || refused} onClick={run}>
           <DownloadIcon />
           {saving ? tr('Exporting…') : partial ? tr('Export selection') : tr('Export')}
         </button>

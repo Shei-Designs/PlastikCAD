@@ -16,6 +16,8 @@ interface Props {
   fill?: boolean;
   /** Place the panel relative to the window rather than the button, for a button inside a scrolling box that would clip it. */
   fixed?: boolean;
+  /** What the assistant points at it by (see lightUp.ts). */
+  control?: string;
   children: (close: () => void) => ReactNode;
 }
 
@@ -25,7 +27,7 @@ const PANEL_ROOM = 220;
 const WINDOW_EDGE = 6;
 
 /** Button with a small panel that drops down below it (or up from it); closes on Escape or a click elsewhere. */
-export function Popover({ button, title, className = 'chip', disabled, align = 'left', side = 'down', fill = false, fixed = false, children }: Props) {
+export function Popover({ button, title, className = 'chip', disabled, align = 'left', side = 'down', fill = false, fixed = false, control, children }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -84,7 +86,7 @@ export function Popover({ button, title, className = 'chip', disabled, align = '
   }, [open]);
 
   return (
-    <div className={`popover${open ? ' open' : ''}${fill ? ' fill' : ''}`} ref={root}>
+    <div className={`popover${open ? ' open' : ''}${fill ? ' fill' : ''}`} ref={root} data-control={control}>
       <button type="button" className={open ? `${className} on` : className} title={title} aria-label={title} aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
         {button}
       </button>

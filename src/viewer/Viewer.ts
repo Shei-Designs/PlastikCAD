@@ -184,7 +184,7 @@ export class Viewer {
     if (!this.ok || this.disposed) return;
     this.applyOptions(changed);
     // The selection's box and handles follow these, and nothing else here does.
-    if (changed.has('align') || changed.has('objectAxes') || changed.has('edging')) {
+    if (changed.has('align') || changed.has('objectAxes') || changed.has('edging') || changed.has('fixed')) {
       this.handles.updateFrame();
       this.handles.syncLockBadges();
     }

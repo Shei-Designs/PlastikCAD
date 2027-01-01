@@ -9,7 +9,7 @@ import { picturesOf, solidsOf } from '../model/ops';
 import { TEXT_FONTS } from '../model/types';
 import type { GroupNode, ImageAsset, PictureMapping, PictureNode, SceneNode, ShapeNode, TextAlign, TextNode } from '../model/types';
 import { geometry } from '../state/geometry';
-import { editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
+import { assistantHolds, editPicture, editText, imageAssets, notify, pickImage, saveAsPart, setColor, setHole, setOverlap, setSelectedLocked, setTexture, toggleLocked, updateNode, updateSelected, useEditor } from '../state/store';
 import { inUnit, lengthText, sizeText } from '../units';
 import { EdgeFields } from './EdgeFields';
 import { CommitInput, NumberBox, SliderField } from './Fields';
@@ -72,7 +72,7 @@ function Appearance({ nodes }: { nodes: SceneNode[] }) {
           <button type="button" role="radio" aria-checked={solid} className={solid ? 'on' : ''} title={tip('solid', tr('Adds material'))} disabled={locked} onClick={() => setHole(false)}>
             {tr('Solid')}
           </button>
-          <button type="button" role="radio" aria-checked={hole} className={hole ? 'on' : ''} title={tip('hole', tr('Cuts material away from what it is grouped with'))} disabled={locked} onClick={() => setHole(true)}>
+          <button type="button" role="radio" aria-checked={hole} data-control="hole" className={hole ? 'on' : ''} title={tip('hole', tr('Cuts material away from what it is grouped with'))} disabled={locked} onClick={() => setHole(true)}>
             {tr('Hole')}
           </button>
         </div>
@@ -346,7 +346,7 @@ function TextureFields({ node }: { node: SceneNode }) {
   };
   if (!texture || pictures > 0) {
     return (
-      <button type="button" className="import-button texture-button" disabled={locked} onClick={() => void add()}>
+      <button type="button" className="import-button texture-button" data-control="texture" disabled={locked} onClick={() => void add()}>
         <PictureIcon />
         {tr('Texture from a picture…')}
       </button>
@@ -541,8 +541,9 @@ function Warnings() {
 
 export function Inspector() {
   const robot = useEditor((s) => s.robot);
+  const held = useEditor(assistantHolds);
   return (
-    <aside className="inspector">
+    <aside className="inspector" inert={held} data-control-near="hole edges repair texture mate">
       <div className="params">{robot ? <RobotInspector /> : <Design />}</div>
       {!robot && <Warnings />}
     </aside>

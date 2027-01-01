@@ -1,3 +1,4 @@
+import type { AiDone, AiJob } from '../ai/types';
 import type { EdgeLine } from '../geometry/edges';
 import type { FeatureIndex } from '../geometry/features';
 import type { MeshData } from '../geometry/mesh';
@@ -246,6 +247,11 @@ export class GeometryClient {
   /** Each node as a robot link: visual parts, collision shape and mass properties, placed in the design. */
   robotGeometry(nodes: SceneNode[], collisions: Record<string, CollisionKind>, fine: boolean, pieces: Record<string, number> = {}): Promise<LinkGeometry[]> {
     return this.send({ type: 'robotGeometry', nodes, collisions, fine, pieces });
+  }
+
+  /** A job of the assistant on the design it brings (see ai/types.ts). */
+  ai(job: AiJob): Promise<AiDone> {
+    return this.send({ type: 'ai', job });
   }
 
   /**

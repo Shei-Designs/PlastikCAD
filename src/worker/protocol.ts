@@ -9,6 +9,7 @@ import type { Asset, ImportNode, MeshAsset, PartNode, Polygon, SceneNode } from 
 import type { MeshProperties } from '../robot/inertia';
 import type { CollisionKind } from '../robot/types';
 import type { ImportResult } from './importing';
+import type { AiDone, AiJob } from '../ai/types';
 
 export type WorkerRequest =
   /** Imported data that later requests may refer to. Sent before any node that uses it. */
@@ -59,6 +60,8 @@ export type WorkerRequest =
   | { type: 'massProperties'; id: number; nodes: SceneNode[] }
   /** What each node collides as where that is a mesh (a hull, the shape itself), placed in the design, for showing on the plate. */
   | { type: 'collisionMeshes'; id: number; nodes: SceneNode[]; collisions: Record<string, CollisionKind>; pieces: Record<string, number> }
+  /** Commands of a language model run on a design, or the design described or looked over for it (see ai/types.ts). */
+  | { type: 'ai'; id: number; job: AiJob }
   /** Each node placed, as the visual parts, collision shape and mass properties of a robot link. */
   | { type: 'robotGeometry'; id: number; nodes: SceneNode[]; collisions: Record<string, CollisionKind>; fine: boolean; pieces: Record<string, number> };
 
@@ -187,4 +190,5 @@ export type WorkerResponse =
   | { type: 'massProperties'; id: number; result: LinkProperties[] }
   | { type: 'collisionMeshes'; id: number; result: (MeshData | null)[] }
   | { type: 'robotGeometry'; id: number; result: LinkGeometry[] }
+  | { type: 'aiDone'; id: number; result: AiDone }
   | { type: 'error'; id: number; message: string };

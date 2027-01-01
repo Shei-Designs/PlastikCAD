@@ -801,8 +801,19 @@ ul {
   gap: 1px;
 }
 
+/* What the assistant holds still while it has the design: no box of its own, so the bar lays its groups out as before. */
+.tools {
+  display: contents;
+}
+
+.tools[inert] > *,
+.sidebar[inert] > *,
+.inspector[inert] > * {
+  opacity: 0.45;
+}
+
 /* A thin rule between the groups. */
-.toolbar > .tool-group + .tool-group {
+.toolbar > .tools > .tool-group + .tool-group {
   margin-left: 4px;
   padding-left: 5px;
   border-left: 1px solid var(--border);
@@ -1030,6 +1041,130 @@ ul {
 
 .segmented.small button.on {
   background: var(--control);
+}
+
+/* The assistant's panel: in the same place as the array's, a little wider for the words. */
+.ai-panel {
+  width: min(320px, calc(100% - 24px));
+  /* Clear of the box of sizes in the corner below. */
+  max-height: calc(100% - var(--bar, 36px) - 28px);
+  overflow-y: auto;
+}
+
+/* The button that opens it, where it opens. */
+.ai-open {
+  position: absolute;
+  top: calc(var(--bar, 36px) + 20px);
+  right: 12px;
+}
+
+.ai-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-head .array-title {
+  flex: 1;
+}
+
+.ai-head .chip {
+  white-space: nowrap;
+}
+
+.ai-panel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ai-panel .text-input.area {
+  flex: none;
+  resize: vertical;
+}
+
+.ai-text,
+.ai-request {
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* What was asked, kept in view over what comes of it. */
+.ai-panel .ai-request {
+  max-height: 4.4em;
+  overflow-y: auto;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+
+.ai-panel .ai-text.ai-wrong,
+.ai-settings .ai-wrong {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.ai-settings .ai-kept {
+  color: var(--ok-text);
+}
+
+.ai-settings .field {
+  margin: 0;
+}
+
+.ai-settings .ask-name .chip {
+  height: 36px;
+}
+
+.ai-key {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ai-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-working > [role='status'] {
+  flex: 1;
+}
+
+.ai-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-options .chip {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* A control the assistant points at. */
+[data-lit]:not(.tools),
+.tools[data-lit] > * {
+  border-radius: 8px;
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+  animation: lit 1.2s ease-in-out 4;
+}
+
+@keyframes lit {
+  50% {
+    outline-color: color-mix(in srgb, var(--signal) 35%, transparent);
+  }
 }
 
 /* ---------- inspector ---------- */

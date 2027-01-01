@@ -460,7 +460,8 @@ export interface ViewState {
 export function viewState(page: Page): Promise<ViewState> {
   return viewer(page, (v) => ({
     distance: +v.camera.position.distanceTo(v.controls.target).toFixed(2),
-    azimuth: +Math.atan2(v.camera.position.y - v.controls.target.y, v.camera.position.x - v.controls.target.x).toFixed(4),
+    // `|| 0`: a hair below zero rounds to -0, which `toBe(0)` does not take for 0.
+    azimuth: +Math.atan2(v.camera.position.y - v.controls.target.y, v.camera.position.x - v.controls.target.x).toFixed(4) || 0,
     target: v.controls.target.toArray().map((x: number) => +x.toFixed(2)),
     drag: v.input.drag ? v.input.drag.mode : null,
     cameraTouches: v.input.cameraTouches.size,

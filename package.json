@@ -15,7 +15,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
-    "typecheck": "tsc && tsc -p e2e",
+    "typecheck": "tsc && tsc -p e2e && tsc -p tools/ai",
     "lint": "eslint .",
     "notices": "node tools/notices.mjs",
     "smoke:robots": "ROBOT_FIXTURES_OUT=fixtures/out vitest run src/robot/robots.test.ts && python3 tools/mujoco_smoke.py fixtures/out",

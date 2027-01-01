@@ -235,6 +235,37 @@ await started('robot', async () => {
   });
 });
 
+// --- the assistant ----------------------------------------------------------------------------
+// Its keys and its way out are native. Nothing is sent: a request without a key, or called off, is answered before that.
+await started('assistant', async () => {
+  const native = (name, args) => app.run(`return window.__TAURI_INTERNALS__.invoke(args[0], args[1]);`, name, args);
+  await step('a key can be handed over, asked about and removed, and no request goes out without one', async () => {
+    must((await native('ai_has_key', { service: 'deepseek' })) === false, 'there is a key before one was given');
+    const refused = await native('ai_request', { id: 1, service: 'deepseek', model: 'm', body: '{}' });
+    must(refused.status === 401, `a request without a key was answered ${JSON.stringify(refused)}`);
+    must((await native('ai_set_key', { service: 'deepseek', key: ' not-a-real-key ' })) === false, 'the key went into a keychain: this run should have none');
+    must(await native('ai_has_key', { service: 'deepseek' }), 'the key is not there once given');
+    await native('ai_cancel', { id: 2 });
+    const canceled = await native('ai_request', { id: 2, service: 'deepseek', model: 'm', body: '{}' });
+    must(canceled.status === 0, `a request called off was answered ${JSON.stringify(canceled)}`);
+    await native('ai_remove_key', { service: 'deepseek' });
+    must((await native('ai_has_key', { service: 'deepseek' })) === false, 'the key is still there once removed');
+  });
+  await step('a request makes a preview with lettering, and Accept puts it in the design', async () => {
+    const before = await app.count();
+    await app.run(`
+      const gives = (name, input) => ({ content: [{ type: 'tool_use', id: 'c', name, input }], stop_reason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1 } });
+      const answers = [gives('add_shape', { shape: 'box', size: [60, 30, 5] }), gives('add_text', { text: 'Hi', width: 30, thickness: 2 }), ...['Done.', 'A plate.'].map((text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }))];
+      window.__plastikcadAssistant = { hasKey: async () => true, cancel: async () => {}, request: async () => ({ status: 200, wait: null, text: JSON.stringify(answers.shift()) }) };
+      S.openAssistant(); void S.askAssistant('A plate'); return null;`);
+    const made = await app.until(`const a = S.getState().ai; return a.phase === 'working' ? null : { phase: a.phase, text: a.text, count: a.preview && a.preview.length };`, 60);
+    must(made?.phase === 'preview' && made.count === before + 2, `it ended with ${JSON.stringify(made)}`);
+    await app.run(`document.querySelector('.ai-panel .array-foot .primary').click(); return null;`);
+    must((await app.count()) === before + 2, 'the preview did not go into the design');
+    return made.text;
+  });
+});
+
 // --- started with a file -----------------------------------------------------------------------
 await started(
   'started with a file',

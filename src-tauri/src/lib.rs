@@ -1,6 +1,7 @@
 // All modelling runs in the webview; the Rust side provides the native window,
 // the file dialogs, the projects folder, reading and writing files, the loopback
-// end of a sign-in, the system keychain and the app's own updates.
+// end of a sign-in, the system keychain, the requests to language models (ai.rs)
+// and the app's own updates.
 //
 // Files go through the commands below rather than the fs plugin's own, whose
 // scope would refuse a design passed on the command line: the app is a
@@ -13,6 +14,9 @@
 // and move or delete designs, and nothing else. Should a script ever run in
 // the webview that is not the app's own, it cannot read a key or a browser
 // profile, nor write a start-up script.
+#[cfg(desktop)]
+mod ai;
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -816,6 +820,8 @@ pub fn run() {
     // Looks for a newer version among the releases and installs it (see src/platform.ts); the key it checks one against is in tauri.conf.json.
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(desktop)]
+    let builder = builder.manage(ai::Assistant::default());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -847,7 +853,17 @@ pub fn run() {
             open_releases,
             secret_read,
             secret_write,
-            secret_remove
+            secret_remove,
+            #[cfg(desktop)]
+            ai::ai_set_key,
+            #[cfg(desktop)]
+            ai::ai_remove_key,
+            #[cfg(desktop)]
+            ai::ai_has_key,
+            #[cfg(desktop)]
+            ai::ai_request,
+            #[cfg(desktop)]
+            ai::ai_cancel
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

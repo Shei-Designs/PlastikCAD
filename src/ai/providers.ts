@@ -1,0 +1,230 @@
+// One conversation with commands, in the request format of each service. Plain requests on purpose: the app sends them
+// from its native side, which alone holds the key, and none of the services' own libraries runs there.
+import { COMMANDS, INSTRUCTIONS } from './commands';
+import type { Call, Outcome } from './types';
+
+export type Service = 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek';
+
+export interface Usage {
+  /** Tokens read at the full price, read from the cache, written to the cache, and written by the model. */
+  input: number;
+  cached: number;
+  written: number;
+  output: number;
+}
+export interface Turn {
+  text: string;
+  calls: Call[];
+  usage: Usage;
+  /** Why it stopped, where that is neither an answer nor a command. */
+  fault?: string;
+}
+export interface Chat {
+  /** `picture` is a PNG in base64. */
+  ask(text: string, picture?: string): Promise<Turn>;
+  answer(results: ({ call: Call } & Outcome)[]): Promise<Turn>;
+}
+
+export interface Model {
+  service: Service;
+  id: string;
+  /** As the service calls it. */
+  name: string;
+  /** It takes no pictures: it gets the measured facts alone. */
+  blind?: true;
+}
+/** The models on offer, by service, each tried with tools/ai. The first of a service is the one to start with. */
+export const MODELS: Model[] = [
+  { service: 'anthropic', id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6' },
+  { service: 'anthropic', id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
+  { service: 'anthropic', id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
+  { service: 'openai', id: 'gpt-6-luna', name: 'GPT-6 Luna' },
+  { service: 'openai', id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+  { service: 'gemini', id: 'gemini-helium', name: 'Gemini Helium' },
+  { service: 'gemini', id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
+  { service: 'mistral', id: 'mistral-5-flash', name: 'Mistral 5 Flash' },
+  { service: 'mistral', id: 'mistral-large-4-0', name: 'Mistral Large 4' },
+  { service: 'deepseek', id: 'deepseek-flash', name: 'DeepSeek Flash' },
+  { service: 'deepseek', id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro', blind: true },
+];
+export const SERVICES: { id: Service; name: string }[] = [
+  { id: 'anthropic', name: 'Anthropic' },
+  { id: 'openai', name: 'OpenAI' },
+  { id: 'gemini', name: 'Google' },
+  { id: 'mistral', name: 'Mistral' },
+  { id: 'deepseek', name: 'DeepSeek' },
+];
+
+/** What a service answered: the status of the response (0 when none came), how long it asks to be left alone, in seconds, and its text. */
+export interface Answer {
+  status: number;
+  wait: number | null;
+  text: string;
+}
+/** Sends a body to a service, for a model of it. Where that is and with what key is the sender's business. */
+export type Send = (service: Service, model: string, body: string) => Promise<Answer>;
+
+/** A request a service did not take. Its text is the service's own; `reason` is what the app makes of it. */
+export class Refused extends Error {
+  constructor(
+    readonly reason: 'key' | 'credit' | 'model' | 'busy' | 'down' | 'network' | 'other',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'Refused';
+  }
+}
+
+/** What is wrong with a request that was not answered: the services agree on the status codes, more or less, and say the rest in words. */
+export function reasonOf({ status, text }: Pick<Answer, 'status' | 'text'>): Refused['reason'] {
+  if (status === 0) return 'network';
+  if (status === 402 || /insufficient[_ ](quota|balance|credit|funds)|credit balance|billing[_ ](hard[_ ]limit|not[_ ]active)|exceeded your current quota/i.test(text)) return 'credit';
+  if (status === 401 || status === 403 || /api[_ ]key[_ ](not valid|invalid)|invalid[_ ]api[_ ]key/i.test(text)) return 'key';
+  if (status === 404) return 'model';
+  if (status === 429) return 'busy';
+  return status >= 500 ? 'down' : 'other';
+}
+
+type Json = Record<string, any>;
+const MOST_OUT = 16000;
+
+const TRIES = 5;
+
+/** Sends a request, again after a pause when the service is busy. */
+async function post(send: Send, service: Service, model: string, body: Json): Promise<Json> {
+  for (let tries = 1; ; tries++) {
+    const answer = await send(service, model, JSON.stringify(body));
+    if (answer.status >= 200 && answer.status < 300) {
+      try {
+        return JSON.parse(answer.text) as Json;
+      } catch {
+        throw new Refused('other', 'The answer could not be read.');
+      }
+    }
+    const reason = reasonOf(answer);
+    if (tries < TRIES && (reason === 'busy' || reason === 'down')) {
+      await new Promise((r) => setTimeout(r, Math.min(60, answer.wait || 5 * 2 ** (tries - 1)) * 1000));
+      continue;
+    }
+    throw new Refused(reason, `HTTP ${answer.status}: ${answer.text.slice(0, 600)}`);
+  }
+}
+const parsed = (text: string): Record<string, unknown> => {
+  try {
+    const value: unknown = JSON.parse(text || '{}');
+    return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : { unreadable: text };
+  } catch {
+    return { unreadable: text };
+  }
+};
+
+function anthropic(model: string, out: Send): Chat {
+  const messages: Json[] = [];
+  const tools = COMMANDS.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters }));
+  const send = async (content: unknown): Promise<Turn> => {
+    messages.push({ role: 'user', content });
+    const r = await post(out, 'anthropic', model, {
+      model,
+      max_tokens: MOST_OUT,
+      // The first mark keeps the commands and instructions for every request there is, the second this conversation.
+      system: [{ type: 'text', text: INSTRUCTIONS, cache_control: { type: 'ephemeral' } }],
+      cache_control: { type: 'ephemeral' },
+      output_config: { effort: 'medium' },
+      tools,
+      messages,
+    });
+    messages.push({ role: 'assistant', content: r.content });
+    const blocks = r.content as Json[];
+    return {
+      text: blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
+      calls: r.stop_reason === 'tool_use' ? blocks.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input })) : [],
+      usage: { input: r.usage.input_tokens, cached: r.usage.cache_read_input_tokens ?? 0, written: r.usage.cache_creation_input_tokens ?? 0, output: r.usage.output_tokens },
+      ...(['end_turn', 'tool_use'].includes(r.stop_reason) ? {} : { fault: String(r.stop_reason) }),
+    };
+  };
+  return { ask: (text, picture) => send(picture ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text }] : text), answer: (results) => send(results.map(({ call, ok, result }) => ({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
+}
+
+function openai(model: string, out: Send): Chat {
+  const input: Json[] = [];
+  const tools = COMMANDS.map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters, strict: false }));
+  const send = async (items: Json[]): Promise<Turn> => {
+    input.push(...items);
+    const r = await post(out, 'openai', model, {
+      model,
+      instructions: INSTRUCTIONS,
+      input,
+      tools,
+      max_output_tokens: MOST_OUT,
+      reasoning: { effort: 'medium' },
+      // Nothing is kept there, so the model's own reasoning travels with the conversation, sealed.
+      store: false,
+      include: ['reasoning.encrypted_content'],
+    });
+    const output = r.output as Json[];
+    input.push(...output);
+    const cached = r.usage.input_tokens_details?.cached_tokens ?? 0;
+    return {
+      text: output.filter((o) => o.type === 'message').flatMap((o) => o.content as Json[]).map((c) => c.text ?? c.refusal ?? '').join('\n'),
+      calls: output.filter((o) => o.type === 'function_call').map((o) => ({ id: o.call_id, name: o.name, args: parsed(o.arguments) })),
+      usage: { input: r.usage.input_tokens - cached, cached, written: 0, output: r.usage.output_tokens },
+      ...(r.status === 'completed' ? {} : { fault: `${r.status} ${JSON.stringify(r.incomplete_details ?? r.error ?? '')}` }),
+    };
+  };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'input_image', image_url: `data:image/png;base64,${picture}` }, { type: 'input_text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ type: 'function_call_output', call_id: call.id, output: JSON.stringify(result) }))) };
+}
+
+function gemini(model: string, out: Send): Chat {
+  const contents: Json[] = [];
+  const tools = [{ functionDeclarations: COMMANDS.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }];
+  let calls = 0;
+  const send = async (parts: Json[]): Promise<Turn> => {
+    contents.push({ role: 'user', parts });
+    const r = await post(out, 'gemini', model, {
+      systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+      contents,
+      tools,
+      generationConfig: { maxOutputTokens: MOST_OUT },
+    });
+    const first = r.candidates?.[0] as Json | undefined;
+    const said = (first?.content?.parts ?? []) as Json[];
+    // Sent back as it came: the parts carry signatures of the model's reasoning.
+    if (said.length) contents.push(first!.content);
+    const u = (r.usageMetadata ?? {}) as Json;
+    const cached = u.cachedContentTokenCount ?? 0;
+    return {
+      text: said.filter((x) => x.text && !x.thought).map((x) => x.text).join('\n'),
+      calls: said.filter((x) => x.functionCall).map((x) => ({ id: x.functionCall.id ?? `call-${++calls}`, name: x.functionCall.name, args: x.functionCall.args ?? {} })),
+      usage: { input: (u.promptTokenCount ?? 0) - cached, cached, written: 0, output: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) },
+      ...(first?.finishReason === 'STOP' ? {} : { fault: String(first?.finishReason ?? JSON.stringify(r.promptFeedback ?? 'no answer')) }),
+    };
+  };
+  return {
+    ask: (text, picture) => send([...(picture ? [{ inlineData: { mimeType: 'image/png', data: picture } }] : []), { text }]),
+    answer: (results) => send(results.map(({ call, result }) => ({ functionResponse: { ...(call.id.startsWith('call-') ? {} : { id: call.id }), name: call.name, response: { result } } }))),
+  };
+}
+
+/** The chat format Mistral and DeepSeek share. A message goes back whole: DeepSeek refuses one without the reasoning it came with. */
+const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Send): Chat => {
+  const messages: Json[] = [{ role: 'system', content: INSTRUCTIONS }];
+  const tools = COMMANDS.map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
+  const send = async (more: Json[]): Promise<Turn> => {
+    messages.push(...more);
+    const r = await post(out, service, model, { model, messages, tools, tool_choice: 'auto', max_tokens: MOST_OUT });
+    const { message, finish_reason: why } = r.choices[0] as Json;
+    messages.push(message);
+    const cached = r.usage.prompt_cache_hit_tokens ?? r.usage.prompt_tokens_details?.cached_tokens ?? 0;
+    return {
+      // A model that reasons answers in blocks, its reasoning among them.
+      text: typeof message.content === 'string' ? message.content : ((message.content ?? []) as Json[]).filter((c) => c.type === 'text').map((c) => c.text).join('\n'),
+      calls: ((message.tool_calls ?? []) as Json[]).map((c) => ({ id: c.id, name: c.function.name, args: typeof c.function.arguments === 'string' ? parsed(c.function.arguments) : c.function.arguments })),
+      usage: { input: r.usage.prompt_tokens - cached, cached, written: 0, output: r.usage.completion_tokens },
+      ...(['stop', 'tool_calls'].includes(why) ? {} : { fault: String(why) }),
+    };
+  };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: JSON.stringify(result) }))) };
+};
+const FORMATS: Record<Service, (model: string, out: Send) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
+
+export const chatWith = (m: Model, send: Send): Chat => FORMATS[m.service](m.id, send);

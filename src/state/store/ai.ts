@@ -1,0 +1,286 @@
+// The assistant: a request in words, worked on by a language model with the app's own commands (see src/ai).
+//
+// What it makes stays beside the design, in `ai.preview`, until it is accepted: nothing is saved, synced or put on the
+// undo stack before that, and dropping it is letting go of it. While it works or shows a preview the design is held
+// still; should it change all the same (a sync from another device, a file dropped on the window), the request is
+// dropped, since what it made was made of something else.
+import { MODELS, Refused, SERVICES, chatWith } from '../../ai/providers';
+import type { Model, Send, Service } from '../../ai/providers';
+import { converse } from '../../ai/session';
+import type { Question, Step } from '../../ai/session';
+import type { AiDone, AiJob } from '../../ai/types';
+import { asError } from '../../errors';
+import { language, tr } from '../../i18n';
+import type { Scene } from '../../model/types';
+import { assistant } from '../../platform';
+import { pruned } from '../../robot/model';
+import { Cancelled } from '../../worker/client';
+import { geometry } from '../geometry';
+import { commit, getState, set, setPrefs, subscribe } from './core';
+import { cancelMate } from './parts';
+import { cancelPlacing } from './placing';
+
+export interface AiState {
+  /**
+   * `idle` to begin with, `working` on a request, `asking` the user something, `preview` of what was made, `said` for an
+   * answer that changes nothing, and `failed`.
+   */
+  phase: 'idle' | 'working' | 'asking' | 'preview' | 'said' | 'failed';
+  /** What was asked last. */
+  request: string;
+  step: Step;
+  question: Question | null;
+  /** What the model says at the end, or what went wrong. */
+  text: string;
+  /** Something to know before accepting. */
+  notes: string[];
+  /** The design as it would be, and the objects in it that are new or changed. */
+  preview: Scene | null;
+  changed: string[];
+  /** The controls of the app it points at. */
+  shown: string[];
+  /** Whether there is a key for the service chosen; null until that is known. */
+  key: boolean | null;
+}
+
+const IDLE: AiState = { phase: 'idle', request: '', step: 'thinking', question: null, text: '', notes: [], preview: null, changed: [], shown: [], key: null };
+
+/** The request under way or on show, and the design it was made for. */
+interface Run {
+  scene: Scene;
+  epoch: number;
+  stop: AbortController;
+  /** The geometry worker is at a job of it. */
+  inWorker: boolean;
+  answer: ((said: string | null) => void) | null;
+}
+let run: Run | null = null;
+let lastId = 0;
+
+const patch = (ai: Partial<AiState>): void => {
+  const now = getState().ai;
+  if (now) set({ ai: { ...now, ...ai } });
+};
+
+/** Whether the design is held still for the assistant. */
+export const assistantHolds = (s = getState()): boolean => s.ai !== null && (s.ai.phase === 'working' || s.ai.phase === 'asking' || s.ai.phase === 'preview');
+
+export const serviceName = (service: Service): string => SERVICES.find((s) => s.id === service)!.name;
+
+/** The model asked at a service: the one picked, or its first. */
+export function chosenModel(ai = getState().prefs.ai, service: Service = ai.service): Model {
+  return MODELS.find((m) => m.service === service && m.id === ai.models[service]) ?? MODELS.find((m) => m.service === service)!;
+}
+
+/** Looks whether there is a key for the service chosen. */
+export async function checkKey(): Promise<void> {
+  const { service } = getState().prefs.ai;
+  const there = await assistant()
+    .hasKey(service)
+    .catch(() => false);
+  if (getState().prefs.ai.service === service) patch({ key: there });
+}
+
+/** Keeps the key of a service. False when it lasts only until the app closes, for want of a keychain. */
+export async function setKey(service: Service, key: string): Promise<boolean> {
+  const kept = await assistant().setKey(service, key);
+  await checkKey();
+  return kept;
+}
+
+export async function removeKey(service: Service): Promise<void> {
+  await assistant().removeKey(service);
+  await checkKey();
+}
+
+export function openAssistant(): void {
+  const s = getState();
+  if (s.robot || s.ai) return;
+  if (s.mating) cancelMate();
+  set({ ai: IDLE });
+  void checkKey();
+}
+
+export function closeAssistant(): void {
+  drop();
+  set({ ai: null });
+}
+
+/** Lets go of the request: what is under way is called off, and what was made is forgotten. */
+function drop(): void {
+  const r = run;
+  run = null;
+  if (!r) return;
+  r.stop.abort();
+  r.answer?.(null);
+  if (r.inWorker) geometry.cancel();
+}
+
+subscribe(() => {
+  if (!run) return;
+  const s = getState();
+  if (!s.ai) drop();
+  else if (s.doc.scene !== run.scene || s.epoch !== run.epoch) {
+    drop();
+    patch({ ...IDLE, key: s.ai.key, request: s.ai.request, phase: 'failed', text: tr('The design changed meanwhile, so the request was dropped. Ask again.') });
+  }
+});
+
+/** What went wrong, in words for the user. */
+function inWords(e: unknown, model: Model): string {
+  const service = serviceName(model.service);
+  const reason = e instanceof Refused ? e.reason : null;
+  switch (reason) {
+    case 'key':
+      return tr('{service} refused the key. Check it in the settings.', { service });
+    case 'credit':
+      return tr('Your account at {service} has no credit left.', { service });
+    case 'model':
+      return tr('{service} does not offer {model} to your account. Pick another model in the settings.', { service, model: model.name });
+    case 'busy':
+      return tr('{service} is busy, or your limit there is reached. Try again in a moment.', { service });
+    case 'down':
+      return tr('{service} is out of order. Try again later.', { service });
+    case 'network':
+      return tr('No answer from {service}. Check your connection and try again.', { service });
+    default:
+      // The service's own words are all there is to go by.
+      return tr('The request failed: {message}', { message: /"message"\s*:\s*"([^"]{1,300})/.exec(asError(e).message)?.[1] ?? asError(e).message.slice(0, 300) });
+  }
+}
+
+/** Why a model stopped short, from the word each service has for it. */
+function stoppedShort(fault: string, model: Model): string {
+  const service = serviceName(model.service);
+  if (/length|max_|MAX_/.test(fault)) return tr('The answer was cut off for being too long. Ask for less at a time.');
+  if (/refusal|safety|filter|prohibited|blocklist|recitation/i.test(fault)) return tr('{service} declined this request.', { service });
+  return tr('{service} stopped before the end. Try again.', { service });
+}
+
+/** What the model writes, without the marks it may put round words. */
+const plain = (text: string): string => text.replace(/\*\*|`/g, '').trim();
+
+/** Asks for something: of the objects selected, or of the whole design when none is. */
+export async function askAssistant(request: string): Promise<void> {
+  const s = getState();
+  if (!s.ai || assistantHolds(s) || !request.trim()) return;
+  const clean = { ...IDLE, key: s.ai.key, request };
+  if (s.editing) return patch({ ...clean, phase: 'failed', text: tr('Finish editing the group first.') });
+  if (s.placing) cancelPlacing();
+  const { scene, assets } = s.doc;
+  const model = chosenModel(s.prefs.ai);
+  const me: Run = { scene, epoch: s.epoch, stop: new AbortController(), inWorker: false, answer: null };
+  run = me;
+  const gone = (): boolean => run !== me;
+  set({ aligning: null, measuring: null, edging: null, repairing: null, ai: { ...clean, phase: 'working' } });
+
+  const send: Send = async (service, id, body) => {
+    if (gone()) throw new Cancelled();
+    const number = ++lastId;
+    const off = (): void => void assistant().cancel(number);
+    me.stop.signal.addEventListener('abort', off);
+    try {
+      const answer = await assistant().request(number, service, id, body);
+      if (gone()) throw new Cancelled();
+      return answer;
+    } finally {
+      me.stop.signal.removeEventListener('abort', off);
+    }
+  };
+  const work = async (job: AiJob): Promise<AiDone> => {
+    const worker = await geometry.prepare([], assets);
+    if (gone()) throw new Cancelled();
+    me.inWorker = true;
+    try {
+      return await worker.ai(job);
+    } finally {
+      me.inWorker = false;
+    }
+  };
+
+  try {
+    const done = await converse({
+      model,
+      chat: chatWith(model, send),
+      work,
+      scene,
+      selection: s.selection,
+      prompt: request,
+      language: { en: 'English', fr: 'French' }[language],
+      onStep: (step) => !gone() && patch({ phase: 'working', step }),
+      ask: (question) =>
+        new Promise((resolve) => {
+          if (gone()) return resolve(null);
+          me.answer = resolve;
+          patch({ phase: 'asking', question: { text: plain(question.text), options: question.options } });
+        }),
+    });
+    if (gone()) return;
+    if (done.fault && done.fault !== 'turns') {
+      run = null;
+      return patch({ ...clean, phase: 'failed', text: stoppedShort(done.fault, model) });
+    }
+    const before = new Map(scene.map((n) => [n.id, JSON.stringify(n)]));
+    const changed = done.scene.filter((n) => before.get(n.id) !== JSON.stringify(n)).map((n) => n.id);
+    const same = changed.length === 0 && done.scene.length === scene.length;
+    const text = plain(done.reply);
+    if (same) {
+      run = null;
+      return patch({ ...clean, phase: done.fault ? 'failed' : 'said', text: done.fault ? tr('It did not get there. Ask in other words, or for less at a time.') : text || tr('Nothing to change.'), shown: done.shown });
+    }
+    const robot = s.doc.robot;
+    patch({
+      ...clean,
+      phase: 'preview',
+      text,
+      notes: [
+        ...(done.fault ? [tr('It was stopped before it was done: look it over.')] : []),
+        ...(robot && pruned(robot, done.scene) !== robot ? [tr('Accepting removes joints or sensors of the robot.')] : []),
+      ],
+      preview: done.scene,
+      changed,
+      shown: done.shown,
+    });
+  } catch (e) {
+    if (gone()) return;
+    run = null;
+    // Called off along with other work of the geometry worker.
+    patch(e instanceof Cancelled ? clean : { ...clean, phase: 'failed', text: inWords(e, model) });
+  }
+}
+
+/** Answers what the model asked. */
+export function answerAssistant(said: string): void {
+  const answer = run?.answer;
+  if (!answer || !said.trim()) return;
+  run!.answer = null;
+  patch({ phase: 'working', step: 'thinking', question: null });
+  answer(said.trim());
+}
+
+/** Calls the request off; the design is as it was. */
+export function stopAssistant(): void {
+  const ai = getState().ai;
+  if (!ai) return;
+  drop();
+  patch({ ...IDLE, key: ai.key, request: ai.request });
+}
+
+/** Puts what was made in the design, as one step to undo, with what is new or changed selected. */
+export function acceptAnswer(): void {
+  const { ai } = getState();
+  if (!ai?.preview || !run) return;
+  run = null;
+  set({ ai: { ...IDLE, key: ai.key } });
+  commit(ai.preview, { selection: ai.changed });
+}
+
+export const discardAnswer = stopAssistant;
+
+/** Picks the service asked, or the model at one. */
+export function setAssistant(next: { service?: Service; model?: Model }): void {
+  const { ai } = getState().prefs;
+  setPrefs({ ai: { service: next.service ?? ai.service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
+  patch({ key: null });
+  void checkKey();
+}
