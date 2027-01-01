@@ -14,15 +14,22 @@ export interface Call {
 export interface Outcome {
   ok: boolean;
   result: unknown;
+  /** What a command shows, as a PNG. */
+  picture?: Uint8Array;
 }
 
+/**
+ * `scene` is what the request is about: the objects selected, or the whole design. The commands are given nothing else,
+ * so what was not selected can be neither sent nor changed.
+ */
 export type AiJob =
   /** The design in words, as a request is sent with it. */
-  | { do: 'describe'; scene: Scene; selection: string[] }
+  | { do: 'describe'; scene: Scene }
   /** Commands, run in order on the design. */
-  | { do: 'run'; scene: Scene; selection: string[]; calls: Call[] }
+  | { do: 'run'; scene: Scene; calls: Call[] }
   /** The design measured and drawn, for a model to look over what it changed since `before`; no picture for a model that takes none. */
-  | { do: 'review'; scene: Scene; before: Scene; draw: boolean };
+  /** `around` is the rest of the design: measured against, and never named or drawn. */
+  | { do: 'review'; scene: Scene; before: Scene; around: Scene; draw: boolean };
 
 export interface AiDone {
   scene: Scene;
@@ -32,4 +39,6 @@ export interface AiDone {
   /** What was measured (`review`), a sentence each, and the views as a PNG. */
   facts: string[];
   picture: Uint8Array | null;
+  /** Whether the picture has a close-up of what changed. */
+  close: boolean;
 }

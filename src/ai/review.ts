@@ -1,7 +1,7 @@
 // What a model is shown of its own work: facts measured on the design, and pictures of it. Both are worked out by the
 // app, so a model hears what is there and not what it meant to make.
 import { zlibSync } from 'fflate';
-import { boundsSize, rotation } from '../model/math';
+import { boundsSize, rotation, unionBounds } from '../model/math';
 import type { Bounds } from '../model/math';
 import type { Scene, SceneNode } from '../model/types';
 import { exportNodes, measure } from '../geometry/kernel';
@@ -45,6 +45,9 @@ function lean(n: SceneNode): string | null {
 
 /** Whether two boxes touch or overlap. */
 const near = (a: Bounds, b: Bounds): boolean => [0, 1, 2].every((i) => a.min[i] <= b.max[i] + 1e-3 && b.min[i] <= a.max[i] + 1e-3);
+
+/** Begins the stand-in for the name of an object that is no part of the request, whose own name is not the model's to know. */
+const OUTSIDE = '\u0000';
 
 /**
  * The facts, one line each. With `changed`, only what has to do with those objects, and which of the others have come to
@@ -115,7 +118,7 @@ export function report(b: Bench, changed?: Set<string>): string[] {
   }
   // The boxes of an open mesh meet long before it does: no word on those.
   const touches = (n: SceneNode, o: SceneNode): boolean => (told(n) || told(o)) && !open.has(n) && !open.has(o) && !(o.type === 'part' && n.type === 'part') && restsOn(n, o);
-  const touching = bodied.filter((n) => bodied.some((o) => touches(n, o)));
+  const touching = bodied.filter((n) => !n.name.startsWith(OUTSIDE) && bodied.some((o) => !o.name.startsWith(OUTSIDE) && touches(n, o)));
   if (touching.length > 1) out.push(`${touching.map((n) => `"${n.name}"`).join(', ')} touch but are separate objects: if they are one thing, group them.`);
   for (const n of b.scene.filter((x) => x.hole && told(x))) out.push(`The hole "${n.name}" is in no group, so it cuts nothing.`);
   tell(b.scene, 0);
@@ -126,22 +129,68 @@ export function report(b: Bench, changed?: Set<string>): string[] {
 const MOST_FACTS = 60;
 const isSize = (fact: string): boolean => / mm, from z = /.test(fact);
 
-/** What there is to say of the design as it was changed: of what is new or different, and what came of it for the rest. */
-export function review(now: Bench, before: Bench): string[] {
+/**
+ * What there is to say of the design as it was changed: of what is new or different, and what came of it for the rest.
+ * `around` is what stands there and is no part of the request.
+ */
+export function review(made: Bench, had: Bench, around: Scene = []): string[] {
+  const outside = around.map((n, i) => ({ ...n, name: `${OUTSIDE}${i}` }));
+  const [now, before] = [made, had].map((b) => {
+    if (!outside.length) return b;
+    const whole = Object.create(b) as Bench;
+    whole.scene = [...b.scene, ...outside];
+    return whole;
+  });
   const was = new Map(before.scene.map((n) => [n.id, JSON.stringify(n)]));
   const changed = new Set(now.scene.filter((n) => was.get(n.id) !== JSON.stringify(n)).map((n) => n.id));
-  const old = new Set(before.scene.length ? report(before, changed) : []);
+  const gone = before.scene.filter((n) => !now.scene.some((x) => x.id === n.id)).map((n) => n.id);
+  const old = new Set(before.scene.length ? report(before, new Set([...changed, ...gone])) : []);
+  /** The object outside that a fact is a clash with. Grouped or not, what ran into it before is nothing new. */
+  const clash = (f: string): string | undefined => (f.endsWith('run into each other.') ? /\u0000\d+/.exec(f)?.[0] : undefined);
+  const clashes = new Set([...old].map(clash).filter(Boolean));
+  const wasSo = (f: string): boolean => old.has(f) || clashes.has(clash(f));
   const others = new Set(now.scene.filter((n) => !changed.has(n.id)).map((n) => `"${n.name}" hangs`));
   const facts = report(now, changed)
     // What an object that was left alone did before is nothing new.
     .filter((f) => !old.has(f) || !others.has(f.slice(0, f.indexOf(' hangs') + 6)))
-    .map((f) => (old.has(f) ? `${f} (It was so before the request: leave it.)` : f));
+    .map((f) => (wasSo(f) ? `${f} (It was so before the request: leave it.)` : f))
+    .map((f) => f.replace(/"\u0000\d+"/g, 'an object outside the request').replace(/^an /, 'An '))
+    .filter((f, i, all) => all.indexOf(f) === i);
   // Too many: the faults come first, then the sizes.
   const kept = facts.length > MOST_FACTS ? [...facts.filter((f) => !isSize(f)), ...facts.filter(isSize)].slice(0, MOST_FACTS) : facts;
   if (facts.length > kept.length) kept.push(`${facts.length - kept.length} more findings are left out: look at single objects with look.`);
-  const same = now.scene.length - changed.size;
+  const same = made.scene.length - changed.size;
   if (same) kept.push(`${same} other ${same === 1 ? 'object is' : 'objects are'} as before the request.`);
   return kept;
+}
+
+// --- where it changed --------------------------------------------------------
+
+/** What a design is made of, out of its groups and where it stands. */
+function pieces(b: Bench, nodes: Scene, into = new Map<string, { node: SceneNode; same: string }>()): Map<string, { node: SceneNode; same: string }> {
+  const round = (_: string, v: unknown): unknown => (typeof v === 'number' ? Math.round(v * 1e3) / 1e3 : v);
+  for (const n of nodes) {
+    if (n.type === 'group') {
+      // Of a group itself only the finish of its edges is its own.
+      into.set(n.id, { node: n, same: JSON.stringify(n.edges ?? [], round) });
+      pieces(b, b.membersOf(n), into);
+    } else into.set(n.id, { node: n, same: JSON.stringify(n, round) });
+  }
+  return into;
+}
+
+const across = (b: Bounds): number => Math.hypot(...boundsSize(b));
+
+/** The box round what a request changed, where that is small beside the whole; null where a look at the whole will do. */
+export function spotOf(now: Bench, before: Bench): Bounds | null {
+  const solids = now.scene.filter((n) => !n.hole);
+  if (!solids.length || !before.scene.length) return null;
+  const [is, was] = [pieces(now, now.scene), pieces(before, before.scene)];
+  const differs = (a: typeof is, b: typeof is): SceneNode[] => [...a].filter(([id, p]) => (b.has(id) ? b.get(id)!.same !== p.same : p.node.type !== 'group')).map(([, p]) => p.node);
+  const boxes = [...differs(is, was).map(now.boundsOf), ...differs(was, is).map(before.boundsOf)];
+  if (!boxes.length) return null;
+  const spot = unionBounds(boxes);
+  return across(spot) < 0.35 * across(now.extent()) ? spot : null;
 }
 
 // --- pictures ----------------------------------------------------------------
@@ -180,27 +229,36 @@ function png(width: number, height: number, rgb: Uint8Array): Uint8Array {
   return out;
 }
 
-/** Six views in one picture, see `VIEWS` in session.ts. */
-export function picture(b: Bench, side = 320): Uint8Array | null {
+/**
+ * The design in one picture: six views of it (`VIEWS`), or with a `spot` three of it and six of that place (`CLOSE`).
+ * `alone` leaves out the views of the whole. Close up, only what reaches into the place is drawn.
+ */
+export function picture(b: Bench, spot: Bounds | null = null, alone = false, side = 320): Uint8Array | null {
   const solids = b.scene.filter((n) => !n.hole);
   if (!solids.length) return null;
-  const box = b.extent();
-  const c = [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2);
-  const rgb = new Uint8Array(side * side * 6 * 3).fill(246);
   const s = Math.SQRT1_2;
   // For each view: right, up, and towards the eye.
   const turn = (az: number, el: number): number[][] => {
     const [ca, sa, ce, se] = [Math.cos(az), Math.sin(az), Math.cos(el), Math.sin(el)];
     return [[-sa, ca, 0], [-se * ca, -se * sa, ce], [ce * ca, ce * sa, se]];
   };
-  const views = [turn(-Math.PI / 3.2, Math.PI / 6), turn(-Math.PI / 2, 0), turn(0, 0), turn(-Math.PI / 2, Math.PI / 2), turn(-Math.PI / 2, 0), turn(0, 0)];
-  const reach = Math.hypot(...boundsSize(box)) / 2;
-  const scale = (side / 2 - 12) / reach;
-  const meshes = solids.map((n) => ({ color: [1, 3, 5].map((i) => parseInt((n.type === 'group' && n.mixed ? '#5fb3ae' : n.color).slice(i, i + 2), 16)), mesh: exportNodes([n], false).mesh }));
-  views.forEach((view, v) => {
+  const [corner, front, right, above] = [turn(-Math.PI / 3.2, Math.PI / 6), turn(-Math.PI / 2, 0), turn(0, 0), turn(-Math.PI / 2, Math.PI / 2)];
+  const around = (box: Bounds, room: number) => ({ c: [0, 1, 2].map((i) => (box.min[i] + box.max[i]) / 2), reach: Math.max(0.5, (across(box) / 2) * room) });
+  const meshes = solids.map((n) => ({ box: b.boundsOf(n), color: [1, 3, 5].map((i) => parseInt((n.type === 'group' && n.mixed ? '#5fb3ae' : n.color).slice(i, i + 2), 16)), mesh: exportNodes([n], false).mesh }));
+  const six = (at: { c: number[]; reach: number }, drawn: typeof meshes) => [corner, front, right, above, front, right].map((view, i) => ({ view, cut: i > 3, ...at, drawn }));
+  const whole = around(b.extent(), 1);
+  const close = spot && around(spot, 1.5);
+  const panels = [
+    ...(close && alone ? [] : close ? [corner, front, above].map((view) => ({ view, cut: false, ...whole, drawn: meshes })) : six(whole, meshes)),
+    ...(close ? six(close, meshes.filter((m) => [0, 1, 2].every((i) => m.box.min[i] <= close.c[i] + close.reach && m.box.max[i] >= close.c[i] - close.reach))) : []),
+  ];
+  const rows = panels.length / 3;
+  const rgb = new Uint8Array(side * side * panels.length * 3).fill(246);
+  panels.forEach(({ view, cut, c, reach, drawn }, v) => {
+    const scale = (side / 2 - 12) / reach;
     const [ox, oy] = [(v % 3) * side, Math.floor(v / 3) * side];
     const depth = new Float32Array(side * side).fill(-Infinity);
-    for (const { mesh, color } of meshes) {
+    for (const { mesh, color } of drawn) {
       const p = mesh.positions;
       const q = new Float32Array(p.length);
       for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) q[i + k] = view[k][0] * (p[i] - c[0]) + view[k][1] * (p[i + 1] - c[1]) + view[k][2] * (p[i + 2] - c[2]);
@@ -209,7 +267,6 @@ export function picture(b: Bench, side = 320): Uint8Array | null {
         const [x0, y0, x1, y1, x2, y2] = [a, d, e].flatMap((i) => [side / 2 + q[i] * scale, side / 2 - q[i + 1] * scale]);
         const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
         // Cut open, the inside of a surface is seen where the cut goes through material.
-        const cut = v > 3;
         if (area === 0 || (area > 0 && !cut)) continue;
         const u = [q[d] - q[a], q[d + 1] - q[a + 1], q[d + 2] - q[a + 2]];
         const w = [q[e] - q[a], q[e + 1] - q[a + 1], q[e + 2] - q[a + 2]];
@@ -236,6 +293,8 @@ export function picture(b: Bench, side = 320): Uint8Array | null {
     };
     for (let y = 1; y < side - 1; y++) for (let x = 1; x < side - 1; x++) if (bend(y * side + x, 1) || bend(y * side + x, side)) rgb.fill(40, ((y + oy) * side * 3 + x + ox) * 3, ((y + oy) * side * 3 + x + ox) * 3 + 3);
   });
-  for (let i = 0; i < side * 3; i++) for (const at of [...(i < side * 2 ? [(i * side * 3 + side) * 3, (i * side * 3 + side * 2) * 3] : []), (side * side * 3 + i) * 3]) rgb.fill(190, at, at + 3);
-  return png(side * 3, side * 2, rgb);
+  const line = (x: number, y: number): void => void rgb.fill(190, (y * side * 3 + x) * 3, (y * side * 3 + x) * 3 + 3);
+  for (let y = 0; y < side * rows; y++) for (const x of [side, side * 2]) line(x, y);
+  for (let row = 1; row < rows; row++) for (let x = 0; x < side * 3; x++) line(x, row * side);
+  return png(side * 3, side * rows, rgb);
 }

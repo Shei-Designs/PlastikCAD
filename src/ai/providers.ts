@@ -1,7 +1,7 @@
 // One conversation with commands, in the request format of each service. Plain requests on purpose: the app sends them
 // from its native side, which alone holds the key, and none of the services' own libraries runs there.
 import { COMMANDS, INSTRUCTIONS } from './commands';
-import type { Call, Outcome } from './types';
+import type { Call } from './types';
 
 export type Service = 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek';
 
@@ -19,10 +19,17 @@ export interface Turn {
   /** Why it stopped, where that is neither an answer nor a command. */
   fault?: string;
 }
+/** What goes back for a command; `picture` is a PNG in base64. */
+export interface Result {
+  call: Call;
+  ok: boolean;
+  result: unknown;
+  picture?: string;
+}
 export interface Chat {
   /** `picture` is a PNG in base64. */
   ask(text: string, picture?: string): Promise<Turn>;
-  answer(results: ({ call: Call } & Outcome)[]): Promise<Turn>;
+  answer(results: Result[]): Promise<Turn>;
 }
 
 export interface Model {
@@ -118,6 +125,9 @@ const parsed = (text: string): Record<string, unknown> => {
   }
 };
 
+/** The commands for a model: one that takes no pictures has no use for a look. */
+const commandsFor = (blind: boolean) => COMMANDS.filter((c) => !blind || c.name !== 'view');
+
 function anthropic(model: string, out: Send): Chat {
   const messages: Json[] = [];
   const tools = COMMANDS.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters }));
@@ -142,7 +152,7 @@ function anthropic(model: string, out: Send): Chat {
       ...(['end_turn', 'tool_use'].includes(r.stop_reason) ? {} : { fault: String(r.stop_reason) }),
     };
   };
-  return { ask: (text, picture) => send(picture ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text }] : text), answer: (results) => send(results.map(({ call, ok, result }) => ({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
+  return { ask: (text, picture) => send(picture ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text }] : text), answer: (results) => send(results.map(({ call, ok, result, picture }) => ({ type: 'tool_result', tool_use_id: call.id, content: picture ? [{ type: 'text', text: JSON.stringify(result) }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }] : JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
 }
 
 function openai(model: string, out: Send): Chat {
@@ -171,7 +181,7 @@ function openai(model: string, out: Send): Chat {
       ...(r.status === 'completed' ? {} : { fault: `${r.status} ${JSON.stringify(r.incomplete_details ?? r.error ?? '')}` }),
     };
   };
-  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'input_image', image_url: `data:image/png;base64,${picture}` }, { type: 'input_text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ type: 'function_call_output', call_id: call.id, output: JSON.stringify(result) }))) };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'input_image', image_url: `data:image/png;base64,${picture}` }, { type: 'input_text', text }] : text }]), answer: (results) => send(results.map(({ call, result, picture }) => ({ type: 'function_call_output', call_id: call.id, output: picture ? [{ type: 'input_text', text: JSON.stringify(result) }, { type: 'input_image', image_url: `data:image/png;base64,${picture}` }] : JSON.stringify(result) }))) };
 }
 
 function gemini(model: string, out: Send): Chat {
@@ -201,14 +211,14 @@ function gemini(model: string, out: Send): Chat {
   };
   return {
     ask: (text, picture) => send([...(picture ? [{ inlineData: { mimeType: 'image/png', data: picture } }] : []), { text }]),
-    answer: (results) => send(results.map(({ call, result }) => ({ functionResponse: { ...(call.id.startsWith('call-') ? {} : { id: call.id }), name: call.name, response: { result } } }))),
+    answer: (results) => send(results.map(({ call, result, picture }) => ({ functionResponse: { ...(call.id.startsWith('call-') ? {} : { id: call.id }), name: call.name, response: { result }, ...(picture ? { parts: [{ inlineData: { mimeType: 'image/png', data: picture } }] } : {}) } }))),
   };
 }
 
 /** The chat format Mistral and DeepSeek share. A message goes back whole: DeepSeek refuses one without the reasoning it came with. */
-const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Send): Chat => {
+const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Send, blind: boolean): Chat => {
   const messages: Json[] = [{ role: 'system', content: INSTRUCTIONS }];
-  const tools = COMMANDS.map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
+  const tools = commandsFor(blind).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
   const send = async (more: Json[]): Promise<Turn> => {
     messages.push(...more);
     const r = await post(out, service, model, { model, messages, tools, tool_choice: 'auto', max_tokens: MOST_OUT });
@@ -223,8 +233,8 @@ const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Se
       ...(['stop', 'tool_calls'].includes(why) ? {} : { fault: String(why) }),
     };
   };
-  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: JSON.stringify(result) }))) };
+  return { ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result, picture }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: picture ? [{ type: 'text', text: JSON.stringify(result) }, { type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }] : JSON.stringify(result) }))) };
 };
-const FORMATS: Record<Service, (model: string, out: Send) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
+const FORMATS: Record<Service, (model: string, out: Send, blind: boolean) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
 
-export const chatWith = (m: Model, send: Send): Chat => FORMATS[m.service](m.id, send);
+export const chatWith = (m: Model, send: Send): Chat => FORMATS[m.service](m.id, send, Boolean(m.blind));

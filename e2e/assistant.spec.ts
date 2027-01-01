@@ -96,6 +96,24 @@ test.describe('the assistant', () => {
       expect(errors).toEqual([]);
     });
 
+    test('with an object selected, sends and changes that one alone @mouse', async ({ page }) => {
+      await store(page, (m) => (m.addShape('box'), m.addShape('cylinder')));
+      const [other, mine] = await store(page, (m) => m.getState().doc.scene.map((n) => n.id));
+      await store(page, (m, id) => m.select([id]), mine);
+      await opener(page).click();
+      await expect(panel(page)).toContainText('Sends and changes only the object selected.');
+      await answers(page, [gives('remove', { ids: [other] }), gives('change', { ids: [mine], size: [5, 5, 5] }), says('Done.'), says('Smaller.')]);
+      await request(page).fill('Smaller');
+      await request(page).press('Enter');
+      await panel(page).getByRole('button', { name: 'Accept' }).click();
+      expect(await store(page, (m) => m.getState().doc.scene.map((n) => n.id))).toEqual([other, mine]);
+      const { sent } = await standing(page);
+      expect(sent[0].body).not.toContain(other);
+      expect(sent[0].body).toContain('1 more in the design are not shown');
+      await store(page, (m) => m.select([]));
+      await expect(panel(page)).toContainText('Works on the whole design.');
+    });
+
     test('Discard leaves the design as it was @mouse', async ({ page }) => {
       await store(page, (m) => m.addShape('cylinder'));
       const before = await store(page, (m) => JSON.stringify(m.getState().doc.scene));

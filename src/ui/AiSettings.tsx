@@ -116,8 +116,8 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
         )}
         <p>
           {model.blind
-            ? tr('Sends each request and a description of the design to {service}.', { service })
-            : tr('Sends each request, a description of the design and pictures of it to {service}.', { service })}{' '}
+            ? tr('Sends each request and a description of the objects selected, or of the design if none is, to {service}.', { service })
+            : tr('Sends each request, with a description and pictures of the objects selected, or of the design if none is, to {service}.', { service })}{' '}
           {TERMS[ai.service]} {tr('{service} bills your account for it.', { service })}
         </p>
         <p>{tr('Nothing goes to the makers of this app. The key is kept in the system keychain and sent to {service} alone.', { service })}</p>

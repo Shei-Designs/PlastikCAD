@@ -40,13 +40,21 @@ for (const { id: service } of SERVICES) {
     expect(first.calls).toEqual([{ id: 'c1', name: 'look', args }]);
     expect(first.usage).toEqual({ input: 10, cached: 90, written: 0, output: 5 });
     expect(first.fault).toBeUndefined();
-    const last = await chat.answer([{ call: first.calls[0], ok: true, result: { seen: 'a cube' } }]);
+    const last = await chat.answer([{ call: first.calls[0], ok: true, result: { seen: 'a cube' }, picture: 'UE5H' }]);
     expect(last).toMatchObject({ text: 'Done.', calls: [] });
     // The model's own reasoning goes back with the result, once.
     expect(sent[1].split('sealed')).toHaveLength(2);
     expect(sent[1]).toContain('a cube');
+    expect(sent[1]).toContain('UE5H');
+    expect(sent[0].includes('"view"')).toBe(true);
   });
 }
+
+it('a model that takes no pictures is not offered a look', async () => {
+  let sent = '';
+  await chatWith({ ...MODELS.find((m) => m.service === 'deepseek')!, blind: true }, async (_, __, body) => ((sent = body), { status: 200, wait: null, text: JSON.stringify(ANSWERS.deepseek[1]) })).ask('Look.');
+  expect(sent).not.toContain('"view"');
+});
 
 describe('a request that is not taken', () => {
   afterEach(() => vi.useRealTimers());
