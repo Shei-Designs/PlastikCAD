@@ -32,7 +32,10 @@ function fittedToNow(robot: Robot, nodes: SceneNode[], _weighings: number): Robo
 
 /** What the panels in Robot mode share: the links, the tree from the base, and what the checks found. */
 export function useRobot() {
-  const doc = useEditor((s) => s.doc);
+  const design = useEditor((s) => s.doc);
+  // While the assistant shows a preview, the robot it made.
+  const offered = useEditor((s) => s.ai?.robot ?? null);
+  const doc = useMemo(() => (offered ? { ...design, robot: offered } : design), [design, offered]);
   const weighings = useSyncExternalStore(massProps.subscribe, massProps.getRevision);
   const kept = robotOf(doc);
   const nodes = useMemo(() => linkNodes(doc.scene), [doc.scene]);
@@ -159,7 +162,7 @@ export function RobotPanel() {
   // Counted as the robot: the base and what hangs from it; before a base is chosen, everything.
   const linked = rooted ? nodes.length - loose.length : nodes.length;
   return (
-    <div className="structure-tab robot-panel">
+    <div className="structure-tab robot-panel" data-control="links">
       <div className="structure-scroll">
         <h2 title={tr('The links hang from the base by their joints. Pick one to set it up on the right.')}>
           {tr('Robot')}
@@ -283,14 +286,14 @@ export function RobotExport() {
           </label>
         )}
         {problems.length > 0 ? (
-          <button type="button" className={errors ? 'export-note problems error' : 'export-note problems warn'} title={tr('Shows what the checks found')} aria-expanded={checks} onClick={() => showChecks(!checks)}>
+          <button type="button" data-control="checks" className={errors ? 'export-note problems error' : 'export-note problems warn'} title={tr('Shows what the checks found')} aria-expanded={checks} onClick={() => showChecks(!checks)}>
             <WarningIcon />
             <span>{status}</span>
           </button>
         ) : (
-          <p className="export-note">{status}</p>
+          <p className="export-note" data-control="checks">{status}</p>
         )}
-        <button type="button" className="primary" disabled={Boolean(busy) || errors > 0 || nodes.length === 0} onClick={() => void exportRobot()}>
+        <button type="button" className="primary" data-control="robot-export" disabled={Boolean(busy) || errors > 0 || nodes.length === 0} onClick={() => void exportRobot()}>
           <DownloadIcon />
           {busy ? tr('Exporting…') : format === 'urdf' ? tr('Export package') : format === 'usd' ? tr('Export stage') : tr('Export model')}
         </button>
@@ -309,10 +312,10 @@ export function RobotModeBar() {
       <div className="page-tabs">
         <span className="robot-mode-title">{picking ? tr('Click a point on the plate') : tr('Robot mode')}</span>
         <div className="robot-bar-actions">
-          <button type="button" className={all ? 'icon-button on' : 'icon-button'} aria-pressed={all} title={tr('Shows every joint and sensor on the plate')} onClick={() => setPrefs({ robotMarkers: !all })}>
+          <button type="button" className={all ? 'icon-button on' : 'icon-button'} data-control="robot-markers" aria-pressed={all} title={tr('Shows every joint and sensor on the plate')} onClick={() => setPrefs({ robotMarkers: !all })}>
             <JointIcon />
           </button>
-          <button type="button" className={shapes ? 'icon-button on' : 'icon-button'} aria-pressed={shapes} title={tr('Shows what each link collides as')} aria-label={tr('Shows what each link collides as')} onClick={() => setPrefs({ robotCollisions: !shapes })}>
+          <button type="button" className={shapes ? 'icon-button on' : 'icon-button'} data-control="collision-shapes" aria-pressed={shapes} title={tr('Shows what each link collides as')} aria-label={tr('Shows what each link collides as')} onClick={() => setPrefs({ robotCollisions: !shapes })}>
             <CollisionIcon />
           </button>
           <button type="button" className="icon-button" title={tr('Leave Robot mode')} aria-label={tr('Leave Robot mode')} onClick={leaveRobotMode}>

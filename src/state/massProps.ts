@@ -1,7 +1,7 @@
 // The mass properties of the robot's links, asked of the kernel as the panels
 // need them and kept by what they depend on: a node's built geometry, where it
 // is, how it is turned and how big. React reads them through `subscribe`.
-import { geomKey } from '../model/geomKey';
+import { propsKey } from '../model/geomKey';
 import type { Asset, SceneNode } from '../model/types';
 import type { LinkProperties } from '../worker/protocol';
 import { Cancelled } from '../worker/client';
@@ -11,7 +11,7 @@ const KEEP = 300;
 /** A drag changes a node every frame; the kernel is asked once it settles. */
 const SETTLE_MS = 150;
 
-export const propsKey = (node: SceneNode): string => `${geomKey(node)}|${node.pos}|${node.rot}|${node.size}|${node.flip ?? ''}`;
+export { propsKey };
 
 class MassPropsStore {
   private entries = new Map<string, LinkProperties>();

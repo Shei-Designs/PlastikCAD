@@ -198,3 +198,24 @@ it('keeps a request to the objects it is about, and tells of the tokens as they 
   expect(told).toHaveLength(7);
   expect(talk.size).toBe(2);
 });
+
+it('works on the robot in Robot mode, and holds the review against how that was', async () => {
+  const { scene } = await converse({ ...base, chat: scripted([box('Body'), box('Arm'), says('ok')]).chat, reviews: false });
+  const [body, arm] = scene.map((n) => n.id);
+  const join = gives('add_joint', { parent: body, child: arm, type: 'revolute', axis: [0, 1, 0] });
+  const { chat, heard } = scripted([join, says('Done.'), says('The arm swings.'), gives('change_joints', { ids: ['?'], upper: 20 }), says('No.')]);
+  const talk = new Conversation({ ...base, chat });
+  const robot = { root: null, base: 'free' as const, links: [], joints: [], sensors: [], control: true };
+  const done = await talk.say({ prompt: 'Hang the arm', scene, selection: [], robot });
+  talk.keep();
+  expect(heard[0]).toContain('The robot: {"base_link":"none chosen yet"');
+  expect(heard[2]).toContain('"Arm joint" (revolute)');
+  expect(heard[2]).toContain('does every joint sit on its axle');
+  expect(done.scene).toBe(scene);
+  expect(done.robot!.joints).toMatchObject([{ parent: body, child: arm }]);
+  expect(done.reviews).toHaveLength(1);
+  // The reply is told of the robot only where that changed since.
+  await talk.say({ prompt: 'Less far', scene, selection: [], robot: done.robot, last: 'preview' });
+  expect(heard[3]).not.toContain('The robot');
+  expect(heard[3]).toContain('Carry on from the robot as you left it');
+});

@@ -6,8 +6,8 @@ import { narrowWindow } from '../state/persist';
 
 const LIT = 'data-lit';
 /** The controls of the left panel, and those of the right one. */
-const LEFT = new Set(['library', 'objects', 'import', 'export', 'units', 'language', 'projects', 'robot-mode']);
-const RIGHT = new Set(['hole', 'edges', 'repair', 'texture', 'mate']);
+const LEFT = new Set(['library', 'objects', 'import', 'export', 'units', 'language', 'projects', 'robot-mode', 'links', 'robot-markers', 'collision-shapes', 'checks', 'robot-export']);
+const RIGHT = new Set(['hole', 'edges', 'repair', 'texture', 'mate', 'test-drive']);
 
 /** `settings` lights only what the right panel has for a selected object. */
 export function lightUp(all: string[], settings = false): void {

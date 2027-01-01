@@ -330,12 +330,85 @@ test.describe('the assistant', () => {
       await expect(panel(page)).toContainText('No chats about this design yet.');
     });
 
-    test('goes away in Robot mode @mouse', async ({ page }) => {
-      await opener(page).click();
-      await expect(panel(page)).toBeVisible();
-      await page.getByRole('button', { name: 'Robot mode' }).click();
-      await expect(panel(page)).toHaveCount(0);
-      await expect(opener(page)).toHaveCount(0);
+    test.describe('in Robot mode', () => {
+      /** A body and a wheel beside it, in Robot mode. */
+      const body = async (page: Page): Promise<string[]> => {
+        const ids = await store(page, (m) => {
+          m.addShape('box');
+          m.addShape('cylinder');
+          const ids = m.getState().doc.scene.slice(-2).map((n) => n.id);
+          m.enterRobotMode();
+          return ids;
+        });
+        return ids;
+      };
+      const robot = (page: Page) => store(page, (m) => m.getState().doc.robot ?? null);
+
+      test('sets up joints, says what is different, and Accept makes it one step to undo @mouse', async ({ page, errors }) => {
+        const [parent, child] = await body(page);
+        await answers(page, [gives('add_joint', { parent, child, type: 'continuous', axis: [1, 0, 0], at_middle_of: child, name: 'Left wheel', motor: '37d-70' }), gives('set_links', { ids: [child], material: 'rubber', collides_as: 'cylinder' }), says('Done.'), says('The wheel turns on its axle.')]);
+        await store(page, (m) => m.showChecks(true));
+        await ask(page, 'Hang the wheel from the body');
+        await expect(panel(page).getByRole('log')).toContainText('The wheel turns on its axle.');
+        const different = panel(page).getByRole('list', { name: 'What is different' });
+        await expect(different).toContainText('New joints: Left wheel');
+        await expect(different).toContainText('Weight or collisions:');
+        // The checks can be read and not acted on, as what they tell of is not in the design yet.
+        await expect(page.locator('.checks-panel')).toHaveAttribute('inert', '');
+        // The tree shows the robot as it would be.
+        await expect(page.locator('.robot-panel')).toContainText('Left wheel');
+        expect(await robot(page)).toBeNull();
+        const { sent } = await standing(page);
+        const first = JSON.parse(sent[0].body) as { system: { text: string }[]; tools: { name: string }[] };
+        expect(first.system[0].text).toContain('in its Robot mode');
+        expect(first.tools.map((t) => t.name)).not.toContain('add_shape');
+        expect(sent[3].body).toContain('Review by the app');
+
+        await panel(page).getByRole('button', { name: 'Accept' }).click();
+        expect((await robot(page))!.joints).toMatchObject([{ name: 'Left wheel', parent, child, type: 'continuous', motor: '37d-70' }]);
+        expect((await robot(page))!.root).toBe(parent);
+        await store(page, (m) => m.undo());
+        expect((await robot(page))?.joints ?? []).toEqual([]);
+        expect(errors).toEqual([]);
+      });
+
+      test('with a joint selected, changes that one alone, and Discard leaves the robot as it was @mouse', async ({ page }) => {
+        const [parent, child] = await body(page);
+        const joint = (await store(page, (m, [a, b]) => m.addJoint(a, b), [parent, child]))!;
+        const before = await robot(page);
+        await answers(page, [gives('set_links', { ids: [parent], grams: 5 }), gives('change_joints', { ids: [joint], upper: 30 }), says('Done.'), says('It goes to 30 degrees.')]);
+        await ask(page, 'Only to 30 degrees');
+        await expect(panel(page).getByRole('log')).toContainText('It goes to 30 degrees.');
+        const { sent } = await standing(page);
+        expect(sent[0].body).toContain('The joints selected');
+        expect(sent[1].body).toContain('did not select that link');
+        await expect(panel(page).getByRole('list', { name: 'What is different' }).getByRole('listitem')).toHaveCount(1);
+        await panel(page).getByRole('button', { name: 'Discard' }).click();
+        expect(await robot(page)).toEqual(before);
+      });
+
+      test('a chat goes on from one mode in the other, by its words @mouse', async ({ page }) => {
+        await answers(page, [says('A box.'), says('Two links.')]);
+        await ask(page, 'What is this?');
+        await expect(panel(page).getByRole('log')).toContainText('A box.');
+        await body(page);
+        await request(page).fill('And now?');
+        await request(page).press('Enter');
+        await expect(panel(page).getByRole('log')).toContainText('Two links.');
+        const { sent } = await standing(page);
+        expect(sent[1].body).toContain('You: A box.');
+        expect(sent[1].body).toContain('The robot as it stands now');
+      });
+
+      test('points at what Robot mode has @mouse', async ({ page }) => {
+        await body(page);
+        await answers(page, [gives('show_control', { control: 'test-drive' }), says('Press Test drive.')]);
+        await ask(page, 'How do I run it?');
+        await expect(panel(page).getByRole('log')).toContainText('Press Test drive.');
+        await expect(page.locator('.inspector').getByRole('tab', { name: 'Properties' })).toHaveAttribute('data-lit', '');
+        await page.locator('.inspector').getByRole('tab', { name: 'Properties' }).click();
+        await expect(page.getByRole('button', { name: 'Test drive', exact: true })).toHaveAttribute('data-lit', '');
+      });
     });
 
     test('a key pasted in the request is not sent, and is not left standing @mouse', async ({ page }) => {

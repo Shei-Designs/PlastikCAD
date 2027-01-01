@@ -1,6 +1,8 @@
 // One conversation with commands, in the request format of each service. Plain requests on purpose: the app sends them
 // from its native side, which alone holds the key, and none of the services' own libraries runs there.
 import { COMMANDS, INSTRUCTIONS } from './commands';
+import type { Command } from './commands';
+import { ROBOT_COMMANDS, ROBOT_INSTRUCTIONS } from './robotCommands';
 import type { Call } from './types';
 
 export type Service = 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek';
@@ -129,21 +131,28 @@ const parsed = (text: string): Record<string, unknown> => {
 };
 
 /** The commands for a model: one that takes no pictures has no use for a look. */
-const commandsFor = (blind: boolean) => COMMANDS.filter((c) => !blind || c.name !== 'view');
+/** What a model is given to work with: of designs, or of robots. */
+interface Kit {
+  commands: Command[];
+  instructions: string;
+}
+const DESIGNS: Kit = { commands: COMMANDS, instructions: INSTRUCTIONS };
+const ROBOTS: Kit = { commands: ROBOT_COMMANDS, instructions: ROBOT_INSTRUCTIONS };
+const commandsFor = (kit: Kit, blind: boolean) => kit.commands.filter((c) => !blind || c.name !== 'view');
 
 /** The taking back of what was said, for a conversation kept as a list. */
 const takenBack = (said: Json[]) => ({ mark: () => said.length, cut: (mark: number) => void (said.length = mark) });
 
-function anthropic(model: string, out: Send): Chat {
+function anthropic(kit: Kit, model: string, out: Send): Chat {
   const messages: Json[] = [];
-  const tools = COMMANDS.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters }));
+  const tools = kit.commands.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters }));
   const send = async (content: unknown): Promise<Turn> => {
     messages.push({ role: 'user', content });
     const r = await post(out, 'anthropic', model, {
       model,
       max_tokens: MOST_OUT,
       // The first mark keeps the commands and instructions for every request there is, the second this conversation.
-      system: [{ type: 'text', text: INSTRUCTIONS, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: kit.instructions, cache_control: { type: 'ephemeral' } }],
       cache_control: { type: 'ephemeral' },
       output_config: { effort: 'medium' },
       tools,
@@ -161,14 +170,14 @@ function anthropic(model: string, out: Send): Chat {
   return { ...takenBack(messages), ask: (text, picture) => send(picture ? [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }, { type: 'text', text }] : text), answer: (results) => send(results.map(({ call, ok, result, picture }) => ({ type: 'tool_result', tool_use_id: call.id, content: picture ? [{ type: 'text', text: JSON.stringify(result) }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: picture } }] : JSON.stringify(result), ...(ok ? {} : { is_error: true }) }))) };
 }
 
-function openai(model: string, out: Send): Chat {
+function openai(kit: Kit, model: string, out: Send): Chat {
   const input: Json[] = [];
-  const tools = COMMANDS.map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters, strict: false }));
+  const tools = kit.commands.map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters, strict: false }));
   const send = async (items: Json[]): Promise<Turn> => {
     input.push(...items);
     const r = await post(out, 'openai', model, {
       model,
-      instructions: INSTRUCTIONS,
+      instructions: kit.instructions,
       input,
       tools,
       max_output_tokens: MOST_OUT,
@@ -190,14 +199,14 @@ function openai(model: string, out: Send): Chat {
   return { ...takenBack(input), ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'input_image', image_url: `data:image/png;base64,${picture}` }, { type: 'input_text', text }] : text }]), answer: (results) => send(results.map(({ call, result, picture }) => ({ type: 'function_call_output', call_id: call.id, output: picture ? [{ type: 'input_text', text: JSON.stringify(result) }, { type: 'input_image', image_url: `data:image/png;base64,${picture}` }] : JSON.stringify(result) }))) };
 }
 
-function gemini(model: string, out: Send): Chat {
+function gemini(kit: Kit, model: string, out: Send): Chat {
   const contents: Json[] = [];
-  const tools = [{ functionDeclarations: COMMANDS.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }];
+  const tools = [{ functionDeclarations: kit.commands.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }];
   let calls = 0;
   const send = async (parts: Json[]): Promise<Turn> => {
     contents.push({ role: 'user', parts });
     const r = await post(out, 'gemini', model, {
-      systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+      systemInstruction: { parts: [{ text: kit.instructions }] },
       contents,
       tools,
       generationConfig: { maxOutputTokens: MOST_OUT },
@@ -223,9 +232,9 @@ function gemini(model: string, out: Send): Chat {
 }
 
 /** The chat format Mistral and DeepSeek share. A message goes back whole: DeepSeek refuses one without the reasoning it came with. */
-const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Send, blind: boolean): Chat => {
-  const messages: Json[] = [{ role: 'system', content: INSTRUCTIONS }];
-  const tools = commandsFor(blind).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
+const completions = (service: 'mistral' | 'deepseek') => (kit: Kit, model: string, out: Send, blind: boolean): Chat => {
+  const messages: Json[] = [{ role: 'system', content: kit.instructions }];
+  const tools = commandsFor(kit, blind).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
   const send = async (more: Json[]): Promise<Turn> => {
     messages.push(...more);
     const r = await post(out, service, model, { model, messages, tools, tool_choice: 'auto', max_tokens: MOST_OUT });
@@ -242,6 +251,7 @@ const completions = (service: 'mistral' | 'deepseek') => (model: string, out: Se
   };
   return { ...takenBack(messages), ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result, picture }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: picture ? [{ type: 'text', text: JSON.stringify(result) }, { type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }] : JSON.stringify(result) }))) };
 };
-const FORMATS: Record<Service, (model: string, out: Send, blind: boolean) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
+const FORMATS: Record<Service, (kit: Kit, model: string, out: Send, blind: boolean) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
 
-export const chatWith = (m: Model, send: Send): Chat => FORMATS[m.service](m.id, send, Boolean(m.blind));
+/** A chat with a model, which is given the commands for designs, or those for robots. */
+export const chatWith = (m: Model, send: Send, robots = false): Chat => FORMATS[m.service](robots ? ROBOTS : DESIGNS, m.id, send, Boolean(m.blind));

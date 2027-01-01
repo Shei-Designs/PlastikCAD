@@ -18,22 +18,22 @@ import { CONTROLS } from './controls';
 import { picture } from './review';
 import { VIEWS } from './views';
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 type Axis = 0 | 1 | 2;
 
 /** What is wrong with a command, said to the model so that it can mend it. */
-class Wrong extends Error {}
+export class Wrong extends Error {}
 
 const axisOf = (v: unknown): Axis => {
   const i = ['x', 'y', 'z'].indexOf(String(v).toLowerCase());
   if (i < 0) throw new Wrong(`axis must be x, y or z, not ${JSON.stringify(v)}`);
   return i as Axis;
 };
-const number = (v: unknown, what: string): number => {
+export const number = (v: unknown, what: string): number => {
   if (typeof v !== 'number' || !Number.isFinite(v)) throw new Wrong(`${what} must be a number`);
   return v;
 };
-const vec = (v: unknown, what: string): Vec3 => {
+export const vec = (v: unknown, what: string): Vec3 => {
   if (!Array.isArray(v) || v.length !== 3) throw new Wrong(`${what} must be three numbers [x, y, z]`);
   return v.map((n) => number(n, what)) as Vec3;
 };
@@ -54,8 +54,8 @@ const colorOf = (v: unknown): string => {
   if (!/^#[0-9a-f]{6}$/i.test(text)) throw new Wrong(`color must be #rrggbb or one of ${PALETTE.map((c) => c.name).join(', ')}`);
   return text.toLowerCase();
 };
-const round = (v: number): number => Math.round(v * 100) / 100 || 0;
-const rounded = (v: Vec3): number[] => v.map(round);
+export const round = (v: number): number => Math.round(v * 100) / 100 || 0;
+export const rounded = (v: Vec3): number[] => v.map(round);
 
 const describeParam = (d: ParamDef): Record<string, unknown> => ({
   key: d.key,
@@ -78,6 +78,8 @@ export class Bench {
   scene: Scene = [];
   /** What the user had selected, for a trial to set up. */
   selection: string[] = [];
+  /** What there is to point at. */
+  protected controls = CONTROLS;
   /** The questions put to the user. */
   asked: string[] = [];
   /** The controls pointed at, in order. */
@@ -228,7 +230,7 @@ export class Bench {
     this.scene = out;
   }
 
-  private ids(args: Args): string[] {
+  protected ids(args: Args): string[] {
     const ids = args.ids;
     if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw new Wrong('ids must be a list of object ids');
     return [...new Set(ids as string[])];
@@ -322,7 +324,7 @@ export class Bench {
     }
   }
 
-  private async command(name: string, args: Args): Promise<unknown> {
+  protected async command(name: string, args: Args): Promise<unknown> {
     switch (name) {
       case 'look':
         return args.ids ? { objects: this.ids(args).map((id) => this.describe(id)) } : (JSON.parse(this.context()) as unknown);
@@ -599,7 +601,7 @@ export class Bench {
         return { asked: true };
       }
       case 'show_control': {
-        if (!CONTROLS.some((c) => c.id === args.control)) throw new Wrong(`there is no control "${String(args.control)}"`);
+        if (!this.controls.some((c) => c.id === args.control)) throw new Wrong(`there is no control "${String(args.control)}"`);
         this.shown.push(String(args.control));
         return { shown: args.control };
       }

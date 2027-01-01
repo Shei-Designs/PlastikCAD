@@ -1156,6 +1156,16 @@ ul {
   background: var(--control);
 }
 
+.ai-made {
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  list-style: none;
+}
+
 .ai-preview,
 .ai-compose {
   display: flex;

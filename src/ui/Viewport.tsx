@@ -671,7 +671,13 @@ export function Viewport() {
   const jointPick = useEditor((s) => s.jointPick);
   const loopMotors = useEditor((s) => s.loopMotors);
   const checks = useEditor((s) => s.checks);
-  const state = useMemo(() => ({ doc, robot, joint, joints, sensor, prefs, loopMotors }), [doc, robot, joint, joints, sensor, prefs, loopMotors]);
+  // A robot the assistant made is drawn in place of the design's: all of its joints and sensors, those that are new or changed lit.
+  const offeredRobot = useEditor((s) => s.ai?.robot ?? null);
+  const offeredJoints = useEditor((s) => s.ai?.joints);
+  const state = useMemo(
+    () => (offeredRobot ? { doc: { ...doc, robot: offeredRobot }, robot, joint: null, joints: offeredJoints ?? [], sensor: null, prefs: { ...prefs, robotMarkers: true }, loopMotors: null } : { doc, robot, joint, joints, sensor, prefs, loopMotors }),
+    [doc, robot, joint, joints, sensor, prefs, loopMotors, offeredRobot, offeredJoints],
+  );
   // The test drive: while it runs, the links are drawn where the simulation has them.
   useSyncExternalStore(sim.subscribe, sim.getRevision);
   const driven = sim.get();
@@ -693,7 +699,7 @@ export function Viewport() {
   // What each link collides as, drawn over it where it stands: as designed, as a tried pose has it, or as the test drive does.
   const shapesRevision = useSyncExternalStore(collisionShapes.subscribe, collisionShapes.getRevision);
   const links = useMemo(() => (robot && prefs.robotCollisions ? linkNodes(doc.scene) : null), [robot, prefs.robotCollisions, doc.scene]);
-  const kinds = useMemo(() => (links ? Object.fromEntries(links.map((n) => [n.id, linkOf(robotOf(doc), n.id)])) : null), [links, doc]);
+  const kinds = useMemo(() => (links ? Object.fromEntries(links.map((n) => [n.id, linkOf(offeredRobot ?? robotOf(doc), n.id)])) : null), [links, doc, offeredRobot]);
   useEffect(() => {
     if (links && kinds) collisionShapes.ensure(links, kinds, doc.assets);
   }, [links, kinds, doc.assets]);

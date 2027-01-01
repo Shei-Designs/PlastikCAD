@@ -547,8 +547,7 @@ function Warnings() {
 export function Inspector() {
   const robot = useEditor((s) => s.robot);
   const held = useEditor(assistantHolds);
-  // The assistant works on designs; of robots it knows nothing yet.
-  const offered = hasAssistant() && !robot;
+  const offered = hasAssistant();
   const asking = useEditor((s) => s.assistant) && offered;
   const shown = useEditor((s) => s.ai?.shown);
   // What the assistant points at is lit as it says so. What is in the other tab is lit again once that is opened.
@@ -557,7 +556,7 @@ export function Inspector() {
     return clearLights;
   }, [shown, asking]);
   useEffect(dimWhenPressed, []);
-  const near = 'hole edges repair texture mate';
+  const near = robot ? 'test-drive' : 'hole edges repair texture mate';
   return (
     <aside className="inspector">
       {offered && (
@@ -565,7 +564,7 @@ export function Inspector() {
           <button type="button" role="tab" aria-selected={!asking} className={asking ? '' : 'on'} data-control-near={asking ? near : undefined} onClick={() => showAssistant(false)}>
             {tr('Properties')}
           </button>
-          <button type="button" role="tab" aria-selected={asking} className={asking ? 'on' : ''} title={tr('Makes or changes things from a request in words.')} onClick={() => showAssistant(true)}>
+          <button type="button" role="tab" aria-selected={asking} className={asking ? 'on' : ''} title={robot ? tr('Sets up joints, motors, sensors and weights from a request in words.') : tr('Makes or changes things from a request in words.')} onClick={() => showAssistant(true)}>
             <AssistantIcon />
             {tr('Assistant')}
           </button>

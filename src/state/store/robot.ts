@@ -4,7 +4,7 @@ import { viewing } from '../../viewing';
 import { zipSync } from 'fflate';
 import { mark, plural, tr } from '../../i18n';
 import { zipTime } from '../../io/format';
-import { eulerOf, originOf, tidyVec } from '../../model/math';
+import { tidyVec } from '../../model/math';
 import type { Mat } from '../../model/math';
 import { newId } from '../../model/ops';
 import type { Doc, SceneNode, Vec3 } from '../../model/types';
@@ -16,15 +16,16 @@ import { checkRobot, gathered } from '../../robot/check';
 import { buildIsaacStage, buildMjcfModel, buildRobotPackage, buildSdfModel, exportSummary, EXPORT_FORMATS, packageName } from '../../robot/export';
 import type { ExportFormat } from '../../robot/export';
 import { EXACT_FIT, fitFollowers, solvePose } from '../../robot/kinematics';
-import { jointBetween, jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, sensorInLink, spanningTree, wholeRobot, withMotors } from '../../robot/model';
+import { jointBetween, jointInChild, jointInDesign as jointInDesignOf, linkNodes, linkOf, meetingPoint, motorsOnLoopJoints, openLoops, piecesOf, robotOf, sensorInDesign, spanningTree, wholeRobot, withMotors } from '../../robot/model';
 import { withMecanumWheel } from '../../robot/replaceWheel';
-import { trackAxle, trackOf } from '../../robot/tracks';
 import { snapPointsOf } from '../../robot/snaps';
 import type { SnapPoint } from '../../viewer/Viewer';
-import { fitted, isFitted, jointFit, refitDamping } from '../../robot/defaults';
-import { AS_JOINT, FITTED, motorFigures, motorForPart, motorOf } from '../../robot/motors';
+import { jointName, newJoint, newSensor, placedIn, refitted, sensorPlaced, withDriveKind, withDriveRole, withJoints, withoutJoints } from '../../robot/build';
+import type { JointPatch, Links } from '../../robot/build';
+import { jointFit } from '../../robot/defaults';
+import { AS_JOINT, FITTED, motorFigures, motorOf } from '../../robot/motors';
 import { massOf } from '../../robot/inertia';
-import { DRIVE_KINDS, defaultJoint, defaultSensor, SENSOR_KINDS } from '../../robot/types';
+import { defaultJoint } from '../../robot/types';
 import type { DriveKind, DriveRole, Robot, RobotJoint, RobotLink, RobotSensor, SensorKind } from '../../robot/types';
 import { massProps } from '../massProps';
 import { sim } from '../sim';
@@ -140,7 +141,7 @@ export function confirmLoopMotors(none = false): void {
   const settle = settleLoopMotors;
   settleLoopMotors = null;
   set({ loopMotors: null });
-  editRobot((r) => refitted(r, withMotors(r, asked.joints, none ? [] : asked.motors)));
+  editRobot((r) => refitted(r, withMotors(r, asked.joints, none ? [] : asked.motors), links()));
   settle?.(true);
 }
 
@@ -161,7 +162,7 @@ export async function testDrive(): Promise<void> {
 }
 
 /** Replaces the robot as one undoable step, like `commit` does the scene. A pose was for the robot as it was. */
-function commitRobot(robot: Robot, merge?: string): void {
+export function commitRobot(robot: Robot, merge?: string): void {
   record(merge);
   set({ doc: { ...getState().doc, robot }, pose: null });
   // The dots know what is left to line up; not while one is only being looked at.
@@ -212,23 +213,13 @@ export function pickJointSnap(point: SnapPoint): void {
 
 // --- sensors, drive and control ---------------------------------------------------
 
-const sensorName = (robot: Robot, base: string): string => {
-  let name = base;
-  for (let n = 2; robot.sensors.some((x) => x.name === name); n++) name = `${base}_${n}`;
-  return name;
-};
-
 /** Fixes a sensor to a link at the link's center, looking along the design's +X, and picks it. */
 export function addSensor(link: string, kind: SensorKind): string | null {
   const node = getState().doc.scene.find((n) => n.id === link);
   if (!node) return null;
-  const id = newId();
-  const base = SENSOR_KINDS.find((k) => k.id === kind)?.name.toLowerCase().replace(/\s+/g, '_') ?? kind;
-  // A touch sensor starts at the link's lowest point, where a foot meets the floor; the others at its middle.
-  const bounds = geometry.bounds(node);
-  const at: Vec3 = kind === 'touch' ? [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, bounds.min[2]] : node.pos;
-  const local = sensorInLink(at, [0, 0, 0], node);
-  editRobot((r) => ({ ...r, sensors: [...r.sensors, { ...defaultSensor(id, sensorName(r, base), kind, link, tidyVec(local.origin)), rot: tidyVec(local.rot) }] }));
+  const sensor = newSensor(wholeRobot(getState().doc), kind, node, links());
+  const { id } = sensor;
+  editRobot((r) => ({ ...r, sensors: [...r.sensors, sensor] }));
   selectSensor(id);
   return id;
 }
@@ -242,8 +233,7 @@ export function placeSensor(id: string, origin: Vec3, matrix: Mat, merge?: strin
   const sensor = robotOf(getState().doc).sensors.find((x) => x.id === id);
   const link = sensor && getState().doc.scene.find((n) => n.id === sensor.link);
   if (!sensor || !link) return;
-  const local = sensorInLink(origin, eulerOf(matrix), link);
-  updateSensor(id, { origin: tidyVec(local.origin), rot: tidyVec(local.rot) }, merge);
+  updateSensor(id, sensorPlaced(link, origin, matrix), merge);
 }
 
 export function deleteSensor(id: string): void {
@@ -253,25 +243,10 @@ export function deleteSensor(id: string): void {
 
 /** Sets which wheel joints the differential drive turns on each side; nothing on either side removes the drive. */
 /** Picks how the robot drives, or none; the roles that fit the new kind are kept. */
-export function setDriveKind(kind: DriveKind | null): void {
-  editRobot((r) => {
-    const { drive: old, ...rest } = r;
-    const def = DRIVE_KINDS.find((k) => k.id === kind);
-    if (!def) return rest;
-    const roles = Object.fromEntries(Object.entries(old?.roles ?? {}).filter(([, role]) => def.roles.some((x) => x.id === role)));
-    return { ...rest, drive: { kind: def.id, roles } };
-  });
-}
+export const setDriveKind = (kind: DriveKind | null): void => editRobot((r) => withDriveKind(r, kind));
 
 /** Gives a joint its part in the drive, or none. A joint in the drive has its motor: the part takes "moved by nothing" away. */
-export function setDriveRole(joint: string, role: DriveRole | null): void {
-  editRobot((r) => {
-    if (!r.drive) return r;
-    const { [joint]: _old, ...roles } = r.drive.roles;
-    const joints = role && r.joints.some((j) => j.id === joint && j.passive) ? r.joints.map((j) => (j.id === joint ? (({ passive: _passive, ...rest }) => rest)(j) : j)) : r.joints;
-    return refitted(r, { ...r, joints, drive: { ...r.drive, roles: role ? { ...roles, [joint]: role } : roles } });
-  });
-}
+export const setDriveRole = (joint: string, role: DriveRole | null): void => editRobot((r) => withDriveRole(r, joint, role, links()));
 
 export const setControl = (control: boolean): void => editRobot((r) => ({ ...r, control }));
 /** Which way a robot with no drive faces: along ±X or ±Y of the design. */
@@ -350,19 +325,8 @@ export function replaceWithMecanum(link: string): void {
   }
 }
 
-const jointName = (robot: Robot, base: string): string => {
-  let name = base;
-  for (let n = 2; robot.joints.some((j) => j.name === name); n++) name = `${base} ${n}`;
-  return name;
-};
-
 /**
- * Hangs `child` from `parent` by a new joint, and picks it. The joint starts
- * where the two meet (the middle of where their boxes overlap, or of the gap
- * between them: a wheel's hub on its axle, the end of an arm segment against
- * the last), or, for a child whose file had its own origin, at that origin,
- * which is where a link's mesh is measured from. Its axis is along the child's Z. A Track part is hung by its
- * motor: a continuous joint on its sprocket's axle.
+ * Hangs `child` from `parent` by a new joint (see `newJoint`), and picks it.
  */
 export function addJoint(parent: string, child: string): string | null {
   const childNode = getState().doc.scene.find((n) => n.id === child);
@@ -374,16 +338,9 @@ export function addJoint(parent: string, child: string): string | null {
     selectJoint(there.id);
     return there.id;
   }
-  const track = trackOf(childNode);
-  const axle = typeof track === 'string' ? null : jointInChild(trackAxle(track).origin, trackAxle(track).axis, childNode);
-  const origin = axle?.origin ?? jointInChild(originOf(childNode) ?? meetingPoint(geometry.bounds(parentNode), geometry.bounds(childNode)), [0, 0, 1], childNode).origin;
-  const id = newId();
-  // A mount from the parts library on either side says which motor turns the joint.
-  const motor = motorForPart(parentNode) ?? motorForPart(childNode);
-  editRobot((r) => {
-    const made: RobotJoint = { ...defaultJoint(id, jointName(r, `${childNode.name} joint`), parent, child, tidyVec(origin)), ...(axle ? { type: 'continuous', axis: tidyVec(axle.axis) } : {}) };
-    return { ...r, root: robotOf(getState().doc).root ? r.root : parent, joints: [...r.joints, { ...made, ...jointFit(r, linkNodes(getState().doc.scene), made, (n) => weighed(r, n)), ...(motor ? motorFigures(motor) : {}) }] };
-  });
+  const made = newJoint(wholeRobot(getState().doc), parentNode, childNode, links());
+  const { id } = made;
+  editRobot((r) => ({ ...r, root: robotOf(getState().doc).root ? r.root : parent, joints: [...r.joints, made] }));
   selectJoint(id);
   return id;
 }
@@ -394,40 +351,17 @@ function weighed(robot: Robot, node: SceneNode): number | null {
   return p ? massOf(linkOf(robot, node.id).mass, p) : null;
 }
 
-/** `robot` with the figures the app fitted fitted to it as it is now: what the panels show and the exports write. */
-const fittedNow = (robot: Robot): Robot => fitted(robot, linkNodes(getState().doc.scene), (n) => weighed(robot, n));
-
-/** `after` with the damping of the joints that lost or gained their motor fitted to what they are now. */
-const refitted = (before: Robot, after: Robot): Robot => refitDamping(before, after, linkNodes(getState().doc.scene), (n) => weighed(after, n));
+/** The links as the editor knows them now. */
+const links = (): Links => ({ nodes: linkNodes(getState().doc.scene), bounds: (n) => geometry.bounds(n), grams: weighed });
 
 export const setBase = (base: Robot['base']): void => editRobot((r) => ({ ...r, base }));
 
-export type JointPatch = Partial<Omit<RobotJoint, 'id'>>;
+export type { JointPatch };
 
 export const updateJoint = (id: string, patch: JointPatch, merge?: string): void => updateJoints([id], patch, merge);
 
 /** The same change to several joints as one step; with a function, each joint's own. */
-export function updateJoints(ids: string[], patch: JointPatch | ((joint: RobotJoint) => JointPatch), merge?: string): void {
-  editRobot((r) => {
-    let passive = false;
-    // What is typed is typed over what is shown: the fit as it is now.
-    const shown = new Map(fittedNow(r).joints.map((j) => [j.id, j]));
-    const joints = r.joints.map((was) => {
-      if (!ids.includes(was.id)) return was;
-      const j = shown.get(was.id)!;
-      const p = typeof patch === 'function' ? patch(j) : patch;
-      if ('passive' in p && !('damping' in p)) passive = true;
-      // An effort, speed or damping typed by hand makes the motor custom again.
-      const byHand = ('effort' in p || 'velocity' in p || 'damping' in p) && !('motor' in p);
-      const next = { ...j, ...p, ...(byHand ? { motor: undefined } : {}) };
-      // A fit is for one type of joint: a new type is fitted anew. A fixed joint keeps its figures for when it moves again.
-      if (p.type && p.type !== j.type && !byHand && p.type !== 'fixed' && (['revolute', 'continuous', 'prismatic'] as const).some((type) => isFitted({ ...j, type }))) return { ...next, ...jointFit({ ...r, joints: r.joints.map((o) => (o.id === j.id ? next : o)) }, linkNodes(getState().doc.scene), next, (n) => weighed(r, n)) };
-      return next;
-    });
-    const next = { ...r, joints };
-    return passive ? refitted(r, next) : next;
-  }, merge);
-}
+export const updateJoints = (ids: string[], patch: JointPatch | ((joint: RobotJoint) => JointPatch), merge?: string): void => editRobot((r) => withJoints(r, ids, patch, links()), merge);
 
 export const setJointMotor = (id: string, motor: string): void => setJointMotors([id], motor);
 
@@ -448,20 +382,17 @@ export function setJointMotors(ids: string[], motor: string): void {
   if (m) updateJoints(ids, motorFigures(m));
 }
 
-/** A joint put at a place and direction given in the design's coordinates, as it is kept: in the child's. */
-function placedIn(joint: RobotJoint, origin: Vec3 | null, axis: Vec3): JointPatch {
+/** A joint placed in the design's coordinates; as it is when its child is gone. */
+function placedJoint(joint: RobotJoint, origin: Vec3 | null, axis: Vec3): JointPatch {
   const child = getState().doc.scene.find((n) => n.id === joint.child);
-  if (!child) return {};
-  const local = jointInChild(origin ?? jointInDesignOf(joint, child).origin, axis, child);
-  // One that only turns stays where it is, to the last digit.
-  return { ...(origin ? { origin: tidyVec(local.origin) } : {}), axis: tidyVec(local.axis) };
+  return child ? placedIn(joint, child, origin, axis) : {};
 }
 
 /** Puts the joint at a place and direction given in the design's coordinates (it is kept in the child's). */
-export const placeJoint = (id: string, origin: Vec3, axis: Vec3, merge?: string): void => updateJoints([id], (j) => placedIn(j, origin, axis), merge);
+export const placeJoint = (id: string, origin: Vec3, axis: Vec3, merge?: string): void => updateJoints([id], (j) => placedJoint(j, origin, axis), merge);
 
 /** Turns each joint's axis to a direction given in the design's coordinates, where it is. */
-export const setJointAxes = (ids: string[], axis: Vec3): void => updateJoints(ids, (j) => placedIn(j, null, axis));
+export const setJointAxes = (ids: string[], axis: Vec3): void => updateJoints(ids, (j) => placedJoint(j, null, axis));
 
 /** Where the picked joint or sensor sits in the design (mm), as `doc` has it; null when none is picked or its link is gone. */
 export function markerOriginIn(doc: Doc): Vec3 | null {
@@ -531,10 +462,7 @@ export const deleteJoint = (id: string): void => deleteJoints([id]);
 
 /** Deletes the joints as one step; what followed one of them follows nothing. */
 export function deleteJoints(ids: string[]): void {
-  editRobot((r) => ({
-    ...r,
-    joints: r.joints.filter((j) => !ids.includes(j.id)).map((j) => (j.mimic && ids.includes(j.mimic.joint) ? (({ mimic: _m, ...rest }) => rest)(j) : j)),
-  }));
+  editRobot((r) => withoutJoints(r, ids));
   const { joint, joints } = getState();
   if (joint ? ids.includes(joint) : joints.length) selectJoints(joint ? [] : joints.filter((id) => !ids.includes(id)));
 }

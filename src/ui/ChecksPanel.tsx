@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { plural, tr } from '../i18n';
 import { gathered } from '../robot/check';
 import type { Problem } from '../robot/check';
-import { repairObjects, replaceWithMecanum, select, selectJoint, selectSensor, showChecks, useEditor } from '../state/store';
+import { assistantHolds, repairObjects, replaceWithMecanum, select, selectJoint, selectSensor, showChecks, useEditor } from '../state/store';
 import { inUnit } from '../units';
 import { ChevronIcon, CloseIcon, WarningIcon } from './icons';
 import { useRobot } from './RobotPanel';
@@ -53,10 +53,12 @@ export function ChecksPanel() {
   const unit = useEditor((s) => s.prefs.units);
   const picked = useEditor((s) => s.joint ?? s.sensor ?? (s.selection.length === 1 ? s.selection[0] : null));
   const busy = useEditor((s) => Boolean(s.busy || s.repairing));
+  // It tells of the assistant's preview too, whose robot is not the design's yet: to read, and not to act on.
+  const held = useEditor(assistantHolds);
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (kind: string) => setOpen((o) => (o.includes(kind) ? o.filter((k) => k !== kind) : [...o, kind]));
   return (
-    <section className={unit === 'in' ? 'checks-panel transform-box inches' : 'checks-panel transform-box'} aria-label={tr('Checks')}>
+    <section className={unit === 'in' ? 'checks-panel transform-box inches' : 'checks-panel transform-box'} inert={held} aria-label={tr('Checks')}>
       {/* An empty row of the box below, which makes this one exactly as wide in every unit and to a finger. */}
       <div className="transform-row" aria-hidden="true" />
       <header>

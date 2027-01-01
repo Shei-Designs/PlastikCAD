@@ -11,12 +11,12 @@ export interface Command {
   parameters: { type: 'object'; properties: Record<string, unknown>; required: string[] };
 }
 
-const text = (description: string, values?: string[]) => ({ type: 'string', description, ...(values ? { enum: values } : {}) });
-const num = (description: string) => ({ type: 'number', description });
-const flag = (description: string) => ({ type: 'boolean', description });
-const triple = (description: string) => ({ type: 'array', items: { type: 'number' }, description });
+export const text = (description: string, values?: string[]) => ({ type: 'string', description, ...(values ? { enum: values } : {}) });
+export const num = (description: string) => ({ type: 'number', description });
+export const flag = (description: string) => ({ type: 'boolean', description });
+export const triple = (description: string) => ({ type: 'array', items: { type: 'number' }, description });
 const ids = { type: 'array', items: { type: 'string' }, description: 'Ids of the objects, as the design lists them.' };
-const settings = (description: string) => ({ type: 'object', description, properties: {}, additionalProperties: true });
+export const settings = (description: string) => ({ type: 'object', description, properties: {}, additionalProperties: true });
 
 const rules = (what: string) => ({
   type: 'array',
@@ -41,7 +41,7 @@ const common = {
   place: rules('Where it goes. Left out, it stands in the middle of the plate.'),
 };
 
-const command = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): Command => ({ name, description, parameters: { type: 'object', properties, required } });
+export const command = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []): Command => ({ name, description, parameters: { type: 'object', properties, required } });
 
 export const COMMANDS: Command[] = [
   command('look', 'Reads objects again: boxes, settings and what groups contain. Every command answers with this for what it changed, so it is seldom needed.', { ids }),

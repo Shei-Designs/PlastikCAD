@@ -89,3 +89,6 @@ function placedKey(node: SceneNode): string {
   const flip = node.flip ? node.flip.map((f) => (f ? 1 : 0)).join('') : '';
   return `${geomKey(node)}@${node.pos.join(',')}/${node.rot.join(',')}/${node.size.join(',')}/${flip}/${node.hole ? 'h' : 's'}`;
 }
+
+/** What the mass properties of a node depend on: its built geometry, where it is, how it is turned and how big. */
+export const propsKey = (node: SceneNode): string => `${geomKey(node)}|${node.pos}|${node.rot}|${node.size}|${node.flip ?? ''}`;

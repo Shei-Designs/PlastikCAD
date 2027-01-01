@@ -1,6 +1,11 @@
 // What a model can point at in the app when it is asked how something is done. Each id belongs to a real control, which
 // lights up (see ui/lightUp.ts).
-export const CONTROLS: { id: string; where: string; does: string }[] = [
+interface Control {
+  id: string;
+  where: string;
+  does: string;
+}
+export const CONTROLS: Control[] = [
   { id: 'library', where: 'left panel', does: 'Tiles of shapes, text and parametric parts: click one, then click on the plate to put it down.' },
   { id: 'objects', where: 'left panel', does: 'The list of objects in the design.' },
   { id: 'import', where: 'foot of the left panel', does: 'Imports a model (STL, OBJ, PLY, 3MF, GLB, Collada, STEP), a drawing (SVG, DXF) or a picture.' },
@@ -22,4 +27,15 @@ export const CONTROLS: { id: string; where: string; does: string }[] = [
   { id: 'language', where: 'File menu', does: 'English or French.' },
   { id: 'projects', where: 'top of the left panel', does: 'Opens another project, or an earlier version of this one. Projects are saved by themselves.' },
   { id: 'robot-mode', where: 'top of the left panel', does: 'Robot mode: joints, motors and sensors on the objects of the design, a test drive, and exports for ROS 2, MuJoCo and Isaac Sim.' },
+];
+
+/** The same for Robot mode. */
+export const ROBOT_CONTROLS: Control[] = [
+  { id: 'links', where: 'left panel', does: 'The links, joints and sensors as a tree: click one to set it up on the right. Shift or Ctrl picks several.' },
+  { id: 'robot-markers', where: 'top of the left panel', does: 'Shows every joint and sensor on the plate.' },
+  { id: 'collision-shapes', where: 'top of the left panel', does: 'Shows what each link collides as.' },
+  { id: 'test-drive', where: 'right panel, Properties, with nothing selected', does: 'Runs the robot on the plate in a physics simulation, to drive it and move its joints.' },
+  { id: 'checks', where: 'left panel, at the bottom', does: 'Lists what the checks found. For a wheel that is not a Mecanum wheel part, or an open mesh, it has a button that puts it right.' },
+  { id: 'robot-export', where: 'left panel, at the bottom', does: 'Exports the robot for ROS 2, Gazebo, MuJoCo or Isaac Sim.' },
+  { id: 'robot-mode', where: 'top of the left panel', does: 'Leaves Robot mode, to change the objects themselves.' },
 ];
