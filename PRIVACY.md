@@ -22,6 +22,11 @@ needs. As it works, what its commands answered; and, to have it check its work,
 measurements and pictures of those objects (no pictures to DeepSeek V4 Pro,
 which takes none).
 
+In Robot mode the same goes for the links you selected, or all of them, with
+their weights and materials, and for the joints, motors, sensors and drive of
+the robot, and what the checks say of them. With a joint or a sensor selected,
+the links it is on are described too.
+
 Each request in a chat sends the chat so far again, with the descriptions and
 pictures that were sent in it. **New chat** starts with nothing behind it. When
 you pick another provider or model within a chat, the words of the chat go to

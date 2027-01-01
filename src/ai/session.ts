@@ -3,9 +3,11 @@
 // both go through here; what differs is where the commands run and who answers a question.
 import { uniqueName } from '../model/ops';
 import type { Scene } from '../model/types';
+import { linkNodes } from '../robot/model';
+import type { Robot } from '../robot/types';
 import type { Chat, Model, Result, Turn, Usage } from './providers';
-import type { AiDone, AiJob } from './types';
-import { CLOSE, VIEWS } from './views';
+import type { AiDone, AiJob, Rig } from './types';
+import { CLOSE, MARKS, VIEWS } from './views';
 
 /** Requests to the service before a model that goes round in circles is stopped. */
 export const MOST_TURNS = 24;
@@ -49,6 +51,10 @@ export interface Request {
   scene: Scene;
   /** The objects it is about: nothing else is sent or changed. None for the whole design. */
   selection: string[];
+  /** In Robot mode, the robot as it stands: what is changed is the robot, and never the design. */
+  robot?: Robot;
+  /** The joints or sensors it is about, where those are selected and no links. */
+  picked?: { joints: string[]; sensors: string[] };
   /** What became of what the model made last. */
   last?: 'preview' | 'accepted' | 'discarded';
 }
@@ -61,6 +67,8 @@ export interface Review {
 
 export interface Answered {
   scene: Scene;
+  /** The robot as the model left it, of a request in Robot mode. */
+  robot?: Robot;
   /** What the model says at the end. */
   reply: string;
   asked: string[];
@@ -74,6 +82,7 @@ export interface Answered {
   reviews: Review[];
   /** The design as it was before the first review. */
   first?: Scene;
+  firstRobot?: Robot;
   /** Why it stopped short: what the service said, or `turns` at the limit of them. */
   fault?: string;
 }
@@ -156,33 +165,40 @@ export class Conversation {
     this.start = this.mark = a.chat.mark();
   }
 
-  async say({ prompt, scene, selection, last }: Request): Promise<Answered> {
+  async say({ prompt, scene, selection, robot, picked, last }: Request): Promise<Answered> {
     const { a } = this;
     a.chat.cut(this.mark);
     this.pending = null;
     a.onStep?.('thinking');
-    const about = new Set(scene.filter((n) => selection.includes(n.id)).map((n) => n.id));
-    const part = about.size ? scene.filter((n) => about.has(n.id)) : scene;
-    const around = about.size ? scene.filter((n) => !about.has(n.id)) : [];
-    const standing = (now: Scene): string => `${around.length} ${JSON.stringify(now)}`;
+    const all = robot ? linkNodes(scene) : scene;
+    // A joint or sensor is shown with the links it is on.
+    const on = robot && picked ? [...robot.joints.filter((j) => picked.joints.includes(j.id)).flatMap((j) => [j.parent, j.child]), ...robot.sensors.filter((x) => picked.sensors.includes(x.id)).map((x) => x.link)] : [];
+    const about = new Set(all.filter((n) => selection.includes(n.id) || on.includes(n.id)).map((n) => n.id));
+    const part = about.size ? all.filter((n) => about.has(n.id)) : all;
+    const around = about.size ? all.filter((n) => !about.has(n.id)) : [];
+    const only: Rig['only'] = about.size ? { links: selection.filter((id) => about.has(id)), joints: picked?.joints ?? [], sensors: picked?.sensors ?? [] } : null;
+    const rig = robot && { robot, around, only };
+    const standing = (now: Scene, as?: Robot): string => `${around.length} ${JSON.stringify([now, as, robot && only])}`;
+    const what = !robot ? ['The objects selected', 'The design'] : [picked?.joints.length ? 'The joints selected' : picked?.sensors.length ? 'The sensor selected' : 'The links selected', 'The robot'];
 
     const fresh = this.mark === this.start;
     let opening = fresh ? toldAgain(this.history) : '';
     if (this.lost.length) opening += `The user asked: ${this.lost.join('\nThen: ')}\n\nYou worked on that and were stopped before you were done.\n\n`;
     else if (last && (!fresh || this.history.length)) opening += LAST[last];
-    const told = this.known === standing(part);
+    const told = this.known === standing(part, robot);
     if (!told) {
-      const rest = around.length ? ` (${around.length} more in the design ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : '';
+      const rest = around.length ? ` (${around.length} more in the ${robot ? 'robot' : 'design'} ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : '';
       const now = opening || !fresh;
-      const { words } = await a.work({ do: 'describe', scene: part });
-      opening += `${about.size ? `The objects selected${rest}${now ? ' as they stand now' : ''}` : `The design${now ? ' as it stands now' : ''}`}: ${words}\n\n`;
+      const { words } = await a.work({ do: 'describe', scene: part, ...(rig ? { rig } : {}) });
+      opening += `${about.size ? `${what[0]}${rest}${now ? ' as they stand now' : ''}` : `${what[1]}${now ? ' as it stands now' : ''}`}: ${words}\n\n`;
     }
-    opening += last === 'preview' ? `The user has seen a preview of what you made and replies: ${prompt}\n\nCarry on from the design as you left it: change what the reply asks for and keep the rest.` : `The request: ${prompt}`;
+    opening += last === 'preview' ? `The user has seen a preview of what you made and replies: ${prompt}\n\nCarry on from ${robot ? 'the robot' : 'the design'} as you left it: change what the reply asks for and keep the rest.` : `The request: ${prompt}`;
     if (a.language) opening += `\n\nWrite to the user in ${a.language}, questions and their options too.`;
 
     const asked = last === 'preview' ? [...this.asked, prompt] : [prompt];
-    const done = await talk({ ...a, scene: part, prompt: asked.join('", then "') }, around, opening);
-    this.pending = { prompt, asked, known: standing(done.scene), size: done.size, ...(done.fault ? { fault: done.fault } : {}) };
+    const done = await talk({ ...a, scene: part, prompt: asked.join('", then "'), ...(rig ? { rig } : {}) }, around, opening);
+    this.pending = { prompt, asked, known: standing(done.scene, done.robot), size: done.size, ...(done.fault ? { fault: done.fault } : {}) };
+    if (robot) return { ...done, scene };
     const whole = (made: Scene): Scene => (!about.size ? made : made === part ? scene : joined(scene, about, made));
     return { ...done, scene: whole(done.scene), ...(done.first ? { first: whole(done.first) } : {}) };
   }
@@ -207,13 +223,21 @@ export class Conversation {
 }
 
 /** One request, without replies. */
-export const converse = ({ prompt, scene, selection, ...a }: Asking & Request): Promise<Answered> => new Conversation(a).say({ prompt, scene, selection });
+export const converse = ({ prompt, scene, selection, robot, picked, ...a }: Asking & Request): Promise<Answered> => new Conversation(a).say({ prompt, scene, selection, ...(robot ? { robot } : {}), ...(picked ? { picked } : {}) });
 
-async function talk(a: Asking & { prompt: string; scene: Scene }, around: Scene, opening: string): Promise<Answered> {
-  const out: Answered = { scene: a.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, size: 0, reviews: [] };
+const LOOK_FOR = {
+  design: 'does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare.',
+  robot: 'does every joint sit on its axle and turn the right way, are its limits right, is anything left unjoined that belongs to it, is a link where it should not be at the end of its way? Where you are not sure which way a joint goes, move it with try_joints.',
+};
+
+async function talk(a: Asking & { prompt: string; scene: Scene; rig?: Rig }, around: Scene, opening: string): Promise<Answered> {
+  const { rig } = a;
+  const out: Answered = { scene: a.scene, ...(rig ? { robot: rig.robot } : {}), reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, size: 0, reviews: [] };
   const step = (s: Step): void => a.onStep?.(s);
   const wanted = a.reviews !== false;
-  let reviewed = a.scene;
+  // What the commands change: the robot in Robot mode, or else the design.
+  const unchanged = (since: { scene: Scene; robot?: Robot }): boolean => (rig ? JSON.stringify(out.robot) === JSON.stringify(since.robot) : same(out.scene, since.scene));
+  let reviewed: { scene: Scene; robot?: Robot } = { scene: a.scene, robot: rig?.robot };
   let answer = '';
   let turn: Turn = await a.chat.ask(opening);
   for (;;) {
@@ -237,15 +261,16 @@ async function talk(a: Asking & { prompt: string; scene: Scene }, around: Scene,
         turn = await a.chat.ask(said);
         continue;
       }
-      if (!wanted || same(out.scene, reviewed) || out.reviews.length >= MOST_REVIEWS || out.turns >= MOST_TURNS) break;
+      if (!wanted || unchanged(reviewed) || out.reviews.length >= MOST_REVIEWS || out.turns >= MOST_TURNS) break;
       step('checking');
       if (out.reviews.length) out.reviews[out.reviews.length - 1].changed = true;
-      reviewed = out.scene;
+      reviewed = { scene: out.scene, robot: out.robot };
       out.first ??= out.scene;
-      const { facts, picture, close } = await a.work({ do: 'review', scene: out.scene, before: a.scene, around, draw: !a.model.blind });
+      out.firstRobot ??= out.robot;
+      const { facts, picture, close } = await a.work(rig ? { do: 'review-robot', scene: out.scene, rig: { ...rig, robot: out.robot! }, before: rig.robot, draw: !a.model.blind } : { do: 'review', scene: out.scene, before: a.scene, around, draw: !a.model.blind });
       out.reviews.push({ facts, changed: false });
       turn = await a.chat.ask(
-        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}`).join('\n')}\n${picture ? `The picture shows it. ${close ? CLOSE : VIEWS}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: does every part do its job, is anything missing, does it stand, is it the right way round? If something real has to fit, measure its slot, bore or gap with probe and compare. Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about the object and not about this review.`,
+        `Review by the app, before the user sees it.\n${facts.map((f) => `- ${f}`).join('\n')}\n${picture ? `The picture shows it. ${close ? CLOSE : VIEWS}${rig ? ` ${MARKS}` : ''}\n` : ''}Compare this with the request: "${a.prompt}"${answer ? ` and the answer: "${answer}"` : ''}. Assume there is a fault and look for it: ${LOOK_FOR[rig ? 'robot' : 'design']} Correct what is wrong now. Only when you have looked and found nothing, change nothing and give your closing words to the user, about ${rig ? 'the robot' : 'the object'} and not about this review.`,
         picture ? base64(picture) : undefined,
       );
       continue;
@@ -255,8 +280,9 @@ async function talk(a: Asking & { prompt: string; scene: Scene }, around: Scene,
       break;
     }
     step('working');
-    const done = await a.work({ do: 'run', scene: out.scene, calls: turn.calls });
+    const done = await a.work({ do: 'run', scene: out.scene, calls: turn.calls, ...(rig ? { rig: { ...rig, robot: out.robot! } } : {}) });
     out.scene = done.scene;
+    if (rig) out.robot = done.robot;
     const results: Result[] = [];
     let silent = false;
     for (const [i, call] of turn.calls.entries()) {
@@ -274,12 +300,12 @@ async function talk(a: Asking & { prompt: string; scene: Scene }, around: Scene,
         }
       }
       const { picture } = done.outcomes[i];
-      results.push({ call, ok, result, ...(picture ? { picture: base64(picture) } : {}) });
+      results.push({ call, ok, result, ...(picture && !a.model.blind ? { picture: base64(picture) } : {}) });
     }
     if (silent) break;
     step('thinking');
     turn = await a.chat.answer(results);
   }
-  if (out.reviews.length) out.reviews[out.reviews.length - 1].changed = !same(out.scene, reviewed);
+  if (out.reviews.length) out.reviews[out.reviews.length - 1].changed = !unchanged(reviewed);
   return out;
 }

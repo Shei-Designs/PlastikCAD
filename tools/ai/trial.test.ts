@@ -2,7 +2,7 @@
 //
 //   AI_TRIAL=1 AI_KEYS=<file of NAME=value lines> AI_OUT=<folder> pnpm exec vitest run --config tools/ai/vitest.config.ts tools/ai/trial.test.ts
 //
-// AI_SET=hard takes the harder requests, AI_SET=local small changes on something large, AI_SET=replies requests with replies to what came of them. AI_REVIEW=1 shows a model its work before it finishes.
+// AI_SET=hard takes the harder requests, AI_SET=local small changes on something large, AI_SET=replies requests with replies to what came of them, AI_SET=robots setting up robots in Robot mode. AI_REVIEW=1 shows a model its work before it finishes.
 // AI_MODELS and AI_CASES take comma-separated names, to run some only; AI_LIMIT is the most to spend, in dollars.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
@@ -19,6 +19,9 @@ import type { Case } from './cases';
 import { HARD } from './hard';
 import { LOCAL } from './local';
 import { REPLIES } from './replies';
+import { ROBOT_CASES, rigOf } from './robots';
+import type { RobotCase } from './robots';
+import { RobotBench } from '../../src/ai/robotBench';
 import { KEYS, TRIED, sendWith } from './sending';
 import { ready } from './setup';
 
@@ -96,6 +99,37 @@ async function attempt(m: Model, key: string, c: Case): Promise<Row> {
   return { model: m.id, case: c.id, passed, checks, seconds, dollars: cost(m, usage), ...done, usage, replies, ...(done.first ? { unreviewed: measured(c.check, done, done.first, before) } : {}) };
 }
 
+/** One request in Robot mode. */
+async function attemptRobot(m: Model, key: string, c: RobotCase): Promise<Row> {
+  const begun = c.start();
+  const usage: Usage = { input: 0, cached: 0, written: 0, output: 0 };
+  const scene = begun.doc.scene;
+  const nothing: Answered = { scene, robot: begun.robot, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { ...usage }, size: 0, reviews: [] };
+  const talk = new Conversation({
+    model: m,
+    chat: chatWith(m, sendWith(key), true),
+    work,
+    reviews: AI_REVIEW === '1',
+    ask: async () => c.answer ?? null,
+    onUsage: (u) => {
+      for (const k of Object.keys(usage) as (keyof Usage)[]) usage[k] += u[k];
+      spent += cost(m, u);
+    },
+  });
+  const start = performance.now();
+  const done = await talk.say({ prompt: c.prompt, scene, selection: begun.links ?? [], robot: begun.robot, ...(begun.picked ? { picked: begun.picked } : {}) }).catch((e: unknown) => ({ ...nothing, fault: e instanceof Error ? e.message : String(e) }));
+  const measured = (robot: typeof begun.robot): [string, boolean][] => {
+    const bench = Object.assign(new RobotBench(), { ...rigOf(begun), robot });
+    try {
+      return c.check({ bench, before: begun.robot, reply: done.reply, asked: done.asked, shown: done.shown });
+    } catch {
+      return [['there is something to measure', false]];
+    }
+  };
+  const checks = measured(done.robot!);
+  return { model: m.id, case: c.id, checks, passed: !done.fault && checks.every(([, ok]) => ok), seconds: (performance.now() - start) / 1000, dollars: cost(m, usage), ...done, usage, replies: [], ...(done.firstRobot ? { unreviewed: measured(done.firstRobot) } : {}) };
+}
+
 beforeAll(ready);
 
 it.runIf(AI_TRIAL === '1')('the trial', async () => {
@@ -108,14 +142,15 @@ it.runIf(AI_TRIAL === '1')('the trial', async () => {
   );
   const listed = (names: string | undefined, id: string) => !names || names.split(',').includes(id);
   const models = TRIED.filter((m) => listed(AI_MODELS, m.id) && keys[KEYS[m.service]]);
-  const cases = ({ hard: HARD, local: LOCAL, replies: REPLIES }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
+  const robots = AI_SET === 'robots' ? ROBOT_CASES.filter((c) => listed(AI_CASES, c.id)) : [];
+  const cases = AI_SET === 'robots' ? [] : ({ hard: HARD, local: LOCAL, replies: REPLIES }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
   mkdirSync(AI_OUT!, { recursive: true });
   await Promise.all(
     models.map(async (m) => {
       const rows: Row[] = [];
-      for (const c of cases) {
+      for (const run of [...cases.map((c) => () => attempt(m, keys[KEYS[m.service]], c)), ...robots.map((c) => () => attemptRobot(m, keys[KEYS[m.service]], c))]) {
         if (spent >= Number(AI_LIMIT ?? 5)) break;
-        rows.push(await attempt(m, keys[KEYS[m.service]], c));
+        rows.push(await run());
         writeFileSync(`${AI_OUT}/${m.id}.json`, JSON.stringify(rows, null, 1));
       }
       const sum = (f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0);

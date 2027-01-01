@@ -7,7 +7,7 @@ import type { Service } from '../ai/providers';
 import { plural, tr } from '../i18n';
 import { chatsOf } from '../state/chats';
 import type { ChatLog, Message } from '../state/chats';
-import { acceptAnswer, answerAssistant, askAssistant, chosenModel, discardAnswer, forgetChat, openChat, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
+import { acceptAnswer, answerAssistant, askAssistant, askedAbout, chosenModel, discardAnswer, forgetChat, openChat, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
 import { AiSettings } from './AiSettings';
 import { dollars } from './dollars';
 import { ChevronIcon, HistoryIcon, PlusIcon, SlidersIcon, TrashIcon } from './icons';
@@ -73,7 +73,8 @@ function Bubble({ message }: { message: Message }) {
 export function AiPanel() {
   const ai = useEditor((s) => s.ai);
   const prefs = useEditor((s) => s.prefs.ai);
-  const count = useEditor((s) => s.selection.length);
+  const count = useEditor(askedAbout);
+  const robots = useEditor((s) => s.robot);
   const [settings, setSettings] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -109,7 +110,7 @@ export function AiPanel() {
       ? [tr('Answer'), ai.options.length ? tr('Or another answer') : tr('Your answer'), tr('Answer')]
       : phase === 'preview'
         ? [tr('Reply'), tr('What to change about it'), tr('Reply')]
-        : [tr('Request'), tr('What to make or change, or how to do something'), tr('Ask')];
+        : [tr('Request'), robots ? tr('What to set up on the robot, or how to do something') : tr('What to make or change, or how to do something'), tr('Ask')];
   return (
     <section className="ai-panel" aria-label={tr('Assistant')}>
       <div className="ai-bar">
@@ -155,7 +156,7 @@ export function AiPanel() {
             <p>{tr('The assistant works with your own account at {service}.', { service })}</p>
           </div>
         ) : (
-          !chat.messages.length && <p className="ai-none">{tr('Makes or changes things from a request in words.')}</p>
+          !chat.messages.length && <p className="ai-none">{robots ? tr('Sets up joints, motors, sensors and weights from a request in words.') : tr('Makes or changes things from a request in words.')}</p>
         )}
         <ol role="log" aria-label={tr('Chat')}>
           {chat.messages.map((message, i) => (
@@ -191,12 +192,19 @@ export function AiPanel() {
               {note}
             </p>
           ))}
-          <p className="field-note">{tr('A preview: the design has not changed yet.')}</p>
+          {ai.made.length > 0 && (
+            <ul className="ai-made" aria-label={tr('What is different')}>
+              {ai.made.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <p className="field-note">{robots ? tr('A preview: the robot has not changed yet.') : tr('A preview: the design has not changed yet.')}</p>
           <div className="ai-settle">
-            <button type="button" className="chip" title={tr('Leaves the design as it was.')} onClick={discardAnswer}>
+            <button type="button" className="chip" title={robots ? tr('Leaves the robot as it was.') : tr('Leaves the design as it was.')} onClick={discardAnswer}>
               {tr('Discard')}
             </button>
-            <button type="button" className="primary" title={tr('Puts the preview in the design.')} onClick={acceptAnswer}>
+            <button type="button" className="primary" title={robots ? tr('Changes the robot to the preview.') : tr('Puts the preview in the design.')} onClick={acceptAnswer}>
               {tr('Accept')}
             </button>
           </div>
@@ -211,7 +219,7 @@ export function AiPanel() {
           <>
             <textarea ref={box} className="text-input area" rows={3} value={draft} aria-label={label} placeholder={hint} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} />
             <div className="ai-foot">
-              <span className="field-note">{phase !== 'idle' ? '' : count ? plural(count, 'Sends and changes only the object selected.', 'Sends and changes only the {n} objects selected.') : tr('Works on the whole design. Select objects to work on those alone.')}</span>
+              <span className="field-note">{phase !== 'idle' ? '' : robots ? (count ? tr('Changes only what is selected.') : tr('Works on the whole robot. Select links, joints or a sensor to work on those alone.')) : count ? plural(count, 'Sends and changes only the object selected.', 'Sends and changes only the {n} objects selected.') : tr('Works on the whole design. Select objects to work on those alone.')}</span>
               {fixed && (
                 <button type="button" className="chip" onClick={stopAssistant}>
                   {tr('Cancel')}

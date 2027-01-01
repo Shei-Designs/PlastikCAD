@@ -15,14 +15,18 @@ import { language, tr } from '../../i18n';
 import type { Scene } from '../../model/types';
 import { assistant } from '../../platform';
 import { holdsKey, withoutKeys } from '../../secrets';
-import { pruned } from '../../robot/model';
+import { linkNodes, pruned, robotOf, wholeRobot } from '../../robot/model';
+import type { Robot } from '../../robot/types';
 import { Cancelled } from '../../worker/client';
 import { chatsOf, deleteChat, keepChat, newChat } from '../chats';
 import type { ChatLog, Message } from '../chats';
 import { geometry } from '../geometry';
 import { commit, getState, set, setPrefs, subscribe } from './core';
+import type { EditorState } from './core';
+import { sim } from '../sim';
 import { cancelMate } from './parts';
 import { cancelPlacing } from './placing';
+import { commitRobot, stopJointPick } from './robot';
 import { cancelArray } from './tools';
 
 export interface AiState {
@@ -41,6 +45,10 @@ export interface AiState {
   /** The design as it would be, and the objects in it that are new or changed. */
   preview: Scene | null;
   changed: string[];
+  /** In Robot mode: the robot as it would be, the joints in it that are new or changed, and what is different about it, a line each. */
+  robot: Robot | null;
+  joints: string[];
+  made: string[];
   /** The controls of the app it points at. */
   shown: string[];
   /** Whether there is a key for the service chosen; null until that is known. */
@@ -48,8 +56,8 @@ export interface AiState {
 }
 
 /** What a request starts from, and goes back to when it comes to nothing. */
-type Before = Pick<AiState, 'phase' | 'chat' | 'notes' | 'preview' | 'changed'>;
-const STILL = { step: 'thinking', options: [], wrong: '', notes: [], preview: null, changed: [], shown: [] } satisfies Partial<AiState>;
+type Before = Pick<AiState, 'phase' | 'chat' | 'notes' | 'preview' | 'changed' | 'robot' | 'joints' | 'made'>;
+const STILL = { step: 'thinking', options: [], wrong: '', notes: [], preview: null, changed: [], robot: null, joints: [], made: [], shown: [] } satisfies Partial<AiState>;
 
 /** The request under way. */
 interface Run {
@@ -63,9 +71,9 @@ interface Run {
 }
 let run: Run | null = null;
 /** The design what is under way or on show was made of, and the objects it is about. */
-let base: { scene: Scene; epoch: number; selection: string[] } | null = null;
-/** The conversation behind the chat on show, as its model has it; made anew for another model or another chat. */
-let talk: { conversation: Conversation; model: Model; chat: string } | null = null;
+let base: { scene: Scene; epoch: number; selection: string[]; robot: Robot | undefined; picked: { joints: string[]; sensors: string[] } } | null = null;
+/** The conversation behind the chat on show, as its model has it; made anew for another model, another chat, or on the way in or out of Robot mode. */
+let talk: { conversation: Conversation; model: Model; chat: string; robots: boolean } | null = null;
 /** Past so many tokens, which each request sends again, a conversation goes on from its words alone. */
 const LONG = 60_000;
 
@@ -155,7 +163,7 @@ subscribe(() => {
     base = null;
     return patch({ ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '' });
   }
-  if (!base || (s.doc.scene === base.scene && s.epoch === base.epoch)) return;
+  if (!base || (s.doc.scene === base.scene && s.doc.robot === base.robot && s.epoch === base.epoch)) return;
   const words = run?.words ?? '';
   const before = run?.before ?? s.ai;
   halt();
@@ -204,8 +212,8 @@ export function setDraft(draft: string): void {
 }
 
 /** The conversation to go on with: the one there is, or one that starts from the words of the chat. */
-function conversationWith(model: Model, chat: ChatLog): Conversation {
-  if (talk && talk.model === model && talk.chat === chat.id && talk.conversation.size < LONG) return talk.conversation;
+function conversationWith(model: Model, chat: ChatLog, robots: boolean): Conversation {
+  if (talk && talk.robots === robots && talk.model === model && talk.chat === chat.id && talk.conversation.size < LONG) return talk.conversation;
   // Each of these is about the request under way when it is called.
   const going = (): Run => {
     if (!run) throw new Cancelled();
@@ -239,7 +247,7 @@ function conversationWith(model: Model, chat: ChatLog): Conversation {
   const conversation = new Conversation(
     {
       model,
-      chat: chatWith(model, send),
+      chat: chatWith(model, send, robots),
       work,
       language: { en: 'English', fr: 'French' }[language],
       onStep: (step) => run && patch({ phase: 'working', step }),
@@ -258,7 +266,7 @@ function conversationWith(model: Model, chat: ChatLog): Conversation {
     },
     chat.messages,
   );
-  talk = { conversation, model, chat: chat.id };
+  talk = { conversation, model, chat: chat.id, robots };
   return conversation;
 }
 
@@ -277,33 +285,41 @@ export async function askAssistant(typed: string): Promise<void> {
   if (s.placing) cancelPlacing();
   if (s.mating) cancelMate();
   if (s.arraying) cancelArray();
+  if (s.robot) {
+    sim.stop();
+    stopJointPick();
+  }
 
-  const { phase, chat, notes, preview, changed } = ai;
-  const { doc, epoch, selection } = getState();
-  const on = base ?? { scene: doc.scene, epoch, selection };
+  const { phase, chat, notes, preview, changed, robot: offered, joints, made } = ai;
+  const { doc, epoch, selection, robot: robots } = getState();
+  const on = base ?? { scene: doc.scene, epoch, selection: robots ? linkNodes(doc.scene).filter((n) => selection.includes(n.id)).map((n) => n.id) : selection, robot: doc.robot, picked: pickedIn(getState()) };
   base = on;
   const model = chosenModel(s.prefs.ai);
-  const me: Run = { stop: new AbortController(), inWorker: false, answer: null, words, before: { phase, chat, notes, preview, changed }, cost: 0 };
+  const me: Run = { stop: new AbortController(), inWorker: false, answer: null, words, before: { phase, chat, notes, preview, changed, robot: offered, joints, made }, cost: 0 };
   run = me;
-  const conversation = conversationWith(model, chat);
-  set({ aligning: null, measuring: null, edging: null, repairing: null, ai: { ...ai, phase: 'working', step: 'thinking', chat: plus(chat, { by: 'user', text: words }), draft: '', wrong: '', shown: [] } });
+  const conversation = conversationWith(model, chat, robots);
+  set({ aligning: null, measuring: null, edging: null, repairing: null, ...(robots ? { pose: null } : {}), ai: { ...ai, phase: 'working', step: 'thinking', chat: plus(chat, { by: 'user', text: words }), draft: '', wrong: '', shown: [] } });
 
   const old = new Set(on.scene.map((n) => n.id));
   // A reply is about what the request was about, and what was made since.
-  const about = preview && on.selection.length ? preview.filter((n) => on.selection.includes(n.id) || !old.has(n.id)).map((n) => n.id) : on.selection;
+  const about = !robots && preview && on.selection.length ? preview.filter((n) => on.selection.includes(n.id) || !old.has(n.id)).map((n) => n.id) : on.selection;
   const last = preview ? 'preview' : chat.messages[chat.messages.length - 1]?.outcome;
   try {
-    const done = await conversation.say({ prompt: words, scene: preview ?? on.scene, selection: about, ...(last ? { last } : {}) });
+    // What waits inside groups is put aside: the model is told of the robot as it stands.
+    const standing = robotOf(doc);
+    const done = await conversation.say({ prompt: words, scene: preview ?? on.scene, selection: about, ...(robots ? { robot: offered ?? standing, picked: on.picked } : {}), ...(last ? { last } : {}) });
     if (run !== me) return;
     if (done.fault && done.fault !== 'turns') return goBack(stoppedShort(done.fault, model));
     const before = new Map(on.scene.map((n) => [n.id, JSON.stringify(n)]));
     const touched = done.scene.filter((n) => before.get(n.id) !== JSON.stringify(n)).map((n) => n.id);
-    const same = touched.length === 0 && done.scene.length === on.scene.length;
+    const robot = robots && done.robot && JSON.stringify(done.robot) !== JSON.stringify(standing) ? done.robot : null;
+    const same = robots ? !robot : touched.length === 0 && done.scene.length === on.scene.length;
     if (same && done.fault) return goBack(tr('It did not get there. Ask in other words, or for less at a time.'));
     conversation.keep();
     run = null;
-    const { ai: now, doc: { robot } } = getState();
+    const { ai: now } = getState();
     if (!now) return;
+    const differs = robot && robotDiffers(on.scene, standing, robot);
     const log = plus(now.chat, { by: 'assistant', text: plain(done.reply) || (same ? tr('Nothing to change.') : tr('Done.')), model: model.name, cost: me.cost });
     keepChat(log);
     if (same) base = null;
@@ -315,9 +331,12 @@ export async function askAssistant(typed: string): Promise<void> {
       ...(same
         ? {}
         : {
-            notes: [...(done.fault ? [tr('It was stopped before it was done: look it over.')] : []), ...(robot && pruned(robot, done.scene) !== robot ? [tr('Accepting removes joints or sensors of the robot.')] : [])],
+            notes: [...(done.fault ? [tr('It was stopped before it was done: look it over.')] : []), ...(!robots && doc.robot && pruned(doc.robot, done.scene) !== doc.robot ? [tr('Accepting removes joints or sensors of the robot.')] : [])],
             preview: done.scene,
-            changed: touched,
+            changed: differs ? differs.links : touched,
+            robot,
+            joints: differs ? differs.joints : [],
+            made: differs ? differs.lines : [],
           }),
     });
   } catch (e) {
@@ -350,6 +369,67 @@ export function answerAssistant(typed: string): void {
 /** Calls the request under way off; the design is as it was, and so is the preview a reply was made to. */
 export const stopAssistant = (): void => goBack();
 
+/** The joints or sensor selected in Robot mode. */
+function pickedIn(s: EditorState): { joints: string[]; sensors: string[] } {
+  if (!s.robot) return { joints: [], sensors: [] };
+  return { joints: s.joints.length ? s.joints : s.joint ? [s.joint] : [], sensors: s.sensor ? [s.sensor] : [] };
+}
+
+/** How many things a request made now is about; 0 for all there is. */
+export function askedAbout(s: EditorState): number {
+  const { joints, sensors } = pickedIn(s);
+  return joints.length + sensors.length + (s.robot ? linkNodes(s.doc.scene).filter((n) => s.selection.includes(n.id)).length : s.selection.length);
+}
+
+/** Up to so many names are written out in a line of what is different. */
+const NAMED = 6;
+
+/** What is different about a robot, for the user to read before taking it: most of it is not to be seen on the plate. */
+function robotDiffers(scene: Scene, was: Robot, is: Robot): { links: string[]; joints: string[]; lines: string[] } {
+  const named = (names: string[]): string => (names.length > NAMED ? tr('{names} and {n} more', { names: names.slice(0, NAMED).join(', '), n: names.length - NAMED }) : names.join(', '));
+  const nameOf = (id: string): string => scene.find((n) => n.id === id)?.name ?? '';
+  const sort = <T>(a: T[], b: T[], key: (x: T) => string) => {
+    const [old, now] = [a, b].map((all) => new Map(all.map((x) => [key(x), x])));
+    return { added: b.filter((x) => !old.has(key(x))), changed: b.filter((x) => old.has(key(x)) && JSON.stringify(old.get(key(x))) !== JSON.stringify(x)), removed: a.filter((x) => !now.has(key(x))) };
+  };
+  const joints = sort(was.joints, is.joints, (j) => j.id);
+  const sensors = sort(was.sensors, is.sensors, (x) => x.id);
+  const links = sort(was.links, is.links, (l) => l.node);
+  const set = [...links.added, ...links.changed].map((l) => l.node);
+  const lines: string[] = [];
+  const line = (what: string, names: string[]): void => void (names.length && lines.push(`${what} ${named(names)}`));
+  if (is.root !== was.root && is.root) line(tr('Base link:'), [nameOf(is.root)]);
+  line(tr('New joints:'), joints.added.map((j) => j.name));
+  line(tr('Changed joints:'), joints.changed.map((j) => j.name));
+  line(tr('Deleted joints:'), joints.removed.map((j) => j.name));
+  line(tr('New sensors:'), sensors.added.map((x) => x.name));
+  line(tr('Changed sensors:'), sensors.changed.map((x) => x.name));
+  line(tr('Deleted sensors:'), sensors.removed.map((x) => x.name));
+  line(tr('Weight or collisions:'), set.map(nameOf));
+  const settings = [is.base !== was.base && tr('Base'), JSON.stringify(is.drive) !== JSON.stringify(was.drive) && tr('Drive'), JSON.stringify(is.faces) !== JSON.stringify(was.faces) && tr('Forward'), is.control !== was.control && tr('Joint controllers')].filter((x): x is string => Boolean(x));
+  line(tr('Robot settings:'), settings);
+  const moved = [...joints.added, ...joints.changed];
+  return { links: [...new Set([...set, ...moved.map((j) => j.child), ...[...sensors.added, ...sensors.changed].map((x) => x.link)])], joints: moved.map((j) => j.id), lines };
+}
+
+/** The robot with what of the design's waits inside groups, which the model was told nothing of, left as it is. */
+function withWaiting(robot: Robot): Robot {
+  const { doc } = getState();
+  const [whole, seen] = [wholeRobot(doc), robotOf(doc)];
+  if (whole === seen) return robot;
+  const rest = <T>(all: T[], shown: T[]): T[] => all.filter((x) => !shown.includes(x));
+  const waiting = rest(whole.joints, seen.joints);
+  const roles = Object.fromEntries(Object.entries(whole.drive?.roles ?? {}).filter(([id]) => waiting.some((j) => j.id === id)));
+  return {
+    ...robot,
+    root: robot.root ?? whole.root,
+    links: [...robot.links, ...rest(whole.links, seen.links)],
+    joints: [...robot.joints, ...waiting],
+    sensors: [...robot.sensors, ...rest(whole.sensors, seen.sensors)],
+    ...(robot.drive ? { drive: { ...robot.drive, roles: robot.drive.kind === whole.drive?.kind ? { ...robot.drive.roles, ...roles } : robot.drive.roles } } : {}),
+  };
+}
+
 /** Ends a preview: the design is as it was, or has what was made in it. */
 function settle(outcome: 'accepted' | 'discarded'): AiState | null {
   const { ai } = getState();
@@ -364,7 +444,8 @@ function settle(outcome: 'accepted' | 'discarded'): AiState | null {
 /** Puts what was made in the design, as one step to undo, with what is new or changed selected. */
 export function acceptAnswer(): void {
   const ai = settle('accepted');
-  if (ai?.preview) commit(ai.preview, { selection: ai.changed });
+  if (ai?.robot) commitRobot(withWaiting(ai.robot));
+  else if (ai?.preview) commit(ai.preview, { selection: ai.changed });
 }
 
 export const discardAnswer = (): void => void settle('discarded');

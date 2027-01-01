@@ -883,6 +883,15 @@ on with the chat once it is accepted. With objects selected it sees and changes
 those alone; with none it works on the whole design. Locked objects are left
 alone.
 
+In Robot mode it sets the robot up: "hang the wheels from the body, they have
+37D motors", "the knee should only go 45° each way", "a camera at the front,
+looking a bit down". It makes joints, limits, motors, sensors, weights,
+collision shapes and the drive, moves the joints to see that they go the right
+way, and reads the checks. The preview shows the new and changed joints on the
+plate and lists what is different. With links, joints or a sensor selected it
+changes those alone. It does not touch the objects themselves there, and the
+test drive and the export stay yours to start.
+
 The provider and the model are at the top of the tab, each answer says about
 what it cost, and the chats about a design are kept on your computer, to go on
 with later.

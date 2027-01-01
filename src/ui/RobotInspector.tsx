@@ -250,7 +250,7 @@ function Test() {
       {s.status === 'off' && (
         <>
           <div className="field">
-            <button type="button" className="chip" disabled={stopped || !robot.root} title={tr("Builds the robot's MuJoCo model and runs it on the plate")} onClick={() => void testDrive()}>
+            <button type="button" className="chip" data-control="test-drive" disabled={stopped || !robot.root} title={tr("Builds the robot's MuJoCo model and runs it on the plate")} onClick={() => void testDrive()}>
               {tr('Test drive')}
             </button>
             {stopped && (
