@@ -878,7 +878,8 @@ changes things from a request in words: "a 24 tooth gear for an 8 mm shaft",
 "drill a 5 mm hole through the middle" with an object selected, or "how do I
 round an edge?", which lights up the control. It asks when a size is missing,
 looks its own work over, and shows a preview that only **Accept** puts in the
-design, as one step to undo. With objects selected it sees and changes those
+design, as one step to undo. Reply to a preview to have it changed ("a bit
+taller"). The panel says about what a request cost. With objects selected it sees and changes those
 alone; with none it works on the whole design. Locked objects are left alone.
 
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
@@ -899,7 +900,7 @@ holds the way out, *Done* or *Cancel*.
 | Select | Click; Shift-click adds; drag on the plate for a box selection |
 | Touch | One finger orbits, two pan and zoom, wherever they land (on an object too); tap an object to select it, tap the plate to clear; hold an object (on the plate or in the Objects list) to add it to the selection; hold the plate and drag for a box selection; tap with two fingers to undo, with three to redo; a ring fills round a finger held still, to show the hold taking; while the pen is near, a resting hand is ignored |
 | Move | Drag (Shift keeps to one axis); arrow keys nudge by the snap step, Shift ×10, left, right, back and forward as the view is turned, along the nearest axis |
-| Raise or lower | Arrow handle; Ctrl+↑ / Ctrl+↓ |
+| Raise or lower | Arrow handle; Ctrl+↑ / Ctrl+↓, Shift ×10 |
 | Resize | Corner and edge grips; the top grip pulls the height up, the bottom grip pulls it down; Shift scales evenly. With several objects selected the grips sit on the box round them all and stretch them together |
 | Type a value | Click any grip instead of dragging it, type the value (two for a corner grip, e.g. `20 x 15`), Enter |
 | Turn | Colored arcs, in 15° steps; Shift 45°, Alt 1° |
@@ -912,7 +913,7 @@ holds the way out, *Done* or *Cancel*.
 | Drop onto the plate | D |
 | Flip (mirror) on an axis | X / Y / Z |
 | Rotate 90° about an axis | Shift+X / Shift+Y / Shift+Z |
-| Rotate 90° in reverse | Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z |
+| Rotate −90° about an axis | Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z |
 | Align | L shows anchor dots on the selection: hover one to preview, click to apply; click one of the objects to make it the anchor, Esc to finish |
 | Side by side | In Align, the bars past the ends of the lines put objects against one another, touching without overlapping: with an anchor the others go to that side of it, without one they move towards the side clicked, closing a gap or coming out of an overlap. Objects are taken by their boxes, as in all aligning |
 | Measure | M: click a feature, then another, for the distance (with its X, Y and Z parts), the angle between edges or faces, or a circle's diameter; the snap symbols on the bar choose what the pointer takes hold of (points, edge middles, edges, circles, quadrants, face centers, faces, object centers), mixed as in a drafting program; Esc clears, then finishes |

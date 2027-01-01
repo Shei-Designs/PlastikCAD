@@ -5,9 +5,10 @@ import { MODELS, SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
 import { asError } from '../errors';
 import { tr } from '../i18n';
-import { chosenModel, removeKey, serviceName, setAssistant, setKey, useEditor } from '../state/store';
+import { chosenModel, removeKey, serviceName, setAssistant, setKey, useEditor, spentSoFar } from '../state/store';
 import { assistant } from '../platform';
 import { AiSent } from './AiSent';
+import { dollars } from './dollars';
 import { ChevronIcon } from './icons';
 import { Modal } from './Modal';
 
@@ -121,6 +122,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           {TERMS[ai.service]} {tr('{service} bills your account for it.', { service })}
         </p>
         <p>{tr('Nothing goes to the makers of this app. The key is kept in the system keychain and sent to {service} alone.', { service })}</p>
+        {spentSoFar() > 0 && <p>{tr('Spent since the app started: {amount}', { amount: dollars(spentSoFar()) })}</p>}
         <div className="ai-links">
           <button type="button" className="chip" title={tr('Opens the page of {service} where keys are made.', { service })} onClick={visit('keys')}>
             {tr('Get a key…')}

@@ -6,7 +6,8 @@
 // dropped, since what it made was made of something else.
 import { MODELS, Refused, SERVICES, chatWith } from '../../ai/providers';
 import type { Model, Send, Service } from '../../ai/providers';
-import { converse } from '../../ai/session';
+import { cost } from '../../ai/prices';
+import { Conversation } from '../../ai/session';
 import type { Question, Step } from '../../ai/session';
 import type { AiDone, AiJob } from '../../ai/types';
 import { asError } from '../../errors';
@@ -27,12 +28,17 @@ export interface AiState {
    * answer that changes nothing, and `failed`.
    */
   phase: 'idle' | 'working' | 'asking' | 'preview' | 'said' | 'failed';
-  /** What was asked last. */
+  /** What was asked, and the last reply to what came of it. */
   request: string;
+  reply: string;
   step: Step;
   question: Question | null;
   /** What the model says at the end, or what went wrong. */
   text: string;
+  /** Why the last reply came to nothing; the preview is as it was before. */
+  wrong: string;
+  /** What the request has cost so far with its replies, in dollars, by the prices listed; null before anything was sent. */
+  cost: number | null;
   /** Something to know before accepting. */
   notes: string[];
   /** The design as it would be, and the objects in it that are new or changed. */
@@ -44,7 +50,7 @@ export interface AiState {
   key: boolean | null;
 }
 
-const IDLE: AiState = { phase: 'idle', request: '', step: 'thinking', question: null, text: '', notes: [], preview: null, changed: [], shown: [], key: null };
+const IDLE: AiState = { phase: 'idle', request: '', reply: '', step: 'thinking', question: null, text: '', wrong: '', cost: null, notes: [], preview: null, changed: [], shown: [], key: null };
 
 /** The request under way or on show, and the design it was made for. */
 interface Run {
@@ -54,6 +60,9 @@ interface Run {
   /** The geometry worker is at a job of it. */
   inWorker: boolean;
   answer: ((said: string | null) => void) | null;
+  talk: Conversation | null;
+  /** For a reply: the preview it was made to, to go back to when it comes to nothing. */
+  back: { run: Run; ai: AiState } | null;
 }
 const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let run: Run | null = null;
@@ -67,6 +76,10 @@ export interface Sent {
 }
 let sent: Sent | null = null;
 export const lastSent = (): Sent | null => sent;
+
+/** What the assistant has cost since the app started, in dollars. */
+let spent = 0;
+export const spentSoFar = (): number => spent;
 
 const patch = (ai: Partial<AiState>): void => {
   const now = getState().ai;
@@ -182,28 +195,31 @@ export async function askAssistant(request: string): Promise<void> {
   if (s.placing) cancelPlacing();
   const { scene, assets } = s.doc;
   const model = chosenModel(s.prefs.ai);
-  const me: Run = { scene, epoch: s.epoch, stop: new AbortController(), inWorker: false, answer: null };
-  run = me;
-  const gone = (): boolean => run !== me;
   set({ aligning: null, measuring: null, edging: null, repairing: null, ai: { ...clean, phase: 'working' } });
 
+  // Each of these is about the run under way when it is called: the request's, or that of a reply to it.
+  const going = (): Run => {
+    if (!run) throw new Cancelled();
+    return run;
+  };
   const send: Send = async (service, id, body) => {
-    if (gone()) throw new Cancelled();
+    const me = going();
     sent = { service, model: id, body };
     const number = ++lastId;
     const off = (): void => void assistant().cancel(number);
     me.stop.signal.addEventListener('abort', off);
     try {
       const answer = await assistant().request(number, service, id, body);
-      if (gone()) throw new Cancelled();
+      if (run !== me) throw new Cancelled();
       return answer;
     } finally {
       me.stop.signal.removeEventListener('abort', off);
     }
   };
   const work = async (job: AiJob): Promise<AiDone> => {
+    const me = going();
     const worker = await geometry.prepare([], assets);
-    if (gone()) throw new Cancelled();
+    if (run !== me) throw new Cancelled();
     me.inWorker = true;
     try {
       return await worker.ai(job);
@@ -211,40 +227,71 @@ export async function askAssistant(request: string): Promise<void> {
       me.inWorker = false;
     }
   };
+  const talk = new Conversation({
+    model,
+    chat: chatWith(model, send),
+    work,
+    scene,
+    selection: s.selection,
+    language: { en: 'English', fr: 'French' }[language],
+    onStep: (step) => run && patch({ phase: 'working', step }),
+    onUsage: (usage) => {
+      const dollars = cost(model, usage);
+      spent += dollars;
+      patch({ cost: (getState().ai?.cost ?? 0) + dollars });
+    },
+    ask: (question) =>
+      new Promise((resolve) => {
+        if (!run) return resolve(null);
+        run.answer = resolve;
+        patch({ phase: 'asking', question: { text: plain(question.text), options: question.options } });
+      }),
+  });
+  await follow({ scene, epoch: s.epoch, stop: new AbortController(), inWorker: false, answer: null, talk, back: null }, request, model);
+}
 
+/** Says what to change about the preview: the model carries on from it. */
+export async function replyToAnswer(reply: string): Promise<void> {
+  const { ai } = getState();
+  if (ai?.phase !== 'preview' || !run?.talk || !reply.trim()) return;
+  if (holdsKey(reply)) return patch({ wrong: KEY_IN_WORDS, reply: '' });
+  const was = run;
+  const next: Run = { ...was, stop: new AbortController(), inWorker: false, answer: null, back: { run: was, ai: { ...ai, wrong: '', reply } } };
+  patch({ phase: 'working', step: 'thinking', reply, text: '', wrong: '', shown: [] });
+  await follow(next, reply, chosenModel());
+}
+
+/** Sends a request or a reply, and shows what comes of it. */
+async function follow(me: Run, words: string, model: Model): Promise<void> {
+  run = me;
+  const gone = (): boolean => run !== me;
+  const { scene } = me;
+  /** It came to nothing: a reply leaves the preview as it was, a request leaves nothing. */
+  const failed = (text: string): void => {
+    if (me.back) return goBack(me.back, text);
+    run = null;
+    endWith({ phase: 'failed', text });
+  };
+  const endWith = (end: Partial<AiState>): void => {
+    const ai = getState().ai;
+    if (ai) patch({ ...IDLE, key: ai.key, request: ai.request, cost: ai.cost, ...end });
+  };
   try {
-    const done = await converse({
-      model,
-      chat: chatWith(model, send),
-      work,
-      scene,
-      selection: s.selection,
-      prompt: request,
-      language: { en: 'English', fr: 'French' }[language],
-      onStep: (step) => !gone() && patch({ phase: 'working', step }),
-      ask: (question) =>
-        new Promise((resolve) => {
-          if (gone()) return resolve(null);
-          me.answer = resolve;
-          patch({ phase: 'asking', question: { text: plain(question.text), options: question.options } });
-        }),
-    });
+    const done = await me.talk!.say(words);
     if (gone()) return;
-    if (done.fault && done.fault !== 'turns') {
-      run = null;
-      return patch({ ...clean, phase: 'failed', text: stoppedShort(done.fault, model) });
-    }
+    if (done.fault && done.fault !== 'turns') return failed(stoppedShort(done.fault, model));
+    me.talk!.keep();
     const before = new Map(scene.map((n) => [n.id, JSON.stringify(n)]));
     const changed = done.scene.filter((n) => before.get(n.id) !== JSON.stringify(n)).map((n) => n.id);
     const same = changed.length === 0 && done.scene.length === scene.length;
     const text = plain(done.reply);
     if (same) {
       run = null;
-      return patch({ ...clean, phase: done.fault ? 'failed' : 'said', text: done.fault ? tr('It did not get there. Ask in other words, or for less at a time.') : text || tr('Nothing to change.'), shown: done.shown });
+      return endWith({ phase: done.fault ? 'failed' : 'said', text: done.fault ? tr('It did not get there. Ask in other words, or for less at a time.') : text || tr('Nothing to change.'), shown: done.shown });
     }
-    const robot = s.doc.robot;
-    patch({
-      ...clean,
+    const robot = getState().doc.robot;
+    me.back = null;
+    endWith({
       phase: 'preview',
       text,
       notes: [
@@ -257,10 +304,19 @@ export async function askAssistant(request: string): Promise<void> {
     });
   } catch (e) {
     if (gone()) return;
-    run = null;
     // Called off along with other work of the geometry worker.
-    patch(e instanceof Cancelled ? clean : { ...clean, phase: 'failed', text: inWords(e, model) });
+    if (!(e instanceof Cancelled)) return failed(inWords(e, model));
+    if (me.back) return goBack(me.back);
+    run = null;
+    endWith({});
   }
+}
+
+/** Back to the preview a reply was made to, with the reply in its box to say it better. */
+function goBack(back: NonNullable<Run['back']>, wrong = ''): void {
+  run = back.run;
+  // What the reply cost is spent all the same.
+  patch({ ...back.ai, wrong, cost: getState().ai?.cost ?? null });
 }
 
 /** Answers what the model asked. */
@@ -277,8 +333,11 @@ export function answerAssistant(said: string): void {
 export function stopAssistant(): void {
   const ai = getState().ai;
   if (!ai) return;
+  const back = run?.back;
   drop();
-  patch({ ...IDLE, key: ai.key, request: ai.request });
+  // Calling a reply off goes back to the preview it was made to.
+  if (back) return goBack(back);
+  patch({ ...IDLE, key: ai.key, request: ai.request, cost: ai.cost });
 }
 
 /** Puts what was made in the design, as one step to undo, with what is new or changed selected. */
@@ -286,7 +345,7 @@ export function acceptAnswer(): void {
   const { ai } = getState();
   if (!ai?.preview || !run) return;
   run = null;
-  set({ ai: { ...IDLE, key: ai.key } });
+  set({ ai: { ...IDLE, key: ai.key, cost: ai.cost } });
   commit(ai.preview, { selection: ai.changed });
 }
 

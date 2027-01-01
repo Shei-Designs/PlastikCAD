@@ -7,6 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
 import { Bench } from '../../src/ai/bench';
+import { cost } from '../../src/ai/prices';
 import { chatWith } from '../../src/ai/providers';
 import type { Model, Usage } from '../../src/ai/providers';
 import { converse } from '../../src/ai/session';
@@ -17,7 +18,7 @@ import { CASES } from './cases';
 import type { Case } from './cases';
 import { HARD } from './hard';
 import { LOCAL } from './local';
-import { KEYS, TRIED, cost, sendWith } from './sending';
+import { KEYS, TRIED, sendWith } from './sending';
 import { ready } from './setup';
 
 const { AI_TRIAL, AI_KEYS, AI_OUT, AI_MODELS, AI_CASES, AI_LIMIT, AI_REVIEW, AI_SET } = process.env;

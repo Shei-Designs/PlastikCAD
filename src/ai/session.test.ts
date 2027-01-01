@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { initKernel } from '../geometry/kernel';
 import { MODELS } from './providers';
 import type { Chat, Turn } from './providers';
-import { MOST_TURNS, converse, joined } from './session';
+import { Conversation, MOST_TURNS, converse, joined } from './session';
 import { work } from './work';
 
 beforeAll(async () => void (await initKernel()));
@@ -15,7 +15,8 @@ const gives = (name: string, args: Record<string, unknown>): Turn => ({ text: ''
 const box = (name: string): Turn => gives('add_shape', { shape: 'box', size: [20, 20, 20], name });
 
 /** A model that gives `turns` in order, and what it was sent for each. */
-function scripted(turns: Turn[]): { chat: Chat; heard: unknown[]; pictures: (string | undefined)[] } {
+function scripted(turns: Turn[]): { chat: Chat; heard: unknown[]; pictures: (string | undefined)[]; cuts: number[] } {
+  const cuts: number[] = [];
   const heard: unknown[] = [];
   const pictures: (string | undefined)[] = [];
   const next = (what: unknown, picture?: string): Promise<Turn> => {
@@ -23,7 +24,7 @@ function scripted(turns: Turn[]): { chat: Chat; heard: unknown[]; pictures: (str
     pictures.push(picture);
     return Promise.resolve(turns.length > 1 ? turns.shift()! : turns[0]);
   };
-  return { chat: { ask: next, answer: (results) => next(results) }, heard, pictures };
+  return { chat: { ask: next, answer: (results) => next(results), mark: () => heard.length, cut: (mark) => void cuts.push(mark) }, heard, pictures, cuts };
 }
 const base = { model: MODELS[0], work, scene: [], selection: [], prompt: 'A cube', ask: () => Promise.resolve(null) };
 
@@ -106,4 +107,58 @@ it('hands a picture on that a command shows', async () => {
   await converse({ ...base, scene, chat });
   const [{ picture }] = heard[1] as { picture: string }[];
   expect(atob(picture).slice(1, 4)).toBe('PNG');
+});
+
+it('carries on from what it made when the user replies, with the whole conversation behind it', async () => {
+  const { chat, heard, cuts } = scripted([box('A'), says('1'), says('A box.'), box('B'), says('2'), says('Two boxes.')]);
+  const talk = new Conversation({ ...base, chat });
+  await talk.say('A cube');
+  talk.keep();
+  const done = await talk.say('Another one');
+  expect(done.scene.map((n) => n.name)).toEqual(['A', 'B']);
+  expect(heard[3]).toContain('replies: Another one');
+  // The design is in the conversation already, and the review holds the result against both things asked.
+  expect(heard[3]).not.toContain('The design:');
+  expect(heard[5]).toContain('"A cube", then "Another one"');
+  // Nothing of the first is taken back.
+  expect(cuts).toEqual([0, 3]);
+});
+
+it('takes back a reply that came to nothing, and carries on from before it', async () => {
+  const { chat, cuts } = scripted([box('A'), says('1'), says('A box.'), box('Lost'), says('', 'max_tokens'), box('B'), says('2'), says('Two.')]);
+  const talk = new Conversation({ ...base, chat });
+  await talk.say('A cube');
+  talk.keep();
+  expect((await talk.say('Another')).fault).toBe('max_tokens');
+  expect((await talk.say('Another one')).scene.map((n) => n.name)).toEqual(['A', 'B']);
+  expect(cuts).toEqual([0, 3, 3]);
+});
+
+it('tells the model anew how the design stands after one that was stopped halfway', async () => {
+  const turns = Array.from({ length: MOST_TURNS }, (_, i) => (i ? gives('look', {}) : box('A')));
+  const { chat, heard, cuts } = scripted([...turns, says('Fine.')]);
+  const talk = new Conversation({ ...base, chat });
+  expect((await talk.say('A cube')).fault).toBe('turns');
+  talk.keep();
+  await talk.say('Go on');
+  expect(cuts).toEqual([0, 0]);
+  expect(heard[MOST_TURNS]).toContain('The user asked: A cube');
+  expect(heard[MOST_TURNS]).toContain('The design as it stands now');
+  expect(heard[MOST_TURNS]).toContain('"A"');
+});
+
+it('keeps a reply to the objects the request was about, and tells of the tokens as they come', async () => {
+  const { scene } = await converse({ ...base, chat: scripted([box('Other'), box('Mine'), says('ok')]).chat });
+  const [other, mine] = scene;
+  const told: unknown[] = [];
+  const { chat } = scripted([gives('change', { ids: [mine.id], size: [9, 9, 9] }), says('1'), says('1'), gives('remove', { ids: [other.id] }), box('New'), says('2'), says('2')]);
+  const talk = new Conversation({ ...base, scene, selection: [mine.id], chat, onUsage: (u) => told.push(u) });
+  await talk.say('Smaller');
+  talk.keep();
+  const done = await talk.say('And a new one');
+  expect(done.commands.map((c) => c.ok)).toEqual([false, true]);
+  expect(done.scene[0]).toBe(other);
+  expect(done.scene.map((n) => n.name)).toEqual(['Other', 'Mine', 'New']);
+  expect(done.scene[1].size).toEqual([9, 9, 9]);
+  expect(told).toHaveLength(7);
 });

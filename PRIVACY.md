@@ -20,7 +20,7 @@ the whole design: a small one is described in full, a large one by an outline
 or by how many there are of what, and the assistant then reads the objects it
 needs. As it works, what its commands answered; and, to have it check its work,
 measurements and pictures of those objects (no pictures to DeepSeek V4 Pro,
-which takes none).
+which takes none). A reply to a preview sends the conversation so far again.
 
 With objects selected, nothing of the others is sent but how many there are, and
 that one of them is in the way, or is left with nothing under it, where that is

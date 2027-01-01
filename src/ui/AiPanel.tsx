@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { plural, tr } from '../i18n';
-import { acceptAnswer, answerAssistant, askAssistant, chosenModel, closeAssistant, discardAnswer, serviceName, stopAssistant, useEditor } from '../state/store';
+import { dollars } from './dollars';
+import { acceptAnswer, answerAssistant, askAssistant, chosenModel, closeAssistant, discardAnswer, replyToAnswer, serviceName, stopAssistant, useEditor } from '../state/store';
 import { holdsKey } from '../secrets';
 import { AiSettings } from './AiSettings';
 import { clearLights, dimWhenPressed, lightUp } from './lightUp';
@@ -28,11 +29,13 @@ export function AiPanel() {
   const box = useRef<HTMLTextAreaElement>(null);
   const phase = ai?.phase;
   const writing = phase === 'idle' || phase === 'said' || phase === 'failed';
+  const reply = ai?.reply;
   // One box does for the request and for an answer, each with what was typed in it.
   useEffect(() => {
     if (writing || phase === 'asking') box.current?.focus({ preventScroll: true });
-    setSaid('');
-  }, [writing, phase]);
+    // A reply that came to nothing is put back, to say it better.
+    setSaid(phase === 'preview' ? (reply ?? '') : '');
+  }, [writing, phase, reply]);
   const shown = ai?.shown;
   useEffect(() => {
     if (shown?.length) lightUp(shown);
@@ -49,6 +52,10 @@ export function AiPanel() {
   };
   const answer = (): void => {
     answerAssistant(said);
+    if (holdsKey(said)) setSaid('');
+  };
+  const respond = (): void => {
+    void replyToAnswer(said.trim());
     if (holdsKey(said)) setSaid('');
   };
   const accept = (): void => {
@@ -68,7 +75,7 @@ export function AiPanel() {
         </button>
       </div>
 
-      {!writing && <p className="ai-request">{ai.request}</p>}
+      {!writing && <p className="ai-request">{phase !== 'preview' && ai.reply ? ai.reply : ai.request}</p>}
       {ai.text && (
         <p className={phase === 'failed' ? 'ai-text ai-wrong' : 'ai-text'} role={phase === 'failed' ? 'alert' : 'status'}>
           {ai.text}
@@ -138,16 +145,32 @@ export function AiPanel() {
               {note}
             </p>
           ))}
+          {ai.wrong && (
+            <p className="ai-text ai-wrong" role="alert">
+              {ai.wrong}
+            </p>
+          )}
+          <span className="field-note">{tr('A preview: the design has not changed yet.')}</span>
           <div className="array-foot">
-            <span className="field-note">{tr('A preview: the design has not changed yet.')}</span>
-            <button type="button" className="chip" onClick={discardAnswer}>
+            <button type="button" className="chip" title={tr('Leaves the design as it was.')} onClick={discardAnswer}>
               {tr('Discard')}
             </button>
-            <button type="button" className="primary" onClick={accept}>
+            <button type="button" className="primary" title={tr('Puts the preview in the design.')} onClick={accept}>
               {tr('Accept')}
             </button>
           </div>
+          <textarea className="text-input area" rows={2} value={said} aria-label={tr('Reply')} placeholder={tr('What to change about it')} onChange={(e) => setSaid(e.target.value)} onKeyDown={onEnter(respond)} />
+          <div className="array-foot">
+            <button type="button" className="chip" title={tr('Has the assistant change the preview.')} disabled={!said.trim()} onClick={respond}>
+              {tr('Reply')}
+            </button>
+          </div>
         </>
+      )}
+      {ai.cost !== null && phase !== 'asking' && (
+        <p className="ai-cost" title={tr('Worked out from the prices {service} lists; your bill may differ.', { service })}>
+          {writing ? tr('Last request: {amount}', { amount: dollars(ai.cost) }) : tr('Cost: {amount}', { amount: dollars(ai.cost) })}
+        </p>
       )}
       <AiSettings open={settings} onClose={() => setSettings(false)} />
     </div>

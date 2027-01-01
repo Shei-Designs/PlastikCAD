@@ -246,7 +246,9 @@ export const app: Catalog = {
 
   // The rows of the Shortcuts list (keymap.ts)
   Move: 'Déplacer',
-  'Raise or lower': 'Monter ou descendre',
+  'Move ×10': 'Déplacer ×10',
+  'Raise / Lower': 'Monter / descendre',
+  'Raise ×10 / Lower ×10': 'Monter / descendre ×10',
   'Undo / redo': 'Annuler / rétablir',
   'Copy / cut / paste': 'Copier / couper / coller',
   'Select all': 'Tout sélectionner',
@@ -255,7 +257,7 @@ export const app: Catalog = {
   'Solid / hole': 'Solide / perçage',
   Mirror: 'Miroir',
   'Rotate 90°': 'Pivoter de 90°',
-  'Rotate 90° in reverse': 'Pivoter de 90° en sens inverse',
+  'Rotate −90°': 'Pivoter de −90°',
   'Ghost selected object': 'Mettre l’objet sélectionné en fantôme',
   'Un-ghost all objects': 'Plus aucun objet fantôme',
   Align: 'Aligner',
@@ -272,10 +274,6 @@ export const app: Catalog = {
   'Clear selection': 'Tout désélectionner',
   'Tap the plate': 'Toucher le plateau',
   'Two-finger tap / three-finger tap': 'Toucher à deux doigts / à trois doigts',
-  Drag: 'Glisser',
-  'Arrow handle': 'Poignée fléchée',
-  '{key} ×10': '{key} ×10',
-  'arrow keys': 'flèches',
 
   // The commands, as tooltips and menus name them (keymap.ts)
   'Save now': 'Enregistrer maintenant',

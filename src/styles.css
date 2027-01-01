@@ -1091,6 +1091,12 @@ ul {
   -webkit-user-select: text;
 }
 
+/* What it cost, for who looks for it. */
+.ai-panel .ai-cost {
+  color: var(--faint);
+  font-size: 11px;
+}
+
 /* What was asked, kept in view over what comes of it. */
 .ai-panel .ai-request {
   max-height: 4.4em;
