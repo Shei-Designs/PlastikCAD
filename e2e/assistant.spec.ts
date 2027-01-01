@@ -17,8 +17,8 @@ interface StandIn {
 }
 type Win = { __standIn: StandIn; __plastikcadAssistant: unknown };
 
-const panel = (page: Page): Locator => page.getByRole('dialog', { name: 'Assistant', exact: true });
-const opener = (page: Page): Locator => page.locator('.viewport').getByRole('button', { name: 'Assistant' });
+const panel = (page: Page): Locator => page.getByRole('region', { name: 'Assistant', exact: true });
+const opener = (page: Page): Locator => page.locator('.inspector').getByRole('tab', { name: 'Assistant' });
 const request = (page: Page): Locator => panel(page).getByLabel('Request');
 
 /** Puts the stand-in in the page before the app loads, with a key for the first service or none. */
@@ -72,6 +72,21 @@ test.describe('the assistant', () => {
       await openApp(page);
     });
 
+    test('has a tab beside the settings of what is selected, and keeps its chat while that is open @mouse', async ({ page }) => {
+      const properties = page.locator('.inspector').getByRole('tab', { name: 'Properties' });
+      await expect(panel(page)).toHaveCount(0);
+      await opener(page).click();
+      await expect(request(page)).toBeFocused();
+      await request(page).fill('A box of');
+      await store(page, (m) => m.addShape('box'));
+      await properties.click();
+      await expect(page.locator('.inspector .name-input')).toBeVisible();
+      await expect(panel(page)).toHaveCount(0);
+      await opener(page).click();
+      await expect(request(page)).toHaveValue('A box of');
+      await expect(panel(page)).toContainText('Sends and changes only the object selected.');
+    });
+
     test('shows what it made beside the design, and Accept puts it there in one step @mouse', async ({ page, errors }) => {
       await store(page, (m) => m.addShape('cylinder'));
       const [was] = await names(page);
@@ -82,6 +97,9 @@ test.describe('the assistant', () => {
       expect(await names(page)).toEqual([was]);
       expect(await store(page, (m) => m.getState().ai?.preview?.length)).toBe(3);
       await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
+      await page.locator('.inspector').getByRole('tab', { name: 'Properties' }).click();
+      await expect(page.locator('.params')).toHaveAttribute('inert', '');
+      await opener(page).click();
       await page.keyboard.press('Delete');
       expect(await names(page)).toEqual([was]);
       await panel(page).getByRole('button', { name: 'Accept' }).click();
@@ -123,8 +141,8 @@ test.describe('the assistant', () => {
       await panel(page).getByRole('button', { name: 'Discard' }).click();
       expect(await store(page, (m) => JSON.stringify(m.getState().doc.scene))).toBe(before);
       expect(await store(page, (m) => m.getState().canUndo)).toBe(undo);
-      // What was asked is still there, to say it better.
-      await expect(request(page)).toHaveValue('Smaller');
+      await expect(panel(page).getByRole('log')).toContainText('Discarded');
+      await expect(request(page)).toHaveValue('');
     });
 
     test('a reply changes the preview, and one that fails or is called off leaves it as it was @mouse', async ({ page, errors }) => {
@@ -132,7 +150,7 @@ test.describe('the assistant', () => {
       const reply = panel(page).getByRole('textbox', { name: 'Reply' });
       await answers(page, [box('Plate'), says('Done.'), says('A plate.')]);
       await ask(page, 'A plate');
-      await expect(panel(page)).toContainText('Cost: less than $0.01');
+      await expect(panel(page).getByRole('log')).toContainText('Claude Sonnet 5.6 · less than $0.01');
       await expect(panel(page).getByRole('button', { name: 'Reply' })).toBeDisabled();
 
       // It fails halfway: the preview stands, and so do the words.
@@ -165,10 +183,10 @@ test.describe('the assistant', () => {
       expect(await names(page)).toEqual([]);
       await panel(page).getByRole('button', { name: 'Accept' }).click();
       expect(await names(page)).toEqual(['Plate', 'Peg']);
-      await expect(panel(page)).toContainText('Last request: less than');
+      await expect(panel(page).getByRole('log')).toContainText('· Accepted');
       await store(page, (m) => m.undo());
       expect(await names(page)).toEqual([]);
-      await panel(page).getByTitle('Sets the provider, the model and the key.').click();
+      await panel(page).getByRole('button', { name: 'API key and data…' }).click();
       await expect(page.getByRole('dialog', { name: 'Assistant settings' })).toContainText('Spent since the app started: less than');
       expect(errors).toEqual([]);
     });
@@ -248,6 +266,70 @@ test.describe('the assistant', () => {
       await expect(page.getByRole('menu').getByText('Units…')).toBeVisible();
     });
 
+    test('goes on with the chat after the preview is taken, and tells the model what changed since @mouse', async ({ page }) => {
+      await answers(page, [box('Plate'), says('Done.'), says('A plate.')]);
+      await ask(page, 'A plate');
+      await panel(page).getByRole('button', { name: 'Accept' }).click();
+      await answers(page, [says('It is 10 mm thick.')]);
+      await request(page).fill('How thick is it?');
+      await request(page).press('Enter');
+      await expect(panel(page).getByRole('log')).toContainText('It is 10 mm thick.');
+      await expect(panel(page).getByRole('log').getByRole('listitem')).toHaveCount(4);
+      const last = async (): Promise<string> => (await standing(page)).sent.slice(-1)[0].body;
+      expect(await last()).toContain('The user accepted what you made');
+      expect(await last()).not.toContain('as they stand now');
+      await store(page, (m) => m.updateSelected((n) => ({ ...n, name: 'Slab' })));
+      await answers(page, [says('I see.')]);
+      await request(page).fill('And now?');
+      await request(page).press('Enter');
+      await expect(panel(page).getByRole('log')).toContainText('I see.');
+      expect(await last()).toContain('as they stand now');
+      expect(await last()).toContain('Slab');
+    });
+
+    test('another model goes on from the words of the chat @mouse', async ({ page }) => {
+      await answers(page, [says('Forty two.')]);
+      await ask(page, 'How many?');
+      await expect(panel(page).getByRole('log')).toContainText('Forty two.');
+      await panel(page).getByLabel('Model').selectOption('Claude Haiku 5.5');
+      await answers(page, [says('Still so.')]);
+      await request(page).fill('Sure?');
+      await request(page).press('Enter');
+      await expect(panel(page).getByRole('log')).toContainText('Still so.');
+      const [, second] = (await standing(page)).sent;
+      expect(second.model).toBe('claude-haiku-5-5');
+      expect(second.body).toContain('Earlier in this conversation');
+      expect(second.body).toContain('You: Forty two.');
+    });
+
+    test('keeps the chats of a design, to go on with or delete @mouse', async ({ page }) => {
+      const log = panel(page).getByRole('log');
+      await answers(page, [says('One.'), says('Two.')]);
+      await ask(page, 'First question');
+      await expect(log).toContainText('One.');
+      await panel(page).getByRole('button', { name: 'New chat' }).click();
+      await expect(log.getByRole('listitem')).toHaveCount(0);
+      await request(page).fill('Second question');
+      await request(page).press('Enter');
+      await expect(log).toContainText('Two.');
+      // The second was asked with nothing of the first.
+      expect((await standing(page)).sent[1].body).not.toContain('First question');
+
+      const earlier = panel(page).getByRole('button', { name: 'Earlier chats' });
+      await earlier.click();
+      await page.getByRole('button', { name: /^First question/ }).click();
+      await expect(log).toContainText('One.');
+      await expect(log).not.toContainText('Two.');
+      await earlier.click();
+      await page.locator('.ai-chats li').filter({ hasText: 'First question' }).getByRole('button', { name: 'Delete chat' }).click();
+      await expect(page.locator('.ai-chats li')).toHaveCount(1);
+      await expect(log.getByRole('listitem')).toHaveCount(0);
+
+      // Another design has chats of its own.
+      await store(page, (m) => m.startProject('Another'));
+      await expect(panel(page)).toContainText('No chats about this design yet.');
+    });
+
     test('goes away in Robot mode @mouse', async ({ page }) => {
       await opener(page).click();
       await expect(panel(page)).toBeVisible();
@@ -269,7 +351,7 @@ test.describe('the assistant', () => {
       await answers(page, [box('Slab'), says('A slab.'), says('A slab.')]);
       await ask(page, 'Make a slab');
       await panel(page).getByRole('button', { name: 'Discard' }).click();
-      await panel(page).getByTitle('Sets the provider, the model and the key.').click();
+      await panel(page).getByRole('button', { name: 'API key and data…' }).click();
       const settings = page.getByRole('dialog', { name: 'Assistant settings' });
       await settings.getByRole('button', { name: 'Data policy…' }).click();
       await settings.getByRole('button', { name: 'Get a key…' }).click();

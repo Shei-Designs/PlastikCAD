@@ -20,9 +20,14 @@ the whole design: a small one is described in full, a large one by an outline
 or by how many there are of what, and the assistant then reads the objects it
 needs. As it works, what its commands answered; and, to have it check its work,
 measurements and pictures of those objects (no pictures to DeepSeek V4 Pro,
-which takes none). A reply to a preview sends the conversation so far again.
+which takes none).
 
-With objects selected, nothing of the others is sent but how many there are, and
+Each request in a chat sends the chat so far again, with the descriptions and
+pictures that were sent in it. **New chat** starts with nothing behind it. When
+you pick another provider or model within a chat, the words of the chat go to
+that one too.
+
+With objects selected, nothing of the others is added but how many there are, and
 that one of them is in the way, or is left with nothing under it, where that is
 so. The assistant cannot change them either.
 
@@ -30,6 +35,11 @@ Imported models go as a name and a size, not as their mesh, though they show in
 the pictures. The file's path, your other projects, your Google account and your
 key are not part of it. **What was sent…** in the assistant's settings shows the
 last message word for word.
+
+**What is kept.** The chats are kept on your computer, by design: what you and
+the assistant said, without designs or pictures. They are not part of the
+project's file and do not go to Google Drive. The last hundred are kept, and the
+bin beside a chat deletes it.
 
 **Where it goes.** From your computer straight to the provider, over TLS. The
 addresses are fixed in the app

@@ -11,7 +11,7 @@ import { cost } from '../../src/ai/prices';
 import { chatWith } from '../../src/ai/providers';
 import type { Model, Usage } from '../../src/ai/providers';
 import { Conversation } from '../../src/ai/session';
-import type { Answered, Review } from '../../src/ai/session';
+import type { Answered, Request, Review } from '../../src/ai/session';
 import { work } from '../../src/ai/work';
 import type { Scene } from '../../src/model/types';
 import { CASES } from './cases';
@@ -52,14 +52,12 @@ async function attempt(m: Model, key: string, c: Case): Promise<Row> {
   const bench = new Bench();
   bench.selection = (await c.setup?.(bench)) || [];
   const before = JSON.stringify(bench.scene);
-  const nothing: Answered = { scene: bench.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
+  const nothing: Answered = { scene: bench.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, size: 0, reviews: [] };
   const usage = { ...nothing.usage };
   const talk = new Conversation({
     model: m,
     chat: chatWith(m, sendWith(key)),
     work,
-    scene: bench.scene,
-    selection: bench.selection,
     reviews: AI_REVIEW === '1',
     ask: async () => c.answer ?? null,
     onUsage: (u) => {
@@ -67,7 +65,7 @@ async function attempt(m: Model, key: string, c: Case): Promise<Row> {
       spent += cost(m, u);
     },
   });
-  const say = (words: string): Promise<Answered> => talk.say(words).catch((e: unknown) => ({ ...nothing, fault: e instanceof Error ? e.message : String(e) }));
+  const say = (request: Request): Promise<Answered> => talk.say(request).catch((e: unknown) => ({ ...nothing, fault: e instanceof Error ? e.message : String(e) }));
   const measured = (check: Case['check'], done: Answered, scene: Scene, last: string): [string, boolean][] => {
     const made = new Bench();
     made.scene = scene;
@@ -79,14 +77,16 @@ async function attempt(m: Model, key: string, c: Case): Promise<Row> {
     }
   };
   const start = performance.now();
-  const done = await say(c.prompt);
+  const done = await say({ prompt: c.prompt, scene: bench.scene, selection: bench.selection });
   const checks = measured(c.check, done, done.scene, before);
   const replies: Row['replies'] = [];
   let last = done;
   for (const r of c.replies ?? []) {
     if (last.fault) break;
     talk.keep();
-    const next = await say(r.say);
+    const old = new Set(bench.scene.map((n) => n.id));
+    const selection = bench.selection.length ? last.scene.filter((n) => bench.selection.includes(n.id) || !old.has(n.id)).map((n) => n.id) : [];
+    const next = await say({ prompt: r.say, scene: last.scene, selection, last: 'preview' });
     const { turns, commands, reply, scene, fault } = next;
     replies.push({ say: r.say, checks: measured(r.check, next, scene, JSON.stringify(last.scene)), turns, commands, reply, scene, ...(fault ? { fault } : {}) });
     last = next;

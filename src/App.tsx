@@ -9,7 +9,6 @@ import {
   cancelLoopMotors,
   cancelMate,
   cancelPlacing,
-  closeAssistant,
   stopAssistant,
   clearMeasure,
   copySelected,
@@ -141,7 +140,6 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
     else if (s.joint) selectJoint(null);
     else if (s.sensor) selectSensor(null);
     else if (s.checks && !s.selection.length && !s.joints.length) showChecks(false);
-    else if (s.ai && !s.selection.length) closeAssistant();
     else select([]);
   },
 
@@ -292,7 +290,7 @@ export default function App() {
 
   // The panels of the mating gear and of the array open over the plate where, on a narrow window, the inspector
   // lies: it is put away for them, or they would open behind it and nothing would seem to have happened.
-  const besidePlate = useEditor((s) => s.mating !== null || s.arraying || s.ai !== null);
+  const besidePlate = useEditor((s) => s.mating !== null || s.arraying);
   useEffect(() => {
     if (besidePlate && narrowWindow() && getState().prefs.rightPanel) setPrefs({ rightPanel: false });
   }, [besidePlate]);

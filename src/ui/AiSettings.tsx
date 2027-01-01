@@ -1,7 +1,7 @@
-// The assistant's settings: whose model is asked, which one, and the key to the user's own account there. The key is
+// The assistant's settings: whose model is asked, what becomes of what it is sent, and the key to the user's own account there. The key is
 // typed here and handed on; it is never shown again, only whether there is one.
 import { useEffect, useId, useState } from 'react';
-import { MODELS, SERVICES } from '../ai/providers';
+import { SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
 import { asError } from '../errors';
 import { tr } from '../i18n';
@@ -77,19 +77,6 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
               {SERVICES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon />
-          </span>
-        </div>
-        <div className="field inline">
-          <label htmlFor={`${id}-m`}>{tr('Model')}</label>
-          <span className="chip select wide">
-            <select id={`${id}-m`} value={model.id} onChange={(e) => setAssistant({ model: MODELS.find((m) => m.id === e.target.value) })}>
-              {MODELS.filter((m) => m.service === ai.service).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
                 </option>
               ))}
             </select>
