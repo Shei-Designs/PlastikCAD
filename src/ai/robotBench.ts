@@ -27,13 +27,18 @@ import { Bench, Wrong, number, round, rounded, vec } from './bench';
 import type { Args } from './bench';
 import { ROBOT_CONTROLS } from './controls';
 import { clashes, picture } from './review';
+import type { Clash } from './review';
 import type { Rig } from './types';
 import { MARKS, VIEWS } from './views';
 
 const TYPES: JointType[] = ['fixed', 'revolute', 'continuous', 'prismatic'];
 /** Up to this many links or joints are described in full, and past that in a line each, up to `MOST_LINES`. */
 const IN_FULL = 12;
+/** Said of links that overlap where they are joined: models otherwise narrow limits and move joints until nothing touches. */
+export const HINGED = 'Links that are joined often overlap a little at their joint as they turn, and a simulation lets them: no reason to narrow limits or to move a joint off its axle.';
 const MOST_LINES = 150;
+/** Whether two links only meet where they are joined: no more than a corner of the smaller one is in the other. */
+export const atHinge = (robot: Robot, { pair: [a, b], share }: Clash): boolean => share < 0.12 && Boolean(jointBetween(robot, a, b));
 const LINK_COLUMNS = 'id | name | kind | min x, y, z | size x, y, z | grams | collides as';
 const JOINT_COLUMNS = 'id | name | type | parent | child | at x, y, z | axis x, y, z | lower to upper | motor';
 
@@ -337,15 +342,17 @@ export class RobotBench extends Bench {
     if (given(args.start)) out.start = number(args.start, 'start') || undefined;
     if (given(args.command)) out.command = oneOf(args.command, ['position', 'torque'], 'command') === 'torque' ? 'torque' : undefined;
     if (given(args.motor)) {
-      if (type === 'fixed') throw new Wrong('a fixed joint has no motor');
       const id = oneOf(args.motor, ['fitted', 'none', ...MOTORS.map((m) => m.id)], 'motor');
       // A passive joint starts where its loop puts it, and is sent nothing.
-      if (id === 'none') Object.assign(out, { passive: true, motor: undefined, start: undefined, command: undefined });
+      if (type === 'fixed') {
+        if (motorOf(id)) throw new Wrong('a fixed joint has no motor');
+      } else if (id === 'none') Object.assign(out, { passive: true, motor: undefined, start: undefined, command: undefined });
       else {
         if (j.passive) out.passive = undefined;
         const figures = id === 'fitted' ? { motor: undefined, ...jointFit(this.robot, this.whole, { ...j, type, passive: undefined }, (n) => this.grams(this.robot, n)) } : motorFigures(motorOf(id)!);
         for (const [key, v] of Object.entries(figures)) if (key === 'motor' || !given(args[key])) Object.assign(out, { [key]: v });
-        if (given(args.effort) || given(args.velocity) || given(args.damping)) out.motor = undefined;
+        // Figures given along with a motor are its own said again, or make it one of the user's.
+        if (['effort', 'velocity', 'damping'].some((key) => given(args[key]) && Math.abs(Number(args[key]) - Number(Object.entries(figures).find(([k]) => k === key)?.[1])) > 0.01 * Number(args[key]))) out.motor = undefined;
       }
     }
     if (given(args.follows)) {
@@ -494,9 +501,9 @@ export class RobotBench extends Bench {
           }
         }
         if (given(args.faces)) {
-          if (this.robot.drive) throw new Wrong('a robot with a drive faces the way its wheels say: give the wheels their roles instead');
           const faces = { '+x': [1, 0, 0], '-x': [-1, 0, 0], '+y': [0, 1, 0], '-y': [0, -1, 0] }[oneOf(args.faces, ['+x', '-x', '+y', '-y'], 'faces')] as Vec3;
-          this.robot = { ...this.robot, faces };
+          if (!this.robot.drive) this.robot = { ...this.robot, faces };
+          else if (String(robotForward(this.robot, new Map(this.whole.map((n) => [n.id, n])))) !== String(faces)) throw new Wrong('a robot with a drive faces the way its wheels say, and by their roles that is another: left and right are as seen from behind the robot');
         }
         const { base_link, base, faces, drive, controllers } = JSON.parse(this.context()) as Record<string, unknown>;
         return { base_link, base, faces, drive, controllers, ...(this.robot.drive && !this.only ? { roles: this.robot.drive.roles } : {}) };
@@ -586,14 +593,18 @@ export class RobotBench extends Bench {
     const posed = posedScene(this.whole, solved.frames);
     const now = new Map(posed.map((n) => [n.id, n]));
     const moved = this.scene.filter((n) => JSON.stringify(now.get(n.id)) !== JSON.stringify(n));
-    const before = new Set(clashes(this, this.whole).map((c) => c.join()));
+    const before = new Set(clashes(this, this.whole).map((c) => c.pair.join()));
     const names = (id: string): string => this.scene.find((n) => n.id === id)?.name ?? 'a link that is not shown';
-    const into = clashes(this, posed).filter((c) => !before.has(c.join()) && c.some((id) => this.scene.some((n) => n.id === id)));
+    const into = clashes(this, posed).filter((c) => !before.has(c.pair.join()) && c.pair.some((id) => this.scene.some((n) => n.id === id)));
+    const hinged = into.filter((c) => atHinge(this.robot, c));
+    const hit = into.filter((c) => !hinged.includes(c));
+    const pairs = (all: typeof into): string[] => all.slice(0, 20).map(({ pair: [a, b] }) => `${names(a)} and ${names(b)}`);
     const shown = this.scene.map((n) => now.get(n.id)!);
     this.sight = picture(this.drawn(shown));
     return {
       moved: moved.slice(0, 30).map((n) => ({ link: n.name, middle_from: rounded(boundsCenter(this.boundsOf(n))), middle_to: rounded(boundsCenter(this.boundsOf(now.get(n.id)!))) })),
-      ...(into.length ? { runs_into: into.slice(0, 20).map(([a, b]) => `${names(a)} and ${names(b)}`) } : { runs_into: 'nothing it was clear of before' }),
+      runs_into: hit.length ? pairs(hit) : 'nothing it was clear of before',
+      ...(hinged.length ? { meet_at_their_hinge: { links: pairs(hinged), note: HINGED } } : {}),
       ...(solved.closed ? {} : { loops: `do not close: off by ${round(solved.error)} mm` }),
       ...(past.length ? { past_limits: past } : {}),
       note: 'For a look only: the robot is as it was.',

@@ -93,7 +93,7 @@ How to work
 - Find where a joint goes from the links: the middle of an axle, a bore or a pin inside one (round_parts), or where the two meet. Where the names and boxes leave it open, look with view before you choose. Use at_middle_of rather than coordinates you worked out.
 - Names tell what links are; check them against where they stand.
 - After you have set up joints, move the ones whose way matters with try_joints and look at the picture: does the knee bend the right way, does the gripper close?
-- Limits: choose ones the links can reach without running into each other, and say which you chose.
+- Limits: where the user gives none, choose as wide a range as such a robot would have and as its links can turn without running into others, and say which you chose. That two joined links overlap at their hinge is normal: do not narrow the limits for it, nor move a joint off its axle.
 - Motors: when the user names one, take it from the list. When it is not in the list, set effort and velocity from its published figures and say so. When no motor is named, leave it "fitted" and do not invent one.
 - Masses: a weight is for the user to give, or for a bought part whose published weight you know (say which). Otherwise choose the material. Do not invent weights.
 - Collisions: cylinder for wheels, sphere for ball feet, box for plain bodies, hull for most others, pieces for what is hollow or forked. Exact meshes are slow.

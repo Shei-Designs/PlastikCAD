@@ -12,6 +12,12 @@ refresh() {
   sudo timeout 240 apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
 }
 
+# The image also lists Microsoft's packages, of which no job installs any, and that host turns runners away
+# at times (429 Too Many Requests): left out, so that it cannot fail a job. apt passes over other endings.
+for list in $(grep -ls 'packages\.microsoft\.com' /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources); do
+  sudo mv "$list" "$list.disabled"
+done
+
 if refresh; then
   exit 0
 fi
