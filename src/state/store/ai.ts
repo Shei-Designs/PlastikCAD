@@ -18,7 +18,7 @@ import { holdsKey, withoutKeys } from '../../secrets';
 import { linkNodes, pruned, robotOf, wholeRobot } from '../../robot/model';
 import type { Robot } from '../../robot/types';
 import { Cancelled } from '../../worker/client';
-import { chatsOf, deleteChat, keepChat, newChat } from '../chats';
+import { chatsOf, deleteChat, deleteChats, keepChat, newChat } from '../chats';
 import type { ChatLog, Message } from '../chats';
 import { geometry } from '../geometry';
 import { commit, getState, set, setPrefs, subscribe } from './core';
@@ -51,8 +51,8 @@ export interface AiState {
   made: string[];
   /** The controls of the app it points at. */
   shown: string[];
-  /** Whether there is a key for the service chosen; null until that is known. */
-  key: boolean | null;
+  /** The services there is a key for; null until that is known. */
+  keys: Service[] | null;
 }
 
 /** What a request starts from, and goes back to when it comes to nothing. */
@@ -108,25 +108,48 @@ export function chosenModel(ai = getState().prefs.ai, service: Service = ai.serv
   return MODELS.find((m) => m.service === service && m.id === ai.models[service]) ?? MODELS.find((m) => m.service === service)!;
 }
 
-/** Looks whether there is a key for the service chosen. */
-export async function checkKey(): Promise<void> {
-  const { service } = getState().prefs.ai;
-  const there = await assistant()
-    .hasKey(service)
-    .catch(() => false);
-  if (getState().prefs.ai.service === service) patch({ key: there });
+let lastCheck = 0;
+/** Looks which services there is a key for. */
+export async function checkKeys(): Promise<void> {
+  const mine = ++lastCheck;
+  const there = await Promise.all(SERVICES.map(({ id }) => assistant().hasKey(id).catch(() => false)));
+  if (mine !== lastCheck) return;
+  patch({ keys: SERVICES.filter((_, i) => there[i]).map((s) => s.id) });
+  pickFor();
+}
+
+/** The model a chat is with: the one picked for it, or the one that answered last. */
+export function modelOf(chat: ChatLog): Model | undefined {
+  const name = answeredBy(chat);
+  return MODELS.find((m) => m.id === chat.model) ?? MODELS.find((m) => m.name === name);
+}
+const answeredBy = (chat: ChatLog): string | undefined => chat.messages.reduce<string | undefined>((name, m) => m.model ?? name, undefined);
+
+/** Whether the model picked has to be sent the chat on show anew, as another one had it so far. */
+export function reloads(s: EditorState): boolean {
+  const by = s.ai && answeredBy(s.ai.chat);
+  return Boolean(by) && by !== chosenModel(s.prefs.ai).name;
+}
+
+/** Picks the model of the chat on show where there is a key for it, or else one that there is a key for. */
+function pickFor(): void {
+  const { ai, prefs } = getState();
+  if (!ai?.keys?.length) return;
+  const own = modelOf(ai.chat);
+  if (own && ai.keys.includes(own.service)) setPrefs({ ai: { service: own.service, models: { ...prefs.ai.models, [own.service]: own.id } } });
+  else if (!ai.keys.includes(prefs.ai.service)) setPrefs({ ai: { ...prefs.ai, service: ai.keys[0] } });
 }
 
 /** Keeps the key of a service. False when it lasts only until the app closes, for want of a keychain. */
 export async function setKey(service: Service, key: string): Promise<boolean> {
   const kept = await assistant().setKey(service, key);
-  await checkKey();
+  await checkKeys();
   return kept;
 }
 
 export async function removeKey(service: Service): Promise<void> {
   await assistant().removeKey(service);
-  await checkKey();
+  await checkKeys();
 }
 
 /** The chat about a design that was last on, or a new one. */
@@ -136,8 +159,8 @@ const lastChat = (project: string): ChatLog => chatsOf(project)[0] ?? newChat(pr
 export function showAssistant(on: boolean): void {
   const s = getState();
   if (!on || s.ai) return set({ assistant: on });
-  set({ assistant: true, ai: { ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '', key: null } });
-  void checkKey();
+  set({ assistant: true, ai: { ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '', keys: null } });
+  void checkKeys();
 }
 
 /** Calls off what is under way. */
@@ -161,7 +184,8 @@ subscribe(() => {
   if (s.ai.chat.project !== s.doc.id) {
     halt();
     base = null;
-    return patch({ ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '' });
+    patch({ ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '' });
+    return pickFor();
   }
   if (!base || (s.doc.scene === base.scene && s.doc.robot === base.robot && s.epoch === base.epoch)) return;
   const words = run?.words ?? '';
@@ -183,7 +207,7 @@ function inWords(e: unknown, model: Model): string {
     case 'credit':
       return tr('Your account at {service} has no credit left.', { service });
     case 'model':
-      return tr('{service} does not offer {model} to your account. Pick another model in the settings.', { service, model: model.name });
+      return tr('{service} does not offer {model} to your account. Pick another model.', { service, model: model.name });
     case 'busy':
       return tr('{service} is busy, or your limit there is reached. Try again in a moment.', { service });
     case 'down':
@@ -298,7 +322,7 @@ export async function askAssistant(typed: string): Promise<void> {
   const me: Run = { stop: new AbortController(), inWorker: false, answer: null, words, before: { phase, chat, notes, preview, changed, robot: offered, joints, made }, cost: 0 };
   run = me;
   const conversation = conversationWith(model, chat, robots);
-  set({ aligning: null, measuring: null, edging: null, repairing: null, ...(robots ? { pose: null } : {}), ai: { ...ai, phase: 'working', step: 'thinking', chat: plus(chat, { by: 'user', text: words }), draft: '', wrong: '', shown: [] } });
+  set({ aligning: null, measuring: null, edging: null, repairing: null, ...(robots ? { pose: null } : {}), ai: { ...ai, phase: 'working', step: 'thinking', chat: { ...plus(chat, { by: 'user', text: words }), model: model.id }, draft: '', wrong: '', shown: [] } });
 
   const old = new Set(on.scene.map((n) => n.id));
   // A reply is about what the request was about, and what was made since.
@@ -348,10 +372,12 @@ export async function askAssistant(typed: string): Promise<void> {
 /** Back to how things stood before the request under way, with its words in the box to say them better. */
 function goBack(wrong = ''): void {
   const me = run;
+  const { ai } = getState();
   halt();
-  if (!me) return;
+  if (!me || !ai) return;
   if (me.before.phase === 'idle') base = null;
-  patch({ ...STILL, ...me.before, draft: me.words, wrong });
+  // The model may have been changed meanwhile.
+  patch({ ...STILL, ...me.before, chat: { ...me.before.chat, model: ai.chat.model }, draft: me.words, wrong });
 }
 
 /** Answers what the model asked. */
@@ -375,10 +401,13 @@ function pickedIn(s: EditorState): { joints: string[]; sensors: string[] } {
   return { joints: s.joints.length ? s.joints : s.joint ? [s.joint] : [], sensors: s.sensor ? [s.sensor] : [] };
 }
 
-/** How many things a request made now is about; 0 for all there is. */
-export function askedAbout(s: EditorState): number {
+/** What a request made now is about, by name; nothing when it is about all there is. */
+export function askedAbout(s: EditorState): string[] {
   const { joints, sensors } = pickedIn(s);
-  return joints.length + sensors.length + (s.robot ? linkNodes(s.doc.scene).filter((n) => s.selection.includes(n.id)).length : s.selection.length);
+  const robot = s.robot ? robotOf(s.doc) : null;
+  const nodes = s.robot ? linkNodes(s.doc.scene) : s.doc.scene;
+  const has = <T extends { id: string; name: string }>(all: T[] = [], ids: string[]): string[] => all.filter((x) => ids.includes(x.id)).map((x) => x.name);
+  return [...has(robot?.joints, joints), ...has(robot?.sensors, sensors), ...has(nodes, s.selection)];
 }
 
 /** Up to so many names are written out in a line of what is different. */
@@ -455,6 +484,7 @@ export function openChat(chat?: ChatLog): void {
   const s = getState();
   if (!s.ai || s.ai.phase !== 'idle') return;
   patch({ ...STILL, chat: chat ?? newChat(s.doc.id), draft: '' });
+  pickFor();
 }
 
 /** Deletes a chat; the one on show gives way to a new one. */
@@ -463,12 +493,22 @@ export function forgetChat(id: string): void {
   if (getState().ai?.chat.id === id) openChat();
 }
 
-/** Picks the service asked, or the model at one. */
+/** Deletes every chat about this design. */
+export function clearChats(): void {
+  const { ai, doc } = getState();
+  if (ai?.phase !== 'idle') return;
+  deleteChats(doc.id);
+  openChat();
+}
+
+/** Picks the service asked, or the model at one, for the chat on show and those begun after it. */
 export function setAssistant(next: { service?: Service; model?: Model }): void {
   const { ai } = getState().prefs;
-  const service = next.service ?? ai.service;
-  setPrefs({ ai: { service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
-  if (service === ai.service) return;
-  patch({ key: null });
-  void checkKey();
+  setPrefs({ ai: { service: next.model?.service ?? next.service ?? ai.service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
+  const now = getState().ai;
+  if (!now) return;
+  const chat = { ...now.chat, model: chosenModel().id };
+  patch({ chat });
+  // What is under way is kept once it is answered.
+  if (now.phase === 'idle' || now.phase === 'preview') keepChat(chat);
 }

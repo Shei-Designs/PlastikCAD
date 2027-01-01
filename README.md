@@ -892,12 +892,15 @@ plate and lists what is different. With links, joints or a sensor selected it
 changes those alone. It does not touch the objects themselves there, and the
 test drive and the export stay yours to start.
 
-The provider and the model are at the top of the tab, each answer says about
-what it cost, and the chats about a design are kept on your computer, to go on
-with later.
+The box you write in shows what goes along (the workspace, or the objects
+selected) and the provider and model, which you can change at any time; within a
+chat that loads the chat again, at extra cost. Each answer says about what it
+cost. **History** has the chats about the design, kept on your computer, to go
+on with or delete.
 
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
-DeepSeek, who bill you for it: pick one and paste an API key in its settings.
+DeepSeek, who bill you for it: **Add API key**, and paste one. Only providers
+with a key are offered in the chat.
 What is sent, to whom, and how the key is kept is in
 [PRIVACY.md](PRIVACY.md).
 

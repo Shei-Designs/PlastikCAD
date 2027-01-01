@@ -1,11 +1,11 @@
-// The assistant's settings: whose model is asked, what becomes of what it is sent, and the key to the user's own account there. The key is
+// The assistant's settings: the services it can be connected to, what becomes of what it is sent, and the key to the user's own account there. The key is
 // typed here and handed on; it is never shown again, only whether there is one.
 import { useEffect, useId, useState } from 'react';
 import { SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
 import { asError } from '../errors';
 import { tr } from '../i18n';
-import { chosenModel, removeKey, serviceName, setAssistant, setKey, useEditor, spentSoFar } from '../state/store';
+import { chosenModel, removeKey, serviceName, setKey, useEditor, spentSoFar } from '../state/store';
 import { assistant } from '../platform';
 import { AiSent } from './AiSent';
 import { dollars } from './dollars';
@@ -26,18 +26,26 @@ const TERMS: Record<Service, string> = {
 
 export function AiSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ai = useEditor((s) => s.prefs.ai);
-  const there = useEditor((s) => s.ai?.key ?? null);
+  const keys = useEditor((s) => s.ai?.keys);
+  // Whose key is looked at, which changes nothing about the chat.
+  const [at, setAt] = useState<Service>(ai.service);
+  const there = keys?.includes(at);
   const [typed, setTyped] = useState('');
   const [sent, setSent] = useState(false);
   const [note, setNote] = useState<{ text: string; wrong?: boolean } | null>(null);
   const id = useId();
-  const model = chosenModel(ai);
-  const service = serviceName(ai.service);
+  const model = chosenModel(ai, at);
+  const service = serviceName(at);
   // What was typed for one service is not for another, and is not left lying in a closed box.
   useEffect(() => {
     setTyped('');
     setNote(null);
-  }, [ai.service, open]);
+  }, [at, open]);
+  useEffect(() => {
+    if (open) setAt(ai.service);
+    // Only as it opens: a key that is added may change what the chat is with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const change = async (what: () => Promise<{ text: string } | null>): Promise<void> => {
     try {
@@ -52,12 +60,12 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
     const key = typed.trim();
     if (!key) return;
     if (/[^\x21-\x7e]/.test(key)) return setNote({ text: tr('This is not a key: it has spaces or accents in it.'), wrong: true });
-    void change(async () => ({ text: (await setKey(ai.service, key)) ? tr('Key saved in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
+    void change(async () => ({ text: (await setKey(at, key)) ? tr('Key saved in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
   };
 
   const visit = (page: 'keys' | 'privacy') => (): void =>
     void assistant()
-      .openPage(ai.service, page)
+      .openPage(at, page)
       .catch((e: unknown) => setNote({ text: asError(e).message, wrong: true }));
 
   return (
@@ -73,7 +81,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
         <div className="field inline">
           <label htmlFor={`${id}-s`}>{tr('Provider')}</label>
           <span className="chip select wide">
-            <select id={`${id}-s`} value={ai.service} onChange={(e) => setAssistant({ service: e.target.value as Service })}>
+            <select id={`${id}-s`} value={at} onChange={(e) => setAt(e.target.value as Service)}>
               {SERVICES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -91,7 +99,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
               {tr('Save')}
             </button>
             {there && (
-              <button type="button" className="chip danger" onClick={() => void change(async () => (await removeKey(ai.service), { text: tr('Key removed.') }))}>
+              <button type="button" className="chip danger" onClick={() => void change(async () => (await removeKey(at), { text: tr('Key removed.') }))}>
                 {tr('Remove')}
               </button>
             )}
@@ -106,7 +114,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           {model.blind
             ? tr('Sends each request and a description of the objects selected, or of the design if none is, to {service}.', { service })
             : tr('Sends each request, with a description and pictures of the objects selected, or of the design if none is, to {service}.', { service })}{' '}
-          {TERMS[ai.service]} {tr('{service} bills your account for it.', { service })}
+          {TERMS[at]} {tr('{service} bills your account for it.', { service })}
         </p>
         <p>{tr('Nothing goes to the makers of this app. The key is kept in the system keychain and sent to {service} alone.', { service })}</p>
         {spentSoFar() > 0 && <p>{tr('Spent since the app started: {amount}', { amount: dollars(spentSoFar()) })}</p>}

@@ -211,7 +211,7 @@ export {
 export {
   exportDesign,
 } from './store/exporting';
-export { showAssistant, askedAbout, setDraft, openChat, forgetChat, askAssistant, answerAssistant, stopAssistant, acceptAnswer, discardAnswer, assistantHolds, chosenModel, serviceName, setAssistant, setKey, removeKey, lastSent, spentSoFar } from './store/ai';
+export { showAssistant, askedAbout, setDraft, openChat, forgetChat, clearChats, modelOf, reloads, askAssistant, answerAssistant, stopAssistant, acceptAnswer, discardAnswer, assistantHolds, chosenModel, serviceName, setAssistant, setKey, removeKey, lastSent, spentSoFar } from './store/ai';
 export type { AiState } from './store/ai';
 export { repairObjects, findHoles, showHole, leaveHole, fillHole, stopFilling } from './store/repairing';
 export { startEdging, stopEdging, findEdges, linesOfSets, pickEdge, pickAllEdges, allPicked, setEdges, removeEdges, sharpen } from './store/edges';

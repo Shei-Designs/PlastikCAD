@@ -19,6 +19,10 @@ type Win = { __standIn: StandIn; __plastikcadAssistant: unknown };
 
 const panel = (page: Page): Locator => page.getByRole('region', { name: 'Assistant', exact: true });
 const opener = (page: Page): Locator => page.locator('.inspector').getByRole('tab', { name: 'Assistant' });
+/** Whose model is asked, in the box. */
+const provider = (page: Page): Locator => panel(page).locator('.ai-box').getByLabel('Provider');
+const model = (page: Page): Locator => panel(page).locator('.ai-box').getByLabel('Model');
+const context = (page: Page): Locator => panel(page).getByRole('list', { name: 'Context' }).getByRole('listitem');
 const request = (page: Page): Locator => panel(page).getByLabel('Request');
 
 /** Puts the stand-in in the page before the app loads, with a key for the first service or none. */
@@ -84,7 +88,7 @@ test.describe('the assistant', () => {
       await expect(panel(page)).toHaveCount(0);
       await opener(page).click();
       await expect(request(page)).toHaveValue('A box of');
-      await expect(panel(page)).toContainText('Sends and changes only the object selected.');
+      await expect(context(page)).toHaveText(['Box']);
     });
 
     test('shows what it made beside the design, and Accept puts it there in one step @mouse', async ({ page, errors }) => {
@@ -119,7 +123,7 @@ test.describe('the assistant', () => {
       const [other, mine] = await store(page, (m) => m.getState().doc.scene.map((n) => n.id));
       await store(page, (m, id) => m.select([id]), mine);
       await opener(page).click();
-      await expect(panel(page)).toContainText('Sends and changes only the object selected.');
+      await expect(context(page)).toHaveText(['Cylinder']);
       await answers(page, [gives('remove', { ids: [other] }), gives('change', { ids: [mine], size: [5, 5, 5] }), says('Done.'), says('Smaller.')]);
       await request(page).fill('Smaller');
       await request(page).press('Enter');
@@ -129,7 +133,7 @@ test.describe('the assistant', () => {
       expect(sent[0].body).not.toContain(other);
       expect(sent[0].body).toContain('1 more in the design is not shown');
       await store(page, (m) => m.select([]));
-      await expect(panel(page)).toContainText('Works on the whole design.');
+      await expect(context(page)).toHaveText(['Workspace']);
     });
 
     test('Discard leaves the design as it was @mouse', async ({ page }) => {
@@ -186,7 +190,7 @@ test.describe('the assistant', () => {
       await expect(panel(page).getByRole('log')).toContainText('· Accepted');
       await store(page, (m) => m.undo());
       expect(await names(page)).toEqual([]);
-      await panel(page).getByRole('button', { name: 'API key and data…' }).click();
+      await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
       await expect(page.getByRole('dialog', { name: 'Assistant settings' })).toContainText('Spent since the app started: less than');
       expect(errors).toEqual([]);
     });
@@ -291,11 +295,15 @@ test.describe('the assistant', () => {
       await answers(page, [says('Forty two.')]);
       await ask(page, 'How many?');
       await expect(panel(page).getByRole('log')).toContainText('Forty two.');
-      await panel(page).getByLabel('Model').selectOption('Claude Haiku 5.5');
+      const warning = panel(page).getByText("reloads this chat's context");
+      await expect(warning).toHaveCount(0);
+      await model(page).selectOption('Claude Haiku 5.5');
+      await expect(warning).toBeVisible();
       await answers(page, [says('Still so.')]);
       await request(page).fill('Sure?');
       await request(page).press('Enter');
       await expect(panel(page).getByRole('log')).toContainText('Still so.');
+      await expect(warning).toHaveCount(0);
       const [, second] = (await standing(page)).sent;
       expect(second.model).toBe('claude-haiku-5-5');
       expect(second.body).toContain('Earlier in this conversation');
@@ -315,19 +323,49 @@ test.describe('the assistant', () => {
       // The second was asked with nothing of the first.
       expect((await standing(page)).sent[1].body).not.toContain('First question');
 
-      const earlier = panel(page).getByRole('button', { name: 'Earlier chats' });
-      await earlier.click();
-      await page.getByRole('button', { name: /^First question/ }).click();
+      const history = panel(page).getByRole('tab', { name: 'History' });
+      const cards = page.locator('.ai-card');
+      await history.click();
+      await expect(cards).toHaveCount(2);
+      await expect(cards.filter({ hasText: 'First question' })).toContainText('Anthropic · Claude Sonnet 5.6');
+      await cards.getByRole('button', { name: /^First question/ }).click();
       await expect(log).toContainText('One.');
       await expect(log).not.toContainText('Two.');
-      await earlier.click();
-      await page.locator('.ai-chats li').filter({ hasText: 'First question' }).getByRole('button', { name: 'Delete chat' }).click();
-      await expect(page.locator('.ai-chats li')).toHaveCount(1);
+      await history.click();
+      await cards.filter({ hasText: 'First question' }).getByRole('button', { name: 'Delete chat' }).click();
+      await expect(cards).toHaveCount(1);
+
+      // All of them go, once that is confirmed.
+      page.once('dialog', (d) => void d.dismiss());
+      await panel(page).getByRole('button', { name: 'Clear history' }).click();
+      await expect(cards).toHaveCount(1);
+      page.once('dialog', (d) => void d.accept());
+      await panel(page).getByRole('button', { name: 'Clear history' }).click();
+      await expect(panel(page)).toContainText('No chats about this design yet.');
+      await panel(page).getByRole('tab', { name: 'Chat' }).click();
       await expect(log.getByRole('listitem')).toHaveCount(0);
 
       // Another design has chats of its own.
+      await answers(page, [says('Three.')]);
+      await request(page).fill('Third question');
+      await request(page).press('Enter');
+      await expect(log).toContainText('Three.');
       await store(page, (m) => m.startProject('Another'));
+      await expect(log.getByRole('listitem')).toHaveCount(0);
+      await history.click();
       await expect(panel(page)).toContainText('No chats about this design yet.');
+    });
+
+    test('lists what is selected, and past a few only how many @mouse', async ({ page }) => {
+      await opener(page).click();
+      await expect(context(page)).toHaveText(['Workspace']);
+      await store(page, (m) => {
+        for (let i = 0; i < 8; i++) m.addShape('box');
+        m.select(m.getState().doc.scene.slice(0, 2).map((n) => n.id));
+      });
+      await expect(context(page)).toHaveCount(2);
+      await store(page, (m) => m.select(m.getState().doc.scene.map((n) => n.id)));
+      await expect(context(page)).toHaveText(['8 objects selected']);
     });
 
     test.describe('in Robot mode', () => {
@@ -424,7 +462,7 @@ test.describe('the assistant', () => {
       await answers(page, [box('Slab'), says('A slab.'), says('A slab.')]);
       await ask(page, 'Make a slab');
       await panel(page).getByRole('button', { name: 'Discard' }).click();
-      await panel(page).getByRole('button', { name: 'API key and data…' }).click();
+      await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
       const settings = page.getByRole('dialog', { name: 'Assistant settings' });
       await settings.getByRole('button', { name: 'Data policy…' }).click();
       await settings.getByRole('button', { name: 'Get a key…' }).click();
@@ -444,12 +482,40 @@ test.describe('the assistant', () => {
     });
   });
 
+  test('offers the services there is a key for, and a chat goes on with its own @mouse', async ({ page }) => {
+    await standIn(page, { mistral: 'k', gemini: 'k' });
+    await openApp(page);
+    await opener(page).click();
+    await expect(provider(page).locator('option')).toHaveText(['Google', 'Mistral']);
+    await provider(page).selectOption('Mistral');
+    await expect(model(page).locator('option').first()).toContainText('Mistral');
+    const mistral = await model(page).inputValue();
+    // A chat of its own for each, as it is kept.
+    await store(page, (m) => m.openChat({ id: 'c1', project: m.getState().doc.id, at: 1, model: 'gemini-helium', messages: [{ by: 'user', text: 'Hello' }] }));
+    await expect(provider(page)).toHaveValue('gemini');
+    await expect(model(page)).toHaveValue('gemini-helium');
+    await store(page, (m, mistral) => m.openChat({ id: 'c2', project: m.getState().doc.id, at: 1, model: mistral, messages: [{ by: 'user', text: 'Hello' }] }), mistral);
+    await expect(provider(page)).toHaveValue('mistral');
+    // Looking at another service in the settings leaves the chat with its own. Without its key it goes on with another.
+    await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Assistant settings' });
+    await settings.getByLabel('Provider').selectOption('Anthropic');
+    await expect(provider(page)).toHaveValue('mistral');
+    await settings.getByLabel('Provider').selectOption('Mistral');
+    await settings.getByRole('button', { name: 'Remove' }).click();
+    await expect(provider(page).locator('option')).toHaveText(['Google']);
+  });
+
   test('asks for a key first, and never shows it again @mouse', async ({ page }) => {
     await standIn(page, {});
     await openApp(page);
     await opener(page).click();
+    await expect(panel(page)).toContainText('To use AI features, connect a service provider to the app.');
     await expect(request(page)).toHaveCount(0);
-    await panel(page).getByRole('button', { name: 'Add a key…' }).click();
+    await expect(panel(page).getByRole('combobox')).toHaveCount(0);
+    await expect(panel(page).getByRole('tab')).toHaveCount(0);
+    await expect(panel(page).getByRole('button', { name: 'Assistant settings' })).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Add API key' }).click();
     const settings = page.getByRole('dialog', { name: 'Assistant settings' });
     await settings.getByLabel('Provider').selectOption('Mistral');
     await expect(settings).toContainText('to Mistral.');
@@ -461,6 +527,7 @@ test.describe('the assistant', () => {
     expect((await standing(page)).keys).toEqual({ mistral: 'secret-1' });
     await settings.getByRole('button', { name: 'Close' }).click();
     await expect(request(page)).toBeVisible();
+    await expect(provider(page)).toHaveValue('mistral');
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('secret-1');
   });
 });
