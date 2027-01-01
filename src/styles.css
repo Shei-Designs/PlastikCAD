@@ -1120,6 +1120,29 @@ ul {
   height: 36px;
 }
 
+.ai-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-sent {
+  width: min(760px, calc(100vw - 32px));
+}
+.ai-sent img {
+  align-self: center;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: var(--radius-sm, 6px);
+}
+.ai-sent pre {
+  max-height: 45vh;
+  margin: 0;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .ai-key {
   display: flex;
   flex-direction: column;

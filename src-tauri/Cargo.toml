@@ -56,6 +56,8 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "async-
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 # The cryptography behind that TLS, which a client does not start without; the updater puts the same in place when it looks for a version.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Wipes a key from memory when the app is done with it. Already built: the TLS uses it.
+zeroize = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The session's message bus, asked whether a keychain answers on it before one is waited for (see `keychain_answers`).

@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && node tools/checkWorkerChunks.mjs",
+    "build": "tsc && vite build && node tools/checkWorkerChunks.mjs && node tools/checkSecrets.mjs dist",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",

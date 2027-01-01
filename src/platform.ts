@@ -46,6 +46,8 @@ interface Assistant {
   removeKey: (service: Service) => Promise<void>;
   hasKey: (service: Service) => Promise<boolean>;
   request: (id: number, service: Service, model: string, body: string) => Promise<Answer>;
+  /** Opens one of the service's own pages in the browser: where its keys are made, or what it does with what it is sent. */
+  openPage: (service: Service, page: 'keys' | 'privacy') => Promise<void>;
   /** Calls a request off; it is then answered with nothing. */
   cancel: (id: number) => Promise<void>;
 }
@@ -56,6 +58,7 @@ const native: Assistant = {
   removeKey: (service) => command('ai_remove_key', { service }),
   hasKey: (service) => command('ai_has_key', { service }),
   request: (id, service, model, body) => command('ai_request', { id, service, model, body }),
+  openPage: (service, page) => command('ai_open_page', { service, page }),
   cancel: (id) => command('ai_cancel', { id }),
 };
 export const assistant = (): Assistant => standIn() ?? native;

@@ -655,7 +655,7 @@ fn opened_files(app: AppHandle) -> Vec<String> {
     std::mem::take(&mut *app.state::<Opened>().0.lock().unwrap())
 }
 
-/// What the app keeps in the system's keychain goes under its own name there; the one thing it keeps is the Google sign-in.
+/// What the app keeps in the system's keychain goes under its own name there; the Google sign-in, and the keys of the assistant (see ai.rs).
 #[cfg(desktop)]
 const KEYCHAIN_SERVICE: &str = "com.sheidesigns.plastikcad";
 #[cfg(desktop)]
@@ -863,7 +863,9 @@ pub fn run() {
             #[cfg(desktop)]
             ai::ai_request,
             #[cfg(desktop)]
-            ai::ai_cancel
+            ai::ai_cancel,
+            #[cfg(desktop)]
+            ai::ai_open_page
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
