@@ -127,6 +127,65 @@ test.describe('the assistant', () => {
       await expect(request(page)).toHaveValue('Smaller');
     });
 
+    test('a reply changes the preview, and one that fails or is called off leaves it as it was @mouse', async ({ page, errors }) => {
+      const made = (): Promise<string[]> => store(page, (m) => (m.getState().ai?.preview ?? []).map((n) => n.name));
+      const reply = panel(page).getByRole('textbox', { name: 'Reply' });
+      await answers(page, [box('Plate'), says('Done.'), says('A plate.')]);
+      await ask(page, 'A plate');
+      await expect(panel(page)).toContainText('Cost: less than $0.01');
+      await expect(panel(page).getByRole('button', { name: 'Reply' })).toBeDisabled();
+
+      // It fails halfway: the preview stands, and so do the words.
+      await answers(page, [box('Lost'), { status: 0, wait: null, text: 'connection refused' }]);
+      await reply.fill('And a peg');
+      await reply.press('Enter');
+      await expect(panel(page).getByRole('alert')).toContainText('No answer from Anthropic');
+      await expect(reply).toHaveValue('And a peg');
+      expect(await made()).toEqual(['Plate']);
+      // It is called off: the same.
+      await answers(page, ['never']);
+      await reply.press('Enter');
+      await expect.poll(async () => (await standing(page)).sent.length).toBe(6);
+      await panel(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(reply).toHaveValue('And a peg');
+      await expect(panel(page).getByRole('alert')).toHaveCount(0);
+      expect(await made()).toEqual(['Plate']);
+
+      await answers(page, [box('Peg'), says('Done.'), says('A plate and a peg.')]);
+      await reply.press('Enter');
+      await expect(panel(page)).toContainText('A plate and a peg.');
+      await expect(reply).toHaveValue('');
+      expect(await made()).toEqual(['Plate', 'Peg']);
+      const { sent } = await standing(page);
+      // The conversation goes along, without what came to nothing.
+      expect(sent[6].body).toContain('The request: A plate');
+      expect(sent[6].body).toContain('replies: And a peg');
+      expect(sent[6].body).not.toContain('Lost');
+
+      expect(await names(page)).toEqual([]);
+      await panel(page).getByRole('button', { name: 'Accept' }).click();
+      expect(await names(page)).toEqual(['Plate', 'Peg']);
+      await expect(panel(page)).toContainText('Last request: less than');
+      await store(page, (m) => m.undo());
+      expect(await names(page)).toEqual([]);
+      await panel(page).getByTitle('Sets the provider, the model and the key.').click();
+      await expect(page.getByRole('dialog', { name: 'Assistant settings' })).toContainText('Spent since the app started: less than');
+      expect(errors).toEqual([]);
+    });
+
+    test('a key pasted in a reply is not sent @mouse', async ({ page }) => {
+      const key = `sk-ant-${'Ab1_'.repeat(10)}`;
+      const reply = panel(page).getByRole('textbox', { name: 'Reply' });
+      await answers(page, [box('Plate'), says('Done.'), says('A plate.')]);
+      await ask(page, 'A plate');
+      await reply.fill(`Use ${key}`);
+      await reply.press('Enter');
+      await expect(panel(page).getByRole('alert')).toContainText('so it was not sent');
+      await expect(reply).toHaveValue('');
+      expect((await standing(page)).sent).toHaveLength(3);
+      await expect(panel(page).getByRole('button', { name: 'Accept' })).toBeVisible();
+    });
+
     test('puts a question, with its options and room for another answer @mouse', async ({ page }) => {
       const question = gives('ask_user', { question: 'Which phone is it for?', options: ['Pixel 9', 'Another one'] });
       await answers(page, [question, question, says('Good to know.')]);

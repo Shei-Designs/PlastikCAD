@@ -27,7 +27,6 @@ interface Asking {
   scene: Scene;
   /** The objects it is about: nothing else is sent or changed. None for the whole design. */
   selection: string[];
-  prompt: string;
   /** The language the model writes to the user in, in English; the user's own when left out. */
   language?: string;
   /** Off, the model's first answer stands. */
@@ -35,6 +34,8 @@ interface Asking {
   /** Puts a question to the user; null when there is nobody to answer, which ends the request. */
   ask: (question: Question) => Promise<string | null>;
   onStep?: (step: Step) => void;
+  /** Told of the tokens of each answer as it comes, so that one called off later is counted too. */
+  onUsage?: (usage: Usage) => void;
 }
 
 export interface Review {
@@ -95,28 +96,76 @@ export function joined(whole: Scene, about: Set<string>, made: Scene): Scene {
   return at < 0 ? [...out, ...fresh] : [...out.slice(0, at), ...fresh, ...out.slice(at)];
 }
 
-/** Has a model work on the objects selected, and on those alone, or on the whole design when there are none. */
-export async function converse(a: Asking): Promise<Answered> {
-  const about = new Set(a.scene.filter((n) => a.selection.includes(n.id)).map((n) => n.id));
-  if (!about.size) return talk(a, []);
-  const scene = a.scene.filter((n) => about.has(n.id));
-  const done = await talk({ ...a, scene }, a.scene.filter((n) => !about.has(n.id)));
-  const whole = (made: Scene): Scene => (made === scene ? a.scene : joined(a.scene, about, made));
-  return { ...done, scene: whole(done.scene), ...(done.first ? { first: whole(done.first) } : {}) };
+/**
+ * A request and the replies to what came of it. A model works on the objects selected, and on those alone, or on the
+ * whole design when there are none; a reply carries on from the design it made.
+ *
+ * What `say` gives counts only once it is kept (`keep`): one that failed or was called off leaves no trace, and the next
+ * carries on from before it.
+ */
+export class Conversation {
+  private readonly about: Set<string>;
+  private readonly around: Scene;
+  /** What the request is about as it stands, and how much of the conversation led there. */
+  private scene: Scene;
+  private mark: number;
+  private said: string[] = [];
+  /** The last one was stopped halfway: the model has to be told how the design stands. */
+  private adrift = false;
+  private last: { prompt: string; scene: Scene; fault?: string } | null = null;
+
+  constructor(private readonly a: Asking) {
+    this.about = new Set(a.scene.filter((n) => a.selection.includes(n.id)).map((n) => n.id));
+    this.around = this.about.size ? a.scene.filter((n) => !this.about.has(n.id)) : [];
+    this.scene = this.about.size ? a.scene.filter((n) => this.about.has(n.id)) : a.scene;
+    this.mark = a.chat.mark();
+  }
+
+  async say(prompt: string): Promise<Answered> {
+    const { a, scene, around } = this;
+    a.chat.cut(this.mark);
+    this.last = null;
+    const language = a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : '';
+    a.onStep?.('thinking');
+    let words = '';
+    if (!this.said.length || this.adrift) {
+      const rest = around.length ? ` (${around.length} more in the design ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : '';
+      const said = this.said.length ? `The user asked: ${this.said.join('\nThen: ')}\n\nYou worked on that and were stopped before you were done. ` : '';
+      words = `${said}${this.about.size ? `The objects selected${rest}${this.said.length ? ' as they stand now' : ''}` : `The design${this.said.length ? ' as it stands now' : ''}`}: ${(await a.work({ do: 'describe', scene })).words}\n\n`;
+    }
+    const opening = this.said.length ? `${words}The user has seen a preview of what you made and replies: ${prompt}\n\nCarry on from the design as you left it: change what the reply asks for and keep the rest.${language}` : `${words}The request: ${prompt}${language}`;
+    const done = await talk({ ...a, scene, prompt: [...this.said, prompt].join('", then "') }, around, opening);
+    this.last = { prompt, scene: done.scene, ...(done.fault ? { fault: done.fault } : {}) };
+    const whole = (made: Scene): Scene => (!this.about.size ? made : made === scene && !this.said.length ? a.scene : joined(a.scene, this.about, made));
+    return { ...done, scene: whole(done.scene), ...(done.first ? { first: whole(done.first) } : {}) };
+  }
+
+  /** Takes what was said last for good: a reply carries on from it. */
+  keep(): void {
+    if (!this.last) return;
+    this.said.push(this.last.prompt);
+    this.scene = this.last.scene;
+    // Stopped halfway, commands are left that were never answered, which no service takes: the model is told anew instead.
+    this.adrift = this.last.fault !== undefined;
+    if (!this.adrift) this.mark = this.a.chat.mark();
+    this.last = null;
+  }
 }
 
-async function talk(a: Asking, around: Scene): Promise<Answered> {
+/** One request, without replies. */
+export const converse = (a: Asking & { prompt: string }): Promise<Answered> => new Conversation(a).say(a.prompt);
+
+async function talk(a: Asking & { prompt: string }, around: Scene, opening: string): Promise<Answered> {
   const out: Answered = { scene: a.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
   const step = (s: Step): void => a.onStep?.(s);
   const wanted = a.reviews !== false;
-  step('thinking');
-  const { words } = await a.work({ do: 'describe', scene: a.scene });
   let reviewed = a.scene;
   let answer = '';
-  let turn: Turn = await a.chat.ask(`${a.selection.length ? `The objects selected${around.length ? ` (${around.length} more in the design ${around.length === 1 ? 'is' : 'are'} not shown, and no command finds ${around.length === 1 ? 'it' : 'them'})` : ''}` : 'The design'}: ${words}\n\nThe request: ${a.prompt}${a.language ? `\n\nWrite to the user in ${a.language}, questions and their options too.` : ''}`);
+  let turn: Turn = await a.chat.ask(opening);
   for (;;) {
     out.turns++;
     for (const k of Object.keys(out.usage) as (keyof Usage)[]) out.usage[k] += turn.usage[k];
+    a.onUsage?.(turn.usage);
     out.reply = turn.text;
     if (turn.fault) {
       out.fault = turn.fault;

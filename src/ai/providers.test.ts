@@ -34,8 +34,9 @@ for (const { id: service } of SERVICES) {
     const chat = chatWith(MODELS.find((m) => m.service === service)!, async (to, _, body) => {
       expect(to).toBe(service);
       sent.push(body);
-      return { status: 200, wait: null, text: JSON.stringify(ANSWERS[service][sent.length - 1]) };
+      return { status: 200, wait: null, text: JSON.stringify(ANSWERS[service][Math.min(sent.length, 2) - 1]) };
     });
+    const start = chat.mark();
     const first = await chat.ask('Look.');
     expect(first.calls).toEqual([{ id: 'c1', name: 'look', args }]);
     expect(first.usage).toEqual({ input: 10, cached: 90, written: 0, output: 5 });
@@ -47,6 +48,11 @@ for (const { id: service } of SERVICES) {
     expect(sent[1]).toContain('a cube');
     expect(sent[1]).toContain('UE5H');
     expect(sent[0].includes('"view"')).toBe(true);
+    // Taken back to the start, nothing of it is sent again.
+    chat.cut(start);
+    await chat.ask('Anew.');
+    expect(sent[2]).toContain('Anew.');
+    expect(sent[2]).not.toMatch(/sealed|Look\.|a cube/);
   });
 }
 
