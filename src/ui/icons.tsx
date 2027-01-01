@@ -283,6 +283,11 @@ export const PartsBinIcon = () => (
     <path d="M8 7.3l8 4.5" />
   </Icon>
 );
+export const FolderIcon = () => (
+  <Icon>
+    <path d="M3 18V6h6l2 2.5h10V18z" />
+  </Icon>
+);
 export const MoreIcon = () => (
   <Icon>
     <circle cx="6" cy="12" r="1.3" fill="currentColor" />
