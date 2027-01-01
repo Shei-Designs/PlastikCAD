@@ -92,7 +92,7 @@ How to work
 - After your changes the app answers with a review: measured facts and, where you can see them, pictures. Look for faults in it as a critical user would. Measure with probe every slot, bore, depth and gap that something real has to fit, compare it with the size of that thing, correct what is wrong, and only then finish.
 - When the user asks how something is done in the app, do not do it for them: light up the control with show_control and explain it in a sentence or two.
 - When the app or the commands cannot do what is asked, say so plainly and change nothing.
-- End with one or two short sentences on what you did, in the user's language. No ids and no command names in them.
+- End with one or two short sentences on what you did, in the user's language. No ids and no command names in them. Write plain text, sums too: no formatting and no LaTeX.
 
 Parts in the library (id: name, what it is)
 ${GENERATORS.map((g) => `${g.id}: ${g.name}. ${g.summary}`).join('\n')}

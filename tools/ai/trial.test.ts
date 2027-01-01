@@ -2,7 +2,7 @@
 //
 //   AI_TRIAL=1 AI_KEYS=<file of NAME=value lines> AI_OUT=<folder> pnpm exec vitest run --config tools/ai/vitest.config.ts tools/ai/trial.test.ts
 //
-// AI_SET=hard takes the harder requests, AI_SET=local small changes on something large. AI_REVIEW=1 shows a model its work before it finishes.
+// AI_SET=hard takes the harder requests, AI_SET=local small changes on something large, AI_SET=replies requests with replies to what came of them. AI_REVIEW=1 shows a model its work before it finishes.
 // AI_MODELS and AI_CASES take comma-separated names, to run some only; AI_LIMIT is the most to spend, in dollars.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
@@ -10,14 +10,15 @@ import { Bench } from '../../src/ai/bench';
 import { cost } from '../../src/ai/prices';
 import { chatWith } from '../../src/ai/providers';
 import type { Model, Usage } from '../../src/ai/providers';
-import { converse } from '../../src/ai/session';
-import type { Review } from '../../src/ai/session';
+import { Conversation } from '../../src/ai/session';
+import type { Answered, Review } from '../../src/ai/session';
 import { work } from '../../src/ai/work';
 import type { Scene } from '../../src/model/types';
 import { CASES } from './cases';
 import type { Case } from './cases';
 import { HARD } from './hard';
 import { LOCAL } from './local';
+import { REPLIES } from './replies';
 import { KEYS, TRIED, sendWith } from './sending';
 import { ready } from './setup';
 
@@ -43,39 +44,56 @@ interface Row {
   /** The measurements as they stood before the first review: what the reviews are worth is the difference. */
   unreviewed?: [string, boolean][];
   first?: unknown;
+  /** What came of each reply; `passed`, `dollars` and `seconds` are of the whole. */
+  replies: (Pick<Row, 'checks' | 'turns' | 'commands' | 'reply' | 'scene' | 'fault'> & { say: string })[];
 }
 
 async function attempt(m: Model, key: string, c: Case): Promise<Row> {
   const bench = new Bench();
   bench.selection = (await c.setup?.(bench)) || [];
   const before = JSON.stringify(bench.scene);
-  const nothing = { scene: bench.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
-  const start = performance.now();
-  const done = await converse({
+  const nothing: Answered = { scene: bench.scene, reply: '', asked: [], shown: [], commands: [], turns: 0, usage: { input: 0, cached: 0, written: 0, output: 0 }, reviews: [] };
+  const usage = { ...nothing.usage };
+  const talk = new Conversation({
     model: m,
     chat: chatWith(m, sendWith(key)),
     work,
     scene: bench.scene,
     selection: bench.selection,
-    prompt: c.prompt,
     reviews: AI_REVIEW === '1',
     ask: async () => c.answer ?? null,
-  }).catch((e: unknown) => ({ ...nothing, first: undefined, fault: e instanceof Error ? e.message : String(e) }));
-  const seconds = (performance.now() - start) / 1000;
-  const measured = (scene: Scene): [string, boolean][] => {
+    onUsage: (u) => {
+      for (const k of Object.keys(usage) as (keyof Usage)[]) usage[k] += u[k];
+      spent += cost(m, u);
+    },
+  });
+  const say = (words: string): Promise<Answered> => talk.say(words).catch((e: unknown) => ({ ...nothing, fault: e instanceof Error ? e.message : String(e) }));
+  const measured = (check: Case['check'], done: Answered, scene: Scene, last: string): [string, boolean][] => {
     const made = new Bench();
     made.scene = scene;
     made.shown = done.shown;
     try {
-      return c.check({ bench: made, before, reply: done.reply, asked: done.asked });
+      return check({ bench: made, before, last, reply: done.reply, asked: done.asked });
     } catch {
       return [['there is something to measure', false]];
     }
   };
-  const checks = measured(done.scene);
-  const dollars = cost(m, done.usage);
-  spent += dollars;
-  return { model: m.id, case: c.id, passed: !done.fault && checks.every(([, ok]) => ok), checks, seconds, dollars, ...done, ...(done.first ? { unreviewed: measured(done.first) } : {}) };
+  const start = performance.now();
+  const done = await say(c.prompt);
+  const checks = measured(c.check, done, done.scene, before);
+  const replies: Row['replies'] = [];
+  let last = done;
+  for (const r of c.replies ?? []) {
+    if (last.fault) break;
+    talk.keep();
+    const next = await say(r.say);
+    const { turns, commands, reply, scene, fault } = next;
+    replies.push({ say: r.say, checks: measured(r.check, next, scene, JSON.stringify(last.scene)), turns, commands, reply, scene, ...(fault ? { fault } : {}) });
+    last = next;
+  }
+  const seconds = (performance.now() - start) / 1000;
+  const passed = !last.fault && replies.length === (c.replies?.length ?? 0) && [checks, ...replies.map((r) => r.checks)].flat().every(([, ok]) => ok);
+  return { model: m.id, case: c.id, passed, checks, seconds, dollars: cost(m, usage), ...done, usage, replies, ...(done.first ? { unreviewed: measured(c.check, done, done.first, before) } : {}) };
 }
 
 beforeAll(ready);
@@ -90,7 +108,7 @@ it.runIf(AI_TRIAL === '1')('the trial', async () => {
   );
   const listed = (names: string | undefined, id: string) => !names || names.split(',').includes(id);
   const models = TRIED.filter((m) => listed(AI_MODELS, m.id) && keys[KEYS[m.service]]);
-  const cases = ({ hard: HARD, local: LOCAL }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
+  const cases = ({ hard: HARD, local: LOCAL, replies: REPLIES }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
   mkdirSync(AI_OUT!, { recursive: true });
   await Promise.all(
     models.map(async (m) => {
