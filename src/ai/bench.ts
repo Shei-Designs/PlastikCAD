@@ -102,6 +102,7 @@ export class Bench {
       kind: n.type === 'shape' ? n.shape : n.type === 'part' ? `part ${n.part}` : n.type,
       ...(n.hole ? { hole: true } : {}),
       ...(n.locked ? { locked: true } : {}),
+      ...(this.isOpen(n) ? { not_watertight: true } : {}),
       box: { min: rounded(b.min), max: rounded(b.max), size: rounded(boundsSize(b)) },
       ...(n.rot.some(Boolean) ? { rotation: rounded(n.rot), own_size: rounded(n.size) } : {}),
       color: n.color,
@@ -133,10 +134,22 @@ export class Bench {
       }, 0);
   }
 
-  /** Whether there is material at a point. */
-  solidAt(p: Vec3): boolean {
+  /** Whether a node is, or holds, an imported mesh that is not watertight: it has no inside to measure or to cut. */
+  isOpen(node: SceneNode): boolean {
+    const imported = (n: SceneNode): boolean => n.type === 'import' || (n.type === 'group' && n.children.some(imported));
+    if (!imported(node)) return false;
+    try {
+      measure([{ ...node, hole: false }], true);
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Whether there is material at a point, as far as it can be told: what has no inside is passed over. */
+  solidAt(p: Vec3, nodes: Scene = this.scene.filter((n) => !this.isOpen(n))): boolean {
     const probe: SceneNode = { ...makeShape('box', p), size: [0.05, 0.05, 0.05], pos: p };
-    return this.scene.some((n) => !n.hole && measure([n, probe], true) !== null);
+    return nodes.some((n) => !n.hole && measure([n, probe], true) !== null);
   }
 
   /** The box round everything that is no hole. */
@@ -490,17 +503,24 @@ export class Bench {
         if (!Array.isArray(at) || at.length !== 3 || at.some((v) => typeof v !== 'number')) throw new Wrong('at must be three numbers [x, y, z]');
         const box = this.extent();
         const step = Math.max(0.05, (box.max[axis] - box.min[axis]) / 1500);
+        // Only what the line comes near is worth asking at each step of it.
+        const near = this.scene.filter((n) => {
+          const b = this.boundsOf(n);
+          return !n.hole && [0, 1, 2].every((i) => i === axis || (at[i] > b.min[i] - 0.05 && at[i] < b.max[i] + 0.05));
+        });
+        const open = near.filter((n) => this.isOpen(n));
+        const solid = near.filter((n) => !open.includes(n));
         const stretches: { is: string; from: number; to: number; length: number }[] = [];
         for (let v = box.min[axis] + step / 2; v < box.max[axis]; v += step) {
           const p: Vec3 = [...at];
           p[axis] = v;
-          const is = this.solidAt(p) ? 'material' : 'open';
+          const is = this.solidAt(p, solid) ? 'material' : 'open';
           const last = stretches[stretches.length - 1];
           if (last?.is === is) last.to = v + step / 2;
           else stretches.push({ is, from: v - step / 2, to: v + step / 2, length: 0 });
         }
         const r = (v: number): number => Math.round(v * 10) / 10 || 0;
-        return { along: args.axis, met: stretches.map((s) => ({ is: s.is, from: r(s.from), to: r(s.to), length: r(s.to - s.from) })) };
+        return { along: args.axis, met: stretches.map((s) => ({ is: s.is, from: r(s.from), to: r(s.to), length: r(s.to - s.from) })), ...(open.length ? { left_out_as_not_watertight: open.map((n) => n.id) } : {}) };
       }
       case 'ask_user': {
         if (!args.question) throw new Wrong('question is empty');

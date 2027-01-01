@@ -21,8 +21,8 @@ export type AiJob =
   | { do: 'describe'; scene: Scene; selection: string[] }
   /** Commands, run in order on the design. */
   | { do: 'run'; scene: Scene; selection: string[]; calls: Call[] }
-  /** The design measured and drawn, for a model to look its work over; no picture for a model that takes none. */
-  | { do: 'review'; scene: Scene; draw: boolean };
+  /** The design measured and drawn, for a model to look over what it changed since `before`; no picture for a model that takes none. */
+  | { do: 'review'; scene: Scene; before: Scene; draw: boolean };
 
 export interface AiDone {
   scene: Scene;

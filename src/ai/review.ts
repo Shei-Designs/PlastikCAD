@@ -2,7 +2,8 @@
 // app, so a model hears what is there and not what it meant to make.
 import { zlibSync } from 'fflate';
 import { boundsSize, rotation } from '../model/math';
-import type { Scene, SceneNode, Vec3 } from '../model/types';
+import type { Bounds } from '../model/math';
+import type { Scene, SceneNode } from '../model/types';
 import { exportNodes, measure } from '../geometry/kernel';
 import type { Bench } from './bench';
 
@@ -42,31 +43,52 @@ function lean(n: SceneNode): string | null {
   return `leans ${r1(angle)}° from upright, its top towards the ${ways.join(' and ')}`;
 }
 
-/** The facts, one line each. */
-export function report(b: Bench): string[] {
+/** Whether two boxes touch or overlap. */
+const near = (a: Bounds, b: Bounds): boolean => [0, 1, 2].every((i) => a.min[i] <= b.max[i] + 1e-3 && b.min[i] <= a.max[i] + 1e-3);
+
+/**
+ * The facts, one line each. With `changed`, only what has to do with those objects, and which of the others have come to
+ * hang in the air.
+ */
+export function report(b: Bench, changed?: Set<string>): string[] {
   const out: string[] = [];
+  const told = (n: SceneNode): boolean => !changed || changed.has(n.id);
   const solids = b.scene.filter((n) => !n.hole);
+  const boxes = new Map(solids.map((n) => [n, b.boundsOf(n)]));
+  const open = new Set(solids.filter((n) => b.isOpen(n)));
+  // A picture has no body to run into, and is looked at on its own alone.
+  const bodied = solids.filter((n) => n.type !== 'picture');
+  const LOWER = 0.05;
+  /** Whether `n`, let down a little, meets `o`. Where one has no inside to measure, their boxes have to do. */
+  const restsOn = (n: SceneNode, o: SceneNode): boolean => {
+    const box = boxes.get(n)!;
+    if (o === n || !near({ min: [box.min[0], box.min[1], box.min[2] - LOWER], max: box.max }, boxes.get(o)!)) return false;
+    return open.has(n) || open.has(o) || measure([{ ...n, pos: [n.pos[0], n.pos[1], n.pos[2] - LOWER] }, o], true) !== null;
+  };
   const tell = (nodes: Scene, depth: number): void => {
     for (const n of nodes) {
-      const leaning = lean(n);
+      const leaning = depth || told(n) ? lean(n) : null;
       if (leaning) out.push(`"${n.name}" ${leaning}.`);
-      if (n.type === 'group' && depth < 3) tell(n.children, depth + 1);
+      if (n.type === 'group' && depth < 3 && (depth || told(n))) tell(n.children, depth + 1);
     }
   };
   for (const n of solids) {
-    const box = b.boundsOf(n);
+    const box = boxes.get(n)!;
+    if (n.type !== 'picture' && box.min[2] > 0.05 && !bodied.some((o) => restsOn(n, o))) out.push(`"${n.name}" hangs ${r1(box.min[2])} mm above the plate with nothing under it.`);
+    if (!told(n)) continue;
     out.push(`"${n.name}" is ${boundsSize(box).map(r1).join(' × ')} mm, from z = ${r1(box.min[2])} to ${r1(box.max[2])}.`);
     const { mesh } = exportNodes([n], false);
     const count = bodies(mesh.positions, mesh.triangles);
     if (count > 1 && n.type !== 'text') out.push(`"${n.name}" is ${count} separate bodies that do not touch.`);
     if (box.min[2] < -0.01) out.push(`"${n.name}" goes ${r1(-box.min[2])} mm below the plate.`);
-    const lowered = { ...n, pos: [n.pos[0], n.pos[1], n.pos[2] - 0.05] as Vec3 };
-    if (box.min[2] > 0.05 && !solids.some((o) => o !== n && measure([lowered, o], true))) out.push(`"${n.name}" hangs ${r1(box.min[2])} mm above the plate with nothing under it.`);
-    for (const other of solids.slice(solids.indexOf(n) + 1)) {
+    if (open.has(n)) out.push(`"${n.name}" is an open mesh, not watertight: nothing can be cut from it, and what runs into it cannot be measured, so go by the picture.`);
+    for (const other of bodied) {
+      // Each pair once: from the first of the two that is told about.
+      if (other === n || n.type === 'picture' || open.has(n) || open.has(other) || (told(other) && solids.indexOf(other) < solids.indexOf(n)) || !near(box, boxes.get(other)!)) continue;
       const shared = measure([n, other], true);
       if (shared && Math.min(...boundsSize(shared)) > 0.02) out.push(`"${n.name}" and "${other.name}" run into each other.`);
     }
-    if (n.type !== 'group' || n.overlap) continue;
+    if (n.type !== 'group' || n.overlap || open.has(n)) continue;
     const members = b.membersOf(n);
     const own = members.filter((c) => !c.hole && c.type !== 'picture');
     const all = b.extent(own);
@@ -91,11 +113,35 @@ export function report(b: Bench): string[] {
       out.push(`The hole "${hole.name}" ${sides.length ? `comes out of the ${sides.join(', ')} of the object` : 'comes out of no outer side of the object'}${sides.length === 1 ? ` and is ${r1(deep(sides[0]))} mm deep from there` : ''}${hole.type === 'part' ? past(sides) : ''}.`);
     }
   }
-  const touching = solids.filter((n) => solids.some((o) => o !== n && !(o.type === 'part' && n.type === 'part') && measure([{ ...n, pos: [n.pos[0], n.pos[1], n.pos[2] - 0.05] }, o], true)));
+  // The boxes of an open mesh meet long before it does: no word on those.
+  const touches = (n: SceneNode, o: SceneNode): boolean => (told(n) || told(o)) && !open.has(n) && !open.has(o) && !(o.type === 'part' && n.type === 'part') && restsOn(n, o);
+  const touching = bodied.filter((n) => bodied.some((o) => touches(n, o)));
   if (touching.length > 1) out.push(`${touching.map((n) => `"${n.name}"`).join(', ')} touch but are separate objects: if they are one thing, group them.`);
-  for (const n of b.scene.filter((x) => x.hole)) out.push(`The hole "${n.name}" is in no group, so it cuts nothing.`);
+  for (const n of b.scene.filter((x) => x.hole && told(x))) out.push(`The hole "${n.name}" is in no group, so it cuts nothing.`);
   tell(b.scene, 0);
   return out;
+}
+
+/** The most facts a model is given: past this the ones that matter are lost among the rest. */
+const MOST_FACTS = 60;
+const isSize = (fact: string): boolean => / mm, from z = /.test(fact);
+
+/** What there is to say of the design as it was changed: of what is new or different, and what came of it for the rest. */
+export function review(now: Bench, before: Bench): string[] {
+  const was = new Map(before.scene.map((n) => [n.id, JSON.stringify(n)]));
+  const changed = new Set(now.scene.filter((n) => was.get(n.id) !== JSON.stringify(n)).map((n) => n.id));
+  const old = new Set(before.scene.length ? report(before, changed) : []);
+  const others = new Set(now.scene.filter((n) => !changed.has(n.id)).map((n) => `"${n.name}" hangs`));
+  const facts = report(now, changed)
+    // What an object that was left alone did before is nothing new.
+    .filter((f) => !old.has(f) || !others.has(f.slice(0, f.indexOf(' hangs') + 6)))
+    .map((f) => (old.has(f) ? `${f} (It was so before the request: leave it.)` : f));
+  // Too many: the faults come first, then the sizes.
+  const kept = facts.length > MOST_FACTS ? [...facts.filter((f) => !isSize(f)), ...facts.filter(isSize)].slice(0, MOST_FACTS) : facts;
+  if (facts.length > kept.length) kept.push(`${facts.length - kept.length} more findings are left out: look at single objects with look.`);
+  const same = now.scene.length - changed.size;
+  if (same) kept.push(`${same} other ${same === 1 ? 'object is' : 'objects are'} as before the request.`);
+  return kept;
 }
 
 // --- pictures ----------------------------------------------------------------

@@ -1,7 +1,7 @@
 // The worker's side of the assistant: one job at a time on the design it brings (see types.ts).
 import { Bench } from './bench';
 import { COMMANDS } from './commands';
-import { picture, report } from './review';
+import { picture, review } from './review';
 import type { AiDone, AiJob } from './types';
 
 const known = new Set(COMMANDS.map((c) => c.name));
@@ -12,7 +12,10 @@ export async function work(job: AiJob): Promise<AiDone> {
   await bench.letters();
   const done: AiDone = { scene: job.scene, outcomes: [], words: '', facts: [], picture: null };
   if (job.do === 'review') {
-    done.facts = report(bench);
+    const before = new Bench();
+    before.scene = job.before;
+    await before.letters();
+    done.facts = review(bench, before);
     if (job.draw) done.picture = picture(bench);
     return done;
   }
