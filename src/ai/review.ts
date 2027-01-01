@@ -46,15 +46,22 @@ function lean(n: SceneNode): string | null {
 /** Whether two boxes touch or overlap. */
 const near = (a: Bounds, b: Bounds): boolean => [0, 1, 2].every((i) => a.min[i] <= b.max[i] + 1e-3 && b.min[i] <= a.max[i] + 1e-3);
 
-/** The pairs of objects that run into each other, each pair by its ids. Those with no inside to measure are passed over. */
-export function clashes(b: Bench, scene: Scene): [string, string][] {
+/** Two objects that run into each other, by their ids, and how much of the smaller one's box the overlap takes up. */
+export interface Clash {
+  pair: [string, string];
+  share: number;
+}
+
+/** The objects that run into each other. Those with no inside to measure are passed over. */
+export function clashes(b: Bench, scene: Scene): Clash[] {
+  const volume = (box: Bounds): number => boundsSize(box).reduce((v, s) => v * s, 1);
   const solids = scene.filter((n) => !n.hole && n.type !== 'picture' && !b.isOpen(n)).map((node) => ({ node, box: b.boundsOf(node) }));
-  const out: [string, string][] = [];
+  const out: Clash[] = [];
   for (const [i, a] of solids.entries()) {
     for (const o of solids.slice(i + 1)) {
       if (!near(a.box, o.box)) continue;
       const shared = measure([a.node, o.node], true);
-      if (shared && Math.min(...boundsSize(shared)) > 0.02) out.push([a.node.id, o.node.id]);
+      if (shared && Math.min(...boundsSize(shared)) > 0.02) out.push({ pair: [a.node.id, o.node.id], share: volume(shared) / Math.min(volume(a.box), volume(o.box)) });
     }
   }
   return out;

@@ -5,9 +5,10 @@ import type { Bounds } from '../model/math';
 import type { SceneNode, Vec3 } from '../model/types';
 import { massOf } from '../robot/inertia';
 import { posedScene, solvePose } from '../robot/kinematics';
-import { jointBetween, jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
+import { jointInDesign, linkOf, robotForward, sensorInDesign, spanningTree } from '../robot/model';
 import type { Robot, RobotJoint } from '../robot/types';
 import { clashes } from './review';
+import { HINGED, atHinge } from './robotBench';
 import type { RobotBench } from './robotBench';
 
 const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
@@ -58,8 +59,9 @@ export function robotReview(b: RobotBench, before: Robot): { facts: string[]; sp
   if (!same(robot.drive, before.drive)) facts.push(robot.drive ? `The drive is ${robot.drive.kind}, and by its wheels the robot faces ${faced}: ${Object.entries(robot.drive.roles).filter(([id]) => b.sees(jointOf(id))).map(([id, role]) => `"${jointOf(id).name}" is ${role}`).join(', ') || 'no joint has a role yet'}.` : 'The robot has no drive.');
   else if (!same(robot.faces, before.faces)) facts.push(`The robot faces ${faced}.`);
 
-  const asItStands = new Set(clashes(b, b.whole).map((c) => c.join()));
+  const asItStands = new Set(clashes(b, b.whole).map((c) => c.pair.join()));
   const swept = changes.joints.map(jointOf);
+  const hinged = new Set<string>();
   for (const j of swept.slice(0, MOST_SWEPT)) {
     const child = nodes.get(j.child);
     if (!child) continue;
@@ -100,20 +102,24 @@ export function robotReview(b: RobotBench, before: Robot): { facts: string[]; sp
       }
     }
     const met = new Map<string, number>();
+    const meet = new Set<string>();
     const range = j.type === 'continuous' ? [45, 90, 135, 180, 225, 270, 315] : [0.25, 0.5, 0.75, 1].flatMap((f) => [j.upper * f, j.lower * f]).sort((a, c) => Math.abs(a) - Math.abs(c));
     let open = 0;
     for (const value of range.filter((v) => v >= (j.type === 'continuous' ? 0 : j.lower) && (j.type === 'continuous' || v <= j.upper))) {
       const solved = pose(value);
       if (!solved.closed) open++;
-      for (const pair of clashes(b, posedScene(b.whole, solved.frames))) if (!asItStands.has(pair.join()) && pair.some((id) => shown.has(id)) && !met.has(pair.join())) met.set(pair.join(), value);
+      for (const c of clashes(b, posedScene(b.whole, solved.frames))) {
+        const key = c.pair.join();
+        if (asItStands.has(key) || !c.pair.some((id) => shown.has(id))) continue;
+        if (atHinge(robot, c)) meet.add(key);
+        else if (!met.has(key)) met.set(key, value);
+      }
     }
-    for (const [pair, value] of [...met].slice(0, 6)) {
-      const [one, other] = pair.split(',');
-      const hinged = Boolean(jointBetween(robot, one, other));
-      facts.push(`With "${j.name}" at ${r1(value)}${unit} ${named(one)} runs into ${named(other)}${hinged ? ', which it is joined to: the two often meet at their hinge, and a simulation lets them' : ''}.`);
-    }
+    for (const key of meet) if (!met.has(key)) hinged.add(key.split(',').map(named).join(' and '));
+    for (const [key, value] of [...met].slice(0, 6)) facts.push(`With "${j.name}" at ${r1(value)}${unit} ${key.split(',').map(named).join(' runs into ')}.`);
     if (open) facts.push(`The loop "${j.name}" is on does not close over its whole range.`);
   }
+  if (hinged.size) facts.push(`These meet at their hinge as they turn: ${[...hinged].slice(0, 12).join('; ')}. ${HINGED}`);
   if (swept.length > MOST_SWEPT) facts.push(`${swept.length - MOST_SWEPT} more joints were changed and not moved to look: try them with try_joints.`);
 
   for (const x of robot.sensors.filter((s) => changes.sensors.includes(s.id))) {

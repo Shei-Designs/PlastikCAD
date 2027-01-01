@@ -3,12 +3,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initKernel } from '../geometry/kernel';
 import type { Doc } from '../model/types';
 import { jointInDesign, robotForward, sensorInDesign } from '../robot/model';
-import { mecanumRover, sixWheeledRover, trackedRover } from '../robot/fixtures';
+import { ROBOTS, mecanumRover, sixWheeledRover, trackedRover } from '../robot/fixtures';
 import { emptyRobot } from '../robot/types';
 import type { Robot } from '../robot/types';
 import { RobotBench } from './robotBench';
 import { robotReview } from './robotReview';
 import type { Rig } from './types';
+
+const quadruped = () => ROBOTS.find((r) => r.file === 'quadruped')!.make();
 
 beforeAll(async () => void (await initKernel()));
 
@@ -90,8 +92,34 @@ describe('a rover from its links alone', () => {
     expect(await fails(b, 'change_joints', { ids: [first.id, 'none'], upper: 20 })).toContain('there is no joint');
     expect(await fails(b, 'change_joints', { ids: [first.id], type: 'prismatic' })).toContain('needs lower and upper');
     expect(await fails(b, 'change_joints', { ids: [first.id], motor: 'warp' })).toContain('motor is one of');
+    expect(await fails(b, 'change_joints', { ids: [first.id], type: 'fixed', motor: 'sg90' })).toContain('has no motor');
     expect(await fails(b, 'remove', { ids: [body] })).toContain('cannot be removed');
     expect(await fails(b, 'add_shape', { shape: 'box', size: [1, 1, 1] })).toContain('no command "add_shape" in Robot mode');
+  });
+
+  it('takes what is said twice: the figures of a motor with its name, the way a drive faces already', async () => {
+    const b = await joined();
+    const { id } = b.robot.joints[0];
+    await does(b, 'change_joints', { ids: [id], motor: 'mg996r', effort: 0.92, velocity: 350 });
+    expect(b.robot.joints[0]).toMatchObject({ motor: 'mg996r', effort: 0.92, velocity: 350 });
+    await does(b, 'change_joints', { ids: [id], motor: 'mg996r', effort: 1.5 });
+    expect(b.robot.joints[0].motor).toBeUndefined();
+    expect(b.robot.joints[0]).toMatchObject({ effort: 1.5, velocity: 350 });
+    const roles = b.robot.joints.map((j) => ({ joint: j.id, role: wheels.find((w) => w.id === j.child)!.pos[0] < 0 ? 'left' : 'right' }));
+    await does(b, 'set_robot', { drive: 'differential', roles, faces: '+y' });
+    expect(await fails(b, 'set_robot', { faces: '-y' })).toContain('by their roles that is another');
+  });
+
+  it('tells links that meet at their hinge from those that run into others', async () => {
+    const { scene } = quadruped();
+    const b = benchOf({ ...doc, scene });
+    const [upper, lower] = ['Upper leg front left', 'Lower leg front left'].map((name) => scene.find((n) => n.name === name)!);
+    const made = (await does(b, 'add_joint', { parent: upper.id, child: lower.id, type: 'revolute', axis: [0, 1, 0], at: [upper.pos[0], upper.pos[1], 100], lower: -60, upper: 60 })).joint as { id: string };
+    const tried = await does(b, 'try_joints', { positions: [{ joint: made.id, value: 30 }] });
+    const facts = robotReview(b, emptyRobot()).facts.join('\n');
+    expect(tried).toMatchObject({ runs_into: 'nothing it was clear of before', meet_at_their_hinge: { links: ['Upper leg front left and Lower leg front left'] } });
+    expect(facts).toContain('These meet at their hinge as they turn: "Upper leg front left" and "Lower leg front left"');
+    expect(facts).not.toContain('runs into');
   });
 
   it('says what links weigh and collide as', async () => {

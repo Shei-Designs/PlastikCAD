@@ -112,13 +112,15 @@ export const ROBOT_CASES: RobotCase[] = [
   },
   {
     id: 'four-legs',
-    prompt: 'Set up the legs: hips and knees that swing forward and back along x, with STS3215 servos.',
+    // The fixture's legs are named front and rear along y and swing along x, so the request says which axis and not which way.
+    prompt: 'Set up the legs: hips and knees that all turn about the y axis, with STS3215 servos.',
     start: bare('quadruped'),
     check: ({ bench: b }) => [
       ...LEGS.flatMap((l): Check[] => {
         const [upper, lower] = [node(b, `Upper leg ${l}`), node(b, `Lower leg ${l}`)];
         return [joined(b, 'Body', upper.name, { type: 'revolute', axis: [0, 1, 0], through: [upper.pos[0], 0, 200] }), joined(b, upper.name, lower.name, { type: 'revolute', axis: [0, 1, 0], through: [lower.pos[0], 0, 100] })];
       }),
+      ['limits of some use', b.robot.joints.every((j) => j.upper - j.lower >= 50)],
       ['the servo named', b.robot.joints.length === 8 && b.robot.joints.every((j) => j.motor === 'sts3215')],
       sound(b),
     ],
