@@ -101,6 +101,7 @@ export class Bench {
       name: n.name,
       kind: n.type === 'shape' ? n.shape : n.type === 'part' ? `part ${n.part}` : n.type,
       ...(n.hole ? { hole: true } : {}),
+      ...(n.locked ? { locked: true } : {}),
       box: { min: rounded(b.min), max: rounded(b.max), size: rounded(boundsSize(b)) },
       ...(n.rot.some(Boolean) ? { rotation: rounded(n.rot), own_size: rounded(n.size) } : {}),
       color: n.color,
@@ -255,6 +256,9 @@ export class Bench {
     const kept = this.scene;
     try {
       const result = await this.command(name, args);
+      // The user's locks hold whatever the command: an object that is locked comes out of it as it went in.
+      const held = kept.find((n) => n.locked && JSON.stringify(n) !== JSON.stringify(this.scene.find((x) => x.id === n.id)));
+      if (held) throw new Wrong(`"${held.name}" is locked by the user: leave it as it is, and say so if the request needs it changed`);
       const loose = this.loose();
       return { ok: true, result: { ...(result as object), ...(loose.length && name !== 'look' ? { holes_not_grouped_yet: loose } : {}) } };
     } catch (e) {
