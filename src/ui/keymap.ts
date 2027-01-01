@@ -2,13 +2,15 @@
 // matches here, and the tooltips, the File menu and the inspector's Shortcuts list take their
 // wording from here, so that what a key does and what the app says it does cannot drift apart.
 // A test holds the README's table to it as well.
-import { mark, tr, trx } from '../i18n';
+import { mark, marked, tr, trx } from '../i18n';
 import { MAC, modifier } from './keys';
 
 /** The rows of the Shortcuts list that hold keys, in the order they are shown. Their English is what the code knows them by; `marked()` translates them where they are shown. */
 export const GROUPS = [
   mark('Move'),
-  mark('Raise or lower'),
+  mark('Move ×10'),
+  mark('Raise / Lower'),
+  mark('Raise ×10 / Lower ×10'),
   mark('Undo / redo'),
   mark('Copy / cut / paste'),
   mark('Select all'),
@@ -18,7 +20,7 @@ export const GROUPS = [
   mark('Solid / hole'),
   mark('Mirror'),
   mark('Rotate 90°'),
-  mark('Rotate 90° in reverse'),
+  mark('Rotate −90°'),
   mark('Ghost selected object'),
   mark('Un-ghost all objects'),
   mark('Align'),
@@ -44,8 +46,8 @@ interface Spec {
   keys: readonly string[];
   /** The row of the Shortcuts list it is shown in; a command without one is left out of the list. */
   group?: Group;
-  /** Holding Shift makes its step ten times as long, which its row says. */
-  tenfold?: true;
+  /** The row that shows its keys with Shift held as well, which makes its step ten times as long. */
+  tenfold?: Group;
   /** The row that shows its keys with Alt held as well, which makes it go the other way. */
   reversed?: Group;
   /** Runs while the focus is in a text box too. */
@@ -79,21 +81,21 @@ const SPECS = [
   { id: 'ungroup', name: tr('Ungroup'), keys: ['Mod+Alt?+Shift+G'], group: 'Group / ungroup' },
 
   // Alt with an arrow is a browser's way back, so a nudge is the one plain key that Alt does not let through.
-  { id: 'nudgeLeft', name: tr('Move left'), keys: ['Shift?+ArrowLeft'], group: 'Move', tenfold: true },
-  { id: 'nudgeRight', name: tr('Move right'), keys: ['Shift?+ArrowRight'], group: 'Move', tenfold: true },
-  { id: 'nudgeBack', name: tr('Move back'), keys: ['Shift?+ArrowUp'], group: 'Move', tenfold: true },
-  { id: 'nudgeForward', name: tr('Move forward'), keys: ['Shift?+ArrowDown'], group: 'Move', tenfold: true },
-  { id: 'raise', name: tr('Raise'), keys: ['Mod+Alt?+Shift?+ArrowUp'], group: 'Raise or lower', tenfold: true },
-  { id: 'lower', name: tr('Lower'), keys: ['Mod+Alt?+Shift?+ArrowDown'], group: 'Raise or lower', tenfold: true },
+  { id: 'nudgeLeft', name: tr('Move left'), keys: ['Shift?+ArrowLeft'], group: 'Move', tenfold: 'Move ×10' },
+  { id: 'nudgeRight', name: tr('Move right'), keys: ['Shift?+ArrowRight'], group: 'Move', tenfold: 'Move ×10' },
+  { id: 'nudgeBack', name: tr('Move back'), keys: ['Shift?+ArrowUp'], group: 'Move', tenfold: 'Move ×10' },
+  { id: 'nudgeForward', name: tr('Move forward'), keys: ['Shift?+ArrowDown'], group: 'Move', tenfold: 'Move ×10' },
+  { id: 'raise', name: tr('Raise'), keys: ['Mod+Alt?+Shift?+ArrowUp'], group: 'Raise / Lower', tenfold: 'Raise ×10 / Lower ×10' },
+  { id: 'lower', name: tr('Lower'), keys: ['Mod+Alt?+Shift?+ArrowDown'], group: 'Raise / Lower', tenfold: 'Raise ×10 / Lower ×10' },
 
   { id: 'solid', name: tr('Solid'), keys: ['Alt?+Shift?+S'], group: 'Solid / hole' },
   { id: 'hole', name: tr('Hole'), keys: ['Alt?+Shift?+H'], group: 'Solid / hole' },
   { id: 'mirrorX', name: tr('Flip X'), keys: ['Alt?+X'], group: 'Mirror' },
   { id: 'mirrorY', name: tr('Flip Y'), keys: ['Alt?+Y'], group: 'Mirror' },
   { id: 'mirrorZ', name: tr('Flip Z'), keys: ['Alt?+Z'], group: 'Mirror' },
-  { id: 'rotateX', name: tr('Rotate 90° about X'), keys: ['Alt?+Shift+X'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
-  { id: 'rotateY', name: tr('Rotate 90° about Y'), keys: ['Alt?+Shift+Y'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
-  { id: 'rotateZ', name: tr('Rotate 90° about Z'), keys: ['Alt?+Shift+Z'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
+  { id: 'rotateX', name: tr('Rotate 90° about X'), keys: ['Alt?+Shift+X'], group: 'Rotate 90°', reversed: 'Rotate −90°' },
+  { id: 'rotateY', name: tr('Rotate 90° about Y'), keys: ['Alt?+Shift+Y'], group: 'Rotate 90°', reversed: 'Rotate −90°' },
+  { id: 'rotateZ', name: tr('Rotate 90° about Z'), keys: ['Alt?+Shift+Z'], group: 'Rotate 90°', reversed: 'Rotate −90°' },
   { id: 'ghost', name: trx('verb', 'Ghost'), keys: ['Alt?+G'], group: 'Ghost selected object' },
   { id: 'unghostAll', name: tr('Un-ghost all'), keys: ['Alt?+Shift+G'], group: 'Un-ghost all objects' },
 
@@ -206,21 +208,24 @@ export const shortcut = (id: CommandId, mac: boolean = MAC): string => written(c
 /** A tooltip: "Undo (Ctrl+Z)". `text` stands in for the command's name where the button says more. */
 export const tip = (id: CommandId, text?: string, mac: boolean = MAC): string => `${text ?? command(id).name} (${shortcut(id, mac)})`;
 
-const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+/** About as many characters as a row of the Shortcuts list holds on one line, what it does and its keys together; an arrow is as wide as two. */
+const ROW = 42;
 
-/** The keys of one row of the Shortcuts list: "Ctrl+Z / Ctrl+Y", "arrow keys · Shift ×10". */
+/**
+ * The keys of one row of the Shortcuts list: "Ctrl+Z / Ctrl+Y". Where that would break the row in two, the modifiers they
+ * share are written once: "Shift+Alt+X/Y/Z".
+ */
 export function groupKeys(group: Group, mac: boolean = MAC): string {
-  const members = COMMANDS.filter((c) => c.group === group);
-  const shown = [...members.map((c) => c.chords[0]), ...COMMANDS.filter((c) => c.reversed === group).map((c) => ({ ...c.chords[0], alt: true }))];
-  // The four plain arrows read better as one word than as four keys.
-  const arrows = shown.filter((k) => ARROWS.includes(k.key));
-  const together = arrows.length === ARROWS.length && arrows.every((k) => !prefix(k, mac));
-  const keys: string[] = [];
-  for (const k of shown) {
-    if (!together || !ARROWS.includes(k.key)) keys.push(written(k, mac));
-    else if (k === arrows[0]) keys.push(tr('arrow keys'));
-  }
-  return [keys.join(' / '), ...(members.some((c) => c.tenfold) ? [tr('{key} ×10', { key: SHIFT })] : [])].join(' · ');
+  const chords = COMMANDS.flatMap((c): Chord[] => {
+    const [k] = c.chords;
+    if (c.group === group) return [k];
+    if (c.tenfold === group) return [{ ...k, shift: true }];
+    return c.reversed === group ? [{ ...k, alt: true }] : [];
+  });
+  const long = chords.map((k) => written(k, mac)).join(' / ');
+  const before = prefix(chords[0], mac);
+  if (!before || marked(group).length + long.replace(/[←→↑↓]/g, '$&$&').length <= ROW || chords.some((k) => prefix(k, mac) !== before)) return long;
+  return before + chords.map((k) => written(k, mac).slice(before.length)).join('/');
 }
 
 // --- the Shortcuts list -----------------------------------------------------------
@@ -228,7 +233,7 @@ export function groupKeys(group: Group, mac: boolean = MAC): string {
 /** One row of the Shortcuts list: what it does, in the English the rows are matched by (`marked()` translates it where it is shown), and how. */
 export type Row = [what: string, how: string];
 
-// What a mouse or a finger does is no key binding, so these rows are written here by hand.
+// What a finger does is no key binding, so these rows are written here by hand.
 const FINGERS: Row[] = [
   [mark('Select more'), tr('Hold an object')],
   [mark('Box select'), tr('Hold the plate, then drag')],
@@ -236,24 +241,14 @@ const FINGERS: Row[] = [
   [mark('Undo / redo'), tr('Two-finger tap / three-finger tap')],
 ];
 
-/** The handles on a selection, for a mouse and a finger alike. A group of the same name adds its keys to the row. */
-const HANDLES: Row[] = [
-  [mark('Move'), tr('Drag')],
-  [mark('Raise or lower'), tr('Arrow handle')],
-];
-
-/**
- * The Shortcuts list for what the app is being driven with: the rows of the pointer in use, and
- * the keys only while there is a keyboard to press them on.
- */
+/** The Shortcuts list: the keys while there is a keyboard to press them on, and what fingers do on a touch screen. */
 export function shortcutRows(keyboard: boolean, coarse: boolean, mac: boolean = MAC): Row[] {
-  const pointer = [...(coarse ? FINGERS : []), ...HANDLES];
-  if (!keyboard) return pointer;
-  const group = (what: string): Group | undefined => GROUPS.find((g) => g === what);
-  const shared = pointer.map(([what, how]): Row => {
-    const g = group(what);
+  const fingers = coarse ? FINGERS : [];
+  if (!keyboard) return fingers;
+  const shared = fingers.map(([what, how]): Row => {
+    const g = GROUPS.find((g) => g === what);
     return g ? [what, `${how} · ${groupKeys(g, mac)}`] : [what, how];
   });
-  const rest = GROUPS.filter((g) => !pointer.some(([what]) => what === g)).map((g): Row => [g, groupKeys(g, mac)]);
+  const rest = GROUPS.filter((g) => !fingers.some(([what]) => what === g)).map((g): Row => [g, groupKeys(g, mac)]);
   return [...shared, ...rest];
 }

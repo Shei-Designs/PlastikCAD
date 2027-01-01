@@ -20,7 +20,7 @@ describe('the table', () => {
   });
 
   it('has a command for every row of the Shortcuts list', () => {
-    for (const group of GROUPS) expect(COMMANDS.some((c) => c.group === group || c.reversed === group), group).toBe(true);
+    for (const group of GROUPS) expect(COMMANDS.some((c) => [c.group, c.tenfold, c.reversed].includes(group)), group).toBe(true);
   });
 
   it('lets a modifier that changes a command through on every key of it', () => {
@@ -105,7 +105,7 @@ describe('matching a key press', () => {
     expect(runs('Shift+Z')).toBe('rotateZ');
     expect(runs('Alt+Shift+X')).toBe('rotateX');
     expect(runs('Ctrl+Shift+X')).toBe('cut');
-    expect(command('rotateX').reversed).toBe('Rotate 90° in reverse');
+    expect(command('rotateX').reversed).toBe('Rotate −90°');
   });
 
   it('nudges with the arrows, raises with Ctrl and aligns with Alt', () => {
@@ -216,17 +216,22 @@ describe('the Shortcuts list', () => {
     expect(groupKeys('Mirror', false)).toBe('X / Y / Z');
   });
 
-  it('writes the four arrows as one word, and what Shift or Alt changes after the keys', () => {
-    expect(groupKeys('Move', false)).toBe('arrow keys · Shift ×10');
-    expect(groupKeys('Raise or lower', false)).toBe('Ctrl+↑ / Ctrl+↓ · Shift ×10');
+  it('gives what Shift or Alt changes a row of its own, with the modifiers written once where the row would break', () => {
+    expect(groupKeys('Move', false)).toBe('← / → / ↑ / ↓');
+    expect(groupKeys('Move ×10', false)).toBe('Shift+←/→/↑/↓');
+    expect(groupKeys('Raise / Lower', false)).toBe('Ctrl+↑ / Ctrl+↓');
+    expect(groupKeys('Raise ×10 / Lower ×10', false)).toBe('Ctrl+Shift+↑/↓');
+    expect(groupKeys('Raise ×10 / Lower ×10', true)).toBe('⌘Shift+↑ / ⌘Shift+↓');
     expect(groupKeys('Rotate 90°', false)).toBe('Shift+X / Shift+Y / Shift+Z');
-    expect(groupKeys('Rotate 90° in reverse', false)).toBe('Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z');
+    expect(groupKeys('Rotate −90°', false)).toBe('Shift+Alt+X/Y/Z');
   });
 
-  it('lists the mouse and then the keys on a desktop', () => {
+  it('lists the keys on a desktop', () => {
     expect(shortcutRows(true, false, false)).toEqual([
-      ['Move', 'Drag · arrow keys · Shift ×10'],
-      ['Raise or lower', 'Arrow handle · Ctrl+↑ / Ctrl+↓ · Shift ×10'],
+      ['Move', '← / → / ↑ / ↓'],
+      ['Move ×10', 'Shift+←/→/↑/↓'],
+      ['Raise / Lower', 'Ctrl+↑ / Ctrl+↓'],
+      ['Raise ×10 / Lower ×10', 'Ctrl+Shift+↑/↓'],
       ['Undo / redo', 'Ctrl+Z / Ctrl+Y'],
       ['Copy / cut / paste', 'Ctrl+C / Ctrl+X / Ctrl+V'],
       ['Select all', 'Ctrl+A'],
@@ -236,7 +241,7 @@ describe('the Shortcuts list', () => {
       ['Solid / hole', 'S / H'],
       ['Mirror', 'X / Y / Z'],
       ['Rotate 90°', 'Shift+X / Shift+Y / Shift+Z'],
-      ['Rotate 90° in reverse', 'Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z'],
+      ['Rotate −90°', 'Shift+Alt+X/Y/Z'],
       ['Ghost selected object', 'G'],
       ['Un-ghost all objects', 'Shift+G'],
       ['Align', 'L'],
@@ -255,17 +260,19 @@ describe('the Shortcuts list', () => {
       ['Box select', 'Hold the plate, then drag'],
       ['Clear selection', 'Tap the plate'],
       ['Undo / redo', 'Two-finger tap / three-finger tap'],
-      ['Move', 'Drag'],
-      ['Raise or lower', 'Arrow handle'],
     ]);
   });
 
   it('adds the keys to the touch rows once a keyboard is docked', () => {
     const rows = shortcutRows(true, true, false);
-    expect(rows.slice(0, 5)).toEqual([...shortcutRows(false, true, false).slice(0, 3), ['Undo / redo', 'Two-finger tap / three-finger tap · Ctrl+Z / Ctrl+Y'], ['Move', 'Drag · arrow keys · Shift ×10']]);
+    expect(rows.slice(0, 4)).toEqual([...shortcutRows(false, true, false).slice(0, 3), ['Undo / redo', 'Two-finger tap / three-finger tap · Ctrl+Z / Ctrl+Y']]);
     // The rest is the keys alone, as with a mouse; undo and redo are already said beside the taps.
-    expect(rows.slice(6)).toEqual(shortcutRows(true, false, false).slice(2).filter(([what]) => what !== 'Undo / redo'));
+    expect(rows.slice(4)).toEqual(shortcutRows(true, false, false).filter(([what]) => what !== 'Undo / redo'));
     expect(rows.map(([what]) => what)).not.toContain('Zoom');
+  });
+
+  it('is empty with neither', () => {
+    expect(shortcutRows(false, false, false)).toEqual([]);
   });
 
   it('has each row once', () => {

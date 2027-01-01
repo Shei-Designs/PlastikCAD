@@ -63,10 +63,22 @@ test.describe('the keyboard', { tag: '@mouse' }, () => {
 
   test('the Shortcuts list drops its keys when the keyboard is taken away', async ({ page }) => {
     const rows = async () => (await page.locator('.facts.keys > div').allInnerTexts()).map((row) => row.replace(/\n/g, ' = '));
-    expect(await rows()).toEqual(expect.arrayContaining(['Move = Drag · arrow keys · Shift ×10', 'Measure = M']));
+    expect(await rows()).toEqual(expect.arrayContaining(['Move = ← / → / ↑ / ↓', 'Measure = M']));
     await withoutKeyboard(page);
-    await expect.poll(rows).toEqual(['Move = Drag', 'Raise or lower = Arrow handle']);
+    await expect.poll(rows).toEqual([]);
+    await expect(page.getByText('Shortcuts', { exact: true })).toHaveCount(0);
   });
+
+  for (const locale of ['en-US', 'fr-FR']) {
+    test.describe(locale, () => {
+      test.use({ locale });
+      test('every row of the Shortcuts list is one line', async ({ page }) => {
+        const tall = await page.locator('.facts.keys > div').evaluateAll((rows) => rows.filter((r) => [...r.children].some((c) => c.getBoundingClientRect().height > 1.9 * parseFloat(getComputedStyle(c).fontSize))).map((r) => r.textContent));
+        expect(tall).toEqual([]);
+        expect(await page.locator('.facts.keys > div').count()).toBeGreaterThan(20);
+      });
+    });
+  }
 
   test('the arrow keys go by the view: from the side, up is away from the eye and right is right', async ({ page }) => {
     await store(page, (m, id) => m.select([id]), (await sceneIds(page))[0]);

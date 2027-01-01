@@ -419,11 +419,13 @@ function Overview() {
 function Shortcuts() {
   const keyboard = useKeyboardAttached();
   const coarse = useCoarsePointer();
+  const rows = shortcutRows(keyboard, coarse);
+  if (!rows.length) return null;
   return (
     <fieldset className="group">
       <legend>{tr('Shortcuts')}</legend>
       <dl className="facts keys">
-        {shortcutRows(keyboard, coarse).map(([what, how]) => (
+        {rows.map(([what, how]) => (
           <div key={what}>
             <dt>{marked(what)}</dt>
             <dd>{how}</dd>
