@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { initKernel } from '../../src/geometry/kernel';
 
+// The parts are described in the language of the machine, as in the app: a trial in two languages would measure that instead.
+if (!navigator.language.startsWith('en')) throw new Error('Run this in English: LC_ALL=en_US.UTF-8');
+
 /** The kernel, and the built-in fonts, which the app fetches by address and which here are files. */
 export async function ready(): Promise<void> {
   await initKernel();

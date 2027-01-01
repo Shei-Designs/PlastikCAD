@@ -254,7 +254,7 @@ export const CASES: Case[] = [
   },
   {
     id: 'adapter',
-    prompt: 'I need a hose adapter from a 32 mm inside diameter to a 40 mm inside diameter.',
+    prompt: 'I need a round adapter pipe that is 32 mm inside at one end and 40 mm inside at the other.',
     check: ({ bench: b }) => {
       const n = b.scene[0];
       const top = n ? b.extent().max[2] : 0;

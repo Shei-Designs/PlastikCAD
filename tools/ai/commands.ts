@@ -2,7 +2,7 @@
 // four services take: no unions, no references.
 import { TEXT_FONTS } from '../../src/model/types';
 import { GENERATORS } from '../../src/parts/generators';
-import { SHAPES } from '../../src/geometry/shapes';
+import { PALETTE, SHAPES } from '../../src/geometry/shapes';
 import { CONTROLS } from './controls';
 
 export interface Command {
@@ -37,7 +37,7 @@ const rules = (what: string) => ({
 const common = {
   name: text('Name in the list of objects.'),
   hole: flag('True makes it a hole, which cuts what it is grouped with.'),
-  color: text('#rrggbb, or a color name of the app.'),
+  color: text(`#rrggbb, or one of ${PALETTE.map((c) => c.name).join(', ')}.`),
   place: rules('Where it goes. Left out, it stands in the middle of the plate.'),
 };
 
@@ -50,7 +50,7 @@ export const COMMANDS: Command[] = [
   command('add_part', 'Adds a parametric part from the library.', { part: text('Id of the part.'), settings: settings('Settings that differ from the defaults, by key.'), ...common }, ['part']),
   command('add_text', 'Adds lettering lying flat, readable from above.', { text: text('The words.'), font: text('Font.', TEXT_FONTS.map((f) => f.id)), width: num('Overall width in mm; the height follows.'), thickness: num('Thickness in mm.'), ...common }, ['text', 'thickness']),
   command('change', 'Changes objects. Each keeps the middle of its base in place.', { ids, name: text('New name.'), color: common.color, hole: common.hole, size: triple('New size along the object\'s own axes, in mm.'), scale: num('Factor on every axis.'), settings: settings('New settings of a shape or part, by key.'), text: text('New words of a text object.') }, ['ids']),
-  command('place', 'Moves objects, as one, by rules or by a distance.', { ids, rules: rules('Where they go.'), move: triple('Distance along x, y and z in mm.') }, ['ids']),
+  command('place', 'Moves objects by rules or by a distance. Several ids move together as one block: to line objects up with each other, give one command for each.', { ids, rules: rules('Where they go.'), move: triple('Distance along x, y and z in mm.') }, ['ids']),
   command('rotate', 'Turns objects, as one, about the middle of their box. They stay on what they stood on.', { ids, axis: text('Axis to turn about.', ['x', 'y', 'z']), degrees: num('Counterclockwise, seen against the axis.') }, ['ids', 'axis', 'degrees']),
   command('copy', 'Copies objects in a row, a grid or a circle. The original is the first of the places.', {
     ids,
@@ -72,6 +72,7 @@ The design
 - A design is a list of objects. A hole cuts nothing until it is in a group with a solid. A cut-through hole has to stand a little out of both faces.
 - Objects in a group keep their ids and can be changed in place; the group follows. Nothing is baked in.
 - Printed parts stand on the plate.
+- A screw hole has its head recess at its top: its max side goes on the surface the screw is put in from.
 
 How to work
 - The user's message comes with the design and the ids selected. With objects selected, "this" or "it" means them. With none selected, work on the whole design, or add to it.
