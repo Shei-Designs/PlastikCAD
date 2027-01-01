@@ -59,8 +59,8 @@ export const state: Catalog = {
   Keep: 'Conserver',
   'Delete "{name}"? This cannot be undone.': 'Supprimer «\u00a0{name}\u00a0»\u00a0? Cette action est irréversible.',
   Delete: 'Supprimer',
-  'Delete "{name}" for good? Its earlier saves go with it. This cannot be undone.': 'Supprimer définitivement «\u00a0{name}\u00a0»\u00a0? Ses versions antérieures disparaissent avec lui. Cette action est irréversible.',
-  'Delete everything in the Trash for good? This cannot be undone.': 'Supprimer définitivement tout le contenu de la corbeille\u00a0? Cette action est irréversible.',
+  'Permanently delete "{name}"? Its earlier saves go with it. This cannot be undone.': 'Supprimer définitivement «\u00a0{name}\u00a0»\u00a0? Ses versions antérieures disparaissent avec lui. Cette action est irréversible.',
+  'Permanently delete everything in the Trash? This cannot be undone.': 'Supprimer définitivement tout le contenu de la corbeille\u00a0? Cette action est irréversible.',
   '{name} copy': '{name} copie',
   'Move your {n} projects to the new folder? Otherwise they stay where they are and only new projects go there.': {
     one: 'Déplacer votre projet vers le nouveau dossier\u00a0? Sinon, il reste où il est et seuls les nouveaux projets y vont.',

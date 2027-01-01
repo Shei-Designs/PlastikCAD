@@ -32,25 +32,53 @@ test.describe('the trash and the versions of a project', { tag: '@mouse' }, () =
     await card(page, 'Bracket').getByRole('button', { name: 'Actions' }).click();
     await page.getByRole('menu').getByText('Delete…').click();
     await expect(card(page, 'Bracket')).toHaveCount(0);
-    await expect(dialog(page).getByRole('button', { name: 'Trash (1)' })).toBeVisible();
-    await dialog(page).getByRole('button', { name: /^Trash/ }).click();
-    await expect(dialog(page).locator('h2')).toHaveText('Trash');
+    await expect(dialog(page).getByRole('tab', { name: 'Trash 1' })).toBeVisible();
+    await dialog(page).getByRole('tab', { name: /^Trash/ }).click();
+    await expect(dialog(page).getByRole('tab', { name: /^Trash/ })).toHaveAttribute('aria-selected', 'true');
     await expect(card(page, 'Bracket')).toHaveCount(1);
     await card(page, 'Bracket').getByRole('button', { name: 'Actions' }).click();
-    await page.getByRole('menu').getByText('Put back').click();
+    await page.getByRole('menu').getByText('Restore').click();
     await expect(dialog(page)).toContainText('The trash is empty');
-    await dialog(page).getByRole('button', { name: 'Projects', exact: true }).click();
+    await dialog(page).getByRole('tab', { name: 'Projects' }).click();
     await expect(card(page, 'Bracket')).toHaveCount(1);
     await expect(card(page, 'Lid')).toHaveCount(1);
+  });
+
+  test('the close button and the tabs stay where they are, whatever is shown and however much is in the trash', async ({ page }) => {
+    const box = async (what: Locator) => (await what.boundingBox())!;
+    const close = dialog(page).getByRole('button', { name: 'Close' });
+    const places = async () => Promise.all([close, ...(await dialog(page).getByRole('tab').all())].map(box));
+    const before = await places();
+    const around = await box(dialog(page));
+    expect(around.x + around.width - before[0].x - before[0].width).toBeLessThan(16);
+    expect(before[0].y - around.y).toBeLessThan(16);
+    for (const [more, count] of [[99, '99'], [1, '99+']] as const) {
+      await close.click();
+      await expect(dialog(page)).toHaveCount(0);
+      await storeAndProjects(page, async (m, p, more) => {
+        const store = p.projectStore();
+        const text = await store.read(m.getState().projectKey!);
+        for (let i = 0; i < more; i++) await store.discard!(await store.write(null, 'Gone', text));
+        void m.openProjects();
+      }, more);
+      await expect(dialog(page).getByRole('searchbox')).toBeFocused();
+      await expect(dialog(page).getByRole('tab', { name: /^Trash/ })).toHaveText(`Trash${count}`);
+      await dialog(page).getByRole('tab', { name: /^Trash/ }).click();
+      await expect(dialog(page).getByRole('button', { name: 'Empty Trash…' })).toBeVisible();
+      expect(await places()).toEqual(before);
+      // The count is inside its tab.
+      const [tab, badge] = [(await places())[2], await box(dialog(page).locator('.tab-count'))];
+      expect(badge.x + badge.width).toBeLessThan(tab.x + tab.width);
+    }
   });
 
   test('emptying the trash destroys what is in it and nothing else', async ({ page }) => {
     await card(page, 'Bracket').getByRole('button', { name: 'Actions' }).click();
     await page.getByRole('menu').getByText('Delete…').click();
-    await dialog(page).getByRole('button', { name: /^Trash/ }).click();
+    await dialog(page).getByRole('tab', { name: /^Trash/ }).click();
     await dialog(page).getByRole('button', { name: 'Empty Trash…' }).click();
     await expect(dialog(page)).toContainText('The trash is empty');
-    await dialog(page).getByRole('button', { name: 'Projects', exact: true }).click();
+    await dialog(page).getByRole('tab', { name: 'Projects' }).click();
     await expect(card(page, 'Lid')).toHaveCount(1);
     await expect(card(page, 'Bracket')).toHaveCount(0);
   });
@@ -61,7 +89,8 @@ test.describe('the trash and the versions of a project', { tag: '@mouse' }, () =
     await expect(dialog(page).locator('h2')).toHaveText('Versions of Bracket');
     await expect(dialog(page).locator('.version')).not.toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(dialog(page).locator('h2')).toHaveText('Projects');
+    await expect(dialog(page).locator('h2')).toHaveCount(0);
+    await expect(dialog(page).getByRole('tab', { name: 'Projects' })).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toHaveCount(0);
   });

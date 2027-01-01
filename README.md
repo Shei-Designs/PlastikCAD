@@ -906,15 +906,17 @@ holds the way out, *Done* or *Cancel*.
 | Duplicate / copy / cut / paste | Ctrl+D / Ctrl+C / Ctrl+X / Ctrl+V |
 | Select all / delete | Ctrl+A / Delete or Backspace |
 | Group / ungroup | Ctrl+G / Ctrl+Shift+G |
-| Ghost / un-ghost all | G / Shift+G |
+| Ghost selected object | G |
+| Un-ghost all objects | Shift+G |
 | Solid / hole | S / H |
 | Drop onto the plate | D |
 | Flip (mirror) on an axis | X / Y / Z |
-| Turn 90° about an axis | Shift+X / Shift+Y / Shift+Z; add Alt to turn the other way |
+| Rotate 90° about an axis | Shift+X / Shift+Y / Shift+Z |
+| Rotate 90° in reverse | Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z |
 | Align | L shows anchor dots on the selection: hover one to preview, click to apply; click one of the objects to make it the anchor, Esc to finish |
 | Side by side | In Align, the bars past the ends of the lines put objects against one another, touching without overlapping: with an anchor the others go to that side of it, without one they move towards the side clicked, closing a gap or coming out of an overlap. Objects are taken by their boxes, as in all aligning |
 | Measure | M: click a feature, then another, for the distance (with its X, Y and Z parts), the angle between edges or faces, or a circle's diameter; the snap symbols on the bar choose what the pointer takes hold of (points, edge middles, edges, circles, quadrants, face centers, faces, object centers), mixed as in a drafting program; Esc clears, then finishes |
-| Center on the plate | Alt+C centers on X and Y, Alt+Shift+C on Z as well |
+| Center on the plate | Alt+C centers on X and Y, Shift+Alt+C on Z as well |
 | Object axes | O puts a single object's handles on its own axes; again for the plate's |
 | Origin | The pin beside Position (beside Origin once there is one) puts the origin of any object on a point you click: a corner, an edge middle, a face center, or the center of a round edge or hub |
 | Turn about the origin | The target beside Rotation makes the turn handles, the typed angles and the 90° keys go about the origin instead of the middle of the box |

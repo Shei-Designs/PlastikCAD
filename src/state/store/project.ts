@@ -497,7 +497,7 @@ export async function restoreProject(key: string): Promise<void> {
 /** Destroys one project in the trash, or with no key all of them, after asking. Resolves true when they are gone. */
 export async function emptyTrash(key?: string, name?: string): Promise<boolean> {
   try {
-    const text = key ? tr('Delete "{name}" for good? Its earlier saves go with it. This cannot be undone.', { name: String(name) }) : tr('Delete everything in the Trash for good? This cannot be undone.');
+    const text = key ? tr('Permanently delete "{name}"? Its earlier saves go with it. This cannot be undone.', { name: String(name) }) : tr('Permanently delete everything in the Trash? This cannot be undone.');
     // What is in the trash as the question is put: a sync pass may move more there while it is up, and that was never agreed to.
     const listed = key ? [key] : ((await projectStore().discarded?.()) ?? []).map((item) => item.key);
     if (!(await platform.confirm(text, { title: APP_NAME, okLabel: tr('Delete'), cancelLabel: tr('Keep') }))) return false;

@@ -31,8 +31,9 @@ export function Modal({ open, onClose, onEscape, className, label, calm, onKeyDo
     if (!d) return;
     if (open && !d.open) {
       d.showModal();
-      // The browser has put the focus in the first control.
+      // The browser has put the focus in the first control, which need not be the one to start at.
       if (calm && !keyboardAttached() && window.matchMedia?.('(pointer: coarse)').matches) d.focus();
+      else d.querySelector<HTMLElement>('[data-start]')?.focus();
     } else if (!open && d.open) d.close();
   }, [open, calm]);
   return (

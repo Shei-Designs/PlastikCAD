@@ -3396,13 +3396,62 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 16px 10px;
+  padding: 10px 10px 0 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.projects-head h2 {
-  margin: 0 8px 0 0;
+/* The way out keeps to the corner, whatever stands beside it. */
+.projects-head > .icon-button {
+  flex: none;
+  align-self: flex-start;
+  margin-left: auto;
+}
+
+.projects-head h2,
+.projects-tools h2 {
+  margin: 0;
   font-size: 16px;
+}
+
+.projects-head h2 {
+  padding: 4px 0 10px;
+}
+
+/* Of one width each, wide enough for the longest count, so that nothing moves as projects come and go. */
+.projects-tabs {
+  flex: none;
+  width: auto;
+  border-bottom: 0;
+}
+
+.projects-tabs button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 136px;
+  white-space: nowrap;
+}
+
+.tab-count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--panel-raised);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+
+.projects-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 0;
 }
 
 .projects-search {
@@ -3412,9 +3461,8 @@ kbd {
   max-width: 260px;
 }
 
-.projects-head .primary {
+.projects-tools .primary {
   height: 30px;
-  margin-left: auto;
   padding: 0 14px;
 }
 
@@ -3622,11 +3670,6 @@ kbd {
   background: var(--error-text);
 }
 
-/* Where the search box would be, when a view has none: the buttons keep to the right. */
-.projects-gap {
-  flex: 1;
-}
-
 /* The earlier saves of a project: a plain list, each with when it was saved and a way to open it. */
 .versions {
   list-style: none;
@@ -3685,8 +3728,8 @@ kbd {
   color: #e5636a;
 }
 
-.projects-head .primary,
-.projects-head .chip {
+.projects-tools .primary,
+.projects-tools .chip {
   flex: none;
   width: auto;
   white-space: nowrap;
@@ -4409,7 +4452,7 @@ button.export-note.problems > span {
 
   .primary,
   .import-button,
-  .projects-head .primary,
+  .projects-tools .primary,
   .array-foot .primary,
   .array-foot .chip,
   .mate-actions .primary,

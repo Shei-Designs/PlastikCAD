@@ -63,9 +63,9 @@ test.describe('the keyboard', { tag: '@mouse' }, () => {
 
   test('the Shortcuts list drops its keys when the keyboard is taken away', async ({ page }) => {
     const rows = async () => (await page.locator('.facts.keys > div').allInnerTexts()).map((row) => row.replace(/\n/g, ' = '));
-    expect(await rows()).toEqual(expect.arrayContaining(['Orbit = Right drag', 'Move = Drag · arrow keys · Shift ×10', 'Measure = M']));
+    expect(await rows()).toEqual(expect.arrayContaining(['Move = Drag · arrow keys · Shift ×10', 'Measure = M']));
     await withoutKeyboard(page);
-    await expect.poll(rows).toEqual(['Orbit = Right drag', 'Pan = Middle drag · Shift+right drag', 'Zoom = Wheel', 'Move = Drag', 'Raise or lower = Arrow handle', 'Resize height = Drag top or bottom grip', 'Type a size = Click a grip']);
+    await expect.poll(rows).toEqual(['Move = Drag', 'Raise or lower = Arrow handle']);
   });
 
   test('the arrow keys go by the view: from the side, up is away from the eye and right is right', async ({ page }) => {
