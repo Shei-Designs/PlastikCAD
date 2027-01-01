@@ -3455,8 +3455,11 @@ kbd {
   gap: 8px;
 }
 
+/* As wide as the folder under it; the buttons keep to the right. */
 .projects-search {
   flex: 1 1 160px;
+  max-width: calc(50% - 12px);
+  margin-right: auto;
   width: auto;
   height: 30px;
   min-width: 120px;
