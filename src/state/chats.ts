@@ -16,6 +16,8 @@ export interface ChatLog {
   /** When something was last said, ms since the epoch. */
   at: number;
   messages: Message[];
+  /** The id of the model picked for it. */
+  model?: string;
 }
 
 const KEY = 'plastikcad-chats';
@@ -66,3 +68,6 @@ export function keepChat(chat: ChatLog): void {
 }
 
 export const deleteChat = (id: string): void => write(all().filter((c) => c.id !== id));
+
+/** Deletes every chat about a design. */
+export const deleteChats = (project: string): void => write(all().filter((c) => c.project !== project));

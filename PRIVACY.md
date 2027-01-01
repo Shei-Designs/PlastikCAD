@@ -43,8 +43,9 @@ last message word for word.
 
 **What is kept.** The chats are kept on your computer, by design: what you and
 the assistant said, without designs or pictures. They are not part of the
-project's file and do not go to Google Drive. The last hundred are kept, and the
-bin beside a chat deletes it.
+project's file and do not go to Google Drive. The last hundred are kept. In
+**History** the bin beside a chat deletes it, and **Clear history** deletes all
+of them about the design.
 
 **Where it goes.** From your computer straight to the provider, over TLS. The
 addresses are fixed in the app

@@ -87,9 +87,14 @@ export const AssistantIcon = () => (
     <path d="M10 4.5 11.8 10l5.7 2-5.7 2L10 19.5l-1.8-5.5-5.7-2 5.7-2zM18.5 3.5v5M16 6h5" />
   </Icon>
 );
-export const HistoryIcon = () => (
+export const SendIcon = () => (
   <Icon>
-    <path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 7.5V12l3 2" />
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </Icon>
+);
+export const StopIcon = () => (
+  <Icon>
+    <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
   </Icon>
 );
 export const PlusIcon = () => (

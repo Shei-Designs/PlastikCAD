@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { chatsOf, deleteChat, keepChat, newChat } from './chats';
+import { chatsOf, deleteChat, deleteChats, keepChat, newChat } from './chats';
 
 const kept = new Map<string, string>();
 beforeEach(() => {
@@ -16,6 +16,8 @@ it('gives the chats of a design, the last one first', () => {
   expect(chatsOf('p').map((c) => c.id)).toEqual([a.id, b.id]);
   deleteChat(a.id);
   expect(chatsOf('p')).toHaveLength(1);
+  deleteChats('p');
+  expect([chatsOf('p').length, chatsOf('q').length]).toEqual([0, 1]);
 });
 
 it('lets the oldest go first', () => {

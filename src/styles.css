@@ -1073,39 +1073,47 @@ ul {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 10px 10px 0 16px;
-}
-
-.ai-bar > .chip.select {
-  flex: 2 1 0;
-  min-width: 0;
-  justify-content: space-between;
-}
-
-/* The names of models are longer than those of who makes them. */
-.ai-bar > .chip.select + .chip.select {
-  flex-grow: 3;
-}
-
-.ai-bar > .chip.select select {
-  flex: 1;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-
-.ai-title {
-  gap: 2px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  min-height: 40px;
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.ai-title h2 {
+.ai-bar .page-tabs {
+  align-self: flex-end;
+  gap: 16px;
+  border: 0;
+}
+
+.ai-bar .page-tabs button {
+  flex: none;
+  padding: 0;
+}
+
+.ai-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* All there is before a service is connected, in the middle of the tab. */
+.ai-connect {
+  display: flex;
   flex: 1;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 32px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.ai-connect .primary {
+  width: auto;
+  height: 36px;
+  padding: 0 20px;
 }
 
 .ai-log {
@@ -1191,56 +1199,181 @@ ul {
   height: 32px;
 }
 
-.ai-compose .text-input.area {
+/* One box holds what goes along, the words, and whose model is asked. */
+.ai-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--control);
+}
+
+.ai-box:focus-within {
+  border-color: var(--accent);
+}
+
+.ai-box textarea {
+  width: 100%;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
   resize: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ai-box textarea::placeholder {
+  color: var(--faint);
+}
+
+.ai-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 72px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ai-context li {
+  max-width: 100%;
+  padding: 1px 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ai-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
-.ai-foot .field-note {
+.ai-foot .chip.select {
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  padding: 0 2px;
+  border-color: transparent;
+  background: none;
+  font-size: 12px;
+}
+
+/* As wide as what is picked, where the webview can: the longest name of the list would leave no room for the other. */
+.ai-foot .chip.select select {
+  field-sizing: content;
+  min-width: 0;
+  margin-right: -14px;
+  padding-right: 14px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.ai-foot .chip.select svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.ai-foot .icon-button {
+  flex: none;
+}
+
+.ai-foot > .chip.select + .icon-button {
+  margin-left: auto;
+}
+
+.ai-send:not(:disabled) {
+  background: var(--signal);
+  color: var(--on-signal, #000);
+}
+
+.ai-history {
+  display: flex;
   flex: 1;
-}
-
-.ai-foot .primary {
-  width: auto;
-  height: 32px;
-  padding: 0 16px;
-}
-
-.ai-foot .chip {
-  height: 32px;
-  padding: 0 12px;
-}
-
-.ai-chats {
-  width: 260px;
-  max-height: 320px;
-  margin: 0;
-  padding: 4px;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 16px;
   overflow-y: auto;
+  font-size: 13px;
+}
+
+.ai-history ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
-.ai-chats li {
-  display: flex;
-  align-items: center;
-}
-
-.ai-chats .menu-item {
-  flex: 1;
-  min-width: 0;
-}
-
-.ai-chats .menu-item.on {
-  background: var(--control);
-}
-
-.ai-chats small {
+.ai-history > .chip {
   flex: none;
+  align-self: center;
+}
+
+.ai-card {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ai-card:hover {
+  border-color: var(--muted);
+}
+
+.ai-card.on {
+  border-color: var(--accent);
+}
+
+.ai-card > button:first-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 4px 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.ai-card > .icon-button {
+  flex: none;
+  margin: 4px;
+}
+
+.ai-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ai-card small {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
   color: var(--faint);
   font-size: 11px;
 }
@@ -1288,12 +1421,6 @@ ul {
   overflow-wrap: anywhere;
   user-select: text;
 }
-.ai-key {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .ai-working {
   display: flex;
   align-items: center;

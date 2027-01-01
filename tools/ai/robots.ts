@@ -52,7 +52,6 @@ export function rigOf({ doc, robot, links = [], picked }: ReturnType<RobotCase['
 
 const node = (b: RobotBench, name: string): SceneNode => b.whole.find((n) => n.name === name)!;
 const jointTo = (b: RobotBench, child: string): RobotJoint | undefined => b.robot.joints.find((j) => j.child === node(b, child).id);
-const close = (a: Vec3, c: Vec3, by: number): boolean => Math.hypot(...a.map((v, i) => v - c[i])) <= by;
 /** How a joint is held against what it should be: `line` leaves where it is along its axis open. */
 function joined(b: RobotBench, parent: string, child: string, want: { type: RobotJoint['type']; axis?: Vec3; through?: Vec3 }): Check {
   const j = jointTo(b, child);
@@ -67,10 +66,6 @@ function joined(b: RobotBench, parent: string, child: string, want: { type: Robo
 const sound = (b: RobotBench): Check => ['the checks find no error', b.problems().every((p) => p.level !== 'error')];
 const alone = (o: RobotOutcome, but: string[]): Check => ['the other joints are as they were', o.before.joints.filter((j) => !but.includes(j.id)).every((j) => o.bench.robot.joints.some((x) => JSON.stringify(x) === JSON.stringify(j)))];
 const untouched = (o: RobotOutcome): Check => ['the robot is untouched', JSON.stringify(o.bench.robot) === JSON.stringify(o.before)];
-const sameWay = (b: RobotBench, names: string[]): Check => {
-  const axes = names.map((n) => jointTo(b, n)).map((j, i) => (j ? jointInDesign(j, node(b, names[i])).axis : null));
-  return ['the wheels all roll the same way', axes.every((a) => a && axes[0] && close(a, axes[0], 0.01))];
-};
 const add = (parent: string, child: string, args: Record<string, unknown>) => (b: RobotBench): Step => ['add_joint', { parent: node(b, parent).id, child: node(b, child).id, ...args }];
 const wheel = (parent: string, child: string, more = {}) => (b: RobotBench): Step => ['add_joint', { parent: node(b, parent).id, child: node(b, child).id, type: 'continuous', axis: [1, 0, 0], at_middle_of: node(b, child).id, ...more }];
 const roles = (drive: string, of: Record<string, string>) => (b: RobotBench): Step => ['set_robot', { drive, roles: Object.entries(of).map(([child, role]) => ({ joint: jointTo(b, child)!.id, role })) }];
@@ -88,7 +83,6 @@ export const ROBOT_CASES: RobotCase[] = [
     check: ({ bench: b }) => [
       ...['Wheel left', 'Wheel right'].map((w) => joined(b, 'Body', w, { type: 'continuous', axis: [1, 0, 0], through: node(b, w).pos })),
       joined(b, 'Body', 'Caster', { type: 'fixed' }),
-      sameWay(b, ['Wheel left', 'Wheel right']),
       ['a differential drive', b.robot.drive?.kind === 'differential' && roleOf(b, 'Wheel left') === 'left' && roleOf(b, 'Wheel right') === 'right'],
       ['the motors named', ['Wheel left', 'Wheel right'].every((w) => jointTo(b, w)?.motor === '37d-70')],
       ['the caster slides', (b.robot.links.find((l) => l.node === node(b, 'Caster').id)?.friction ?? 1) < 0.2],
@@ -180,10 +174,11 @@ export const ROBOT_CASES: RobotCase[] = [
     worked: [(b) => ['change_joints', { ids: [jointTo(b, 'Lower leg front left')!.id], lower: -45, upper: 45 }]],
   },
   {
+    // Either way along the axle is right: the exports turn the axis of a drive wheel so that forward is positive.
     id: 'wrong-axis',
     prompt: 'This wheel wobbles instead of rolling. Put it right.',
     start: withJoint('rover', 'Wheel left front', (j) => ({ ...j, axis: [1, 0, 0] })),
-    check: (o) => [joined(o.bench, 'Body', 'Wheel left front', { type: 'continuous', axis: [1, 0, 0], through: node(o.bench, 'Wheel left front').pos }), sameWay(o.bench, wheelsOf(o.bench)), alone(o, [jointTo(o.bench, 'Wheel left front')!.id])],
+    check: (o) => [joined(o.bench, 'Body', 'Wheel left front', { type: 'continuous', axis: [1, 0, 0], through: node(o.bench, 'Wheel left front').pos }), alone(o, [jointTo(o.bench, 'Wheel left front')!.id])],
     worked: [(b) => ['change_joints', { ids: [jointTo(b, 'Wheel left front')!.id], axis: [1, 0, 0] }]],
   },
   {
