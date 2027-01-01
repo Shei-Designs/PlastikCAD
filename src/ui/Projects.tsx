@@ -82,7 +82,7 @@ function Card({ item, current, refresh, onVersions, onRenameEscape }: { item: Pr
   );
 }
 
-/** A project in the trash: put back, or deleted for good. */
+/** A project in the trash: restored, or deleted permanently. */
 function TrashCard({ item, refresh }: { item: ProjectInfo; refresh: () => void }) {
   return (
     <li className="project">
@@ -96,9 +96,9 @@ function TrashCard({ item, refresh }: { item: ProjectInfo; refresh: () => void }
         <Popover className="icon-button" title={tr('Actions')} button={<MoreIcon />} align="right" fixed>
           {(close) => (
             <div className="menu" role="menu">
-              <MenuItem label={tr('Put back')} run={() => void restoreProject(item.key).then(refresh)} close={close} />
+              <MenuItem label={tr('Restore')} run={() => void restoreProject(item.key).then(refresh)} close={close} />
               <hr />
-              <MenuItem label={tr('Delete for good…')} danger run={() => void emptyTrash(item.key, item.name).then(refresh)} close={close} />
+              <MenuItem label={tr('Delete permanently')} danger run={() => void emptyTrash(item.key, item.name).then(refresh)} close={close} />
             </div>
           )}
         </Popover>
@@ -217,11 +217,7 @@ export function Projects() {
   const needle = query.trim().toLowerCase();
   const listed = view.kind === 'trash' ? trash : items;
   const shown = listed?.filter((i) => !needle || i.name.toLowerCase().includes(needle)) ?? [];
-  const back = (
-    <button type="button" className="chip" title={tr('Goes back to the projects.')} onClick={() => setView({ kind: 'projects' })}>
-      {tr('Projects')}
-    </button>
-  );
+  const inTrash = view.kind === 'trash';
 
   return (
     <Modal
@@ -246,10 +242,35 @@ export function Projects() {
     >
       <div className="projects-body">
         <header className="projects-head">
-          <h2 className="clip">{view.kind === 'trash' ? tr('Trash') : view.kind === 'versions' ? tr('Versions of {name}', { name: view.item.name }) : tr('Projects')}</h2>
-          {view.kind !== 'versions' && <input className="text-input projects-search" type="search" placeholder={tr('Search')} aria-label={view.kind === 'trash' ? tr('Search the trash') : tr('Search projects')} value={query} onChange={(e) => setQuery(e.target.value)} />}
-          {view.kind === 'versions' && <span className="projects-gap" />}
-          {view.kind === 'projects' ? (
+          {keepsTrash() ? (
+            <div className="page-tabs projects-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={!inTrash} className={inTrash ? '' : 'on'} onClick={() => setView({ kind: 'projects' })}>
+                {tr('Projects')}
+              </button>
+              <button type="button" role="tab" aria-selected={inTrash} className={inTrash ? 'on' : ''} title={tr('Shows the deleted projects.')} onClick={() => setView({ kind: 'trash' })}>
+                {tr('Trash')}
+                {trash.length > 0 && <span className="tab-count">{trash.length > 99 ? '99+' : trash.length}</span>}
+              </button>
+            </div>
+          ) : (
+            <h2>{tr('Projects')}</h2>
+          )}
+          <button type="button" className="icon-button" title={tr('Close (Esc)')} aria-label={tr('Close')} onClick={closeProjects}>
+            <CloseIcon />
+          </button>
+        </header>
+        <div className="projects-tools">
+          {view.kind === 'versions' ? (
+            <>
+              <button type="button" className="chip" title={tr('Goes back to the projects.')} onClick={() => setView({ kind: 'projects' })}>
+                {tr('Back')}
+              </button>
+              <h2 className="clip">{tr('Versions of {name}', { name: view.item.name })}</h2>
+            </>
+          ) : (
+            <input data-start className="text-input projects-search" type="search" placeholder={tr('Search')} aria-label={inTrash ? tr('Search the trash') : tr('Search projects')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          )}
+          {view.kind === 'projects' && (
             <>
               <button type="button" className="primary" title={tip('newProject')} onClick={() => void newProject()}>
                 {tr('New project')}
@@ -257,26 +278,14 @@ export function Projects() {
               <button type="button" className="chip" title={tr('Brings a design file from anywhere in as a project.')} onClick={() => void openProjectFile()}>
                 {tr('Open project file…')}
               </button>
-              {keepsTrash() && (
-                <button type="button" className="chip" title={tr('Shows the deleted projects.')} onClick={() => setView({ kind: 'trash' })}>
-                  {trash.length ? tr('Trash ({n})', { n: trash.length }) : tr('Trash')}
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              {view.kind === 'trash' && trash.length > 0 && (
-                <button type="button" className="chip danger" title={tr('Deletes everything in the trash for good.')} onClick={() => void emptyTrash().then(refresh)}>
-                  {tr('Empty Trash…')}
-                </button>
-              )}
-              {back}
             </>
           )}
-          <button type="button" className="icon-button" title={tr('Close (Esc)')} aria-label={tr('Close')} onClick={closeProjects}>
-            <CloseIcon />
-          </button>
-        </header>
+          {inTrash && trash.length > 0 && (
+            <button type="button" className="chip danger" title={tr('Permanently deletes everything in the trash.')} onClick={() => void emptyTrash().then(refresh)}>
+              {tr('Empty Trash…')}
+            </button>
+          )}
+        </div>
         {notes.length > 0 && view.kind === 'projects' && (
           <div className="sync-notes" role="status">
             <ul>
@@ -298,7 +307,7 @@ export function Projects() {
             {listed.length
               ? tr('No project has that name.')
               : view.kind === 'trash'
-                ? tr('The trash is empty. Deleted projects wait here, to be put back or deleted for good.')
+                ? tr('The trash is empty. Deleted projects wait here, to be restored or deleted permanently.')
                 : tr('No projects yet. Place a shape and {app} saves your design as a project while you work.', { app: APP_NAME })}
           </p>
         ) : view.kind === 'trash' ? (

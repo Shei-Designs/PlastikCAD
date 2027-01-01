@@ -20,22 +20,22 @@ describe('the table', () => {
   });
 
   it('has a command for every row of the Shortcuts list', () => {
-    for (const group of GROUPS) expect(COMMANDS.some((c) => c.group === group), group).toBe(true);
+    for (const group of GROUPS) expect(COMMANDS.some((c) => c.group === group || c.reversed === group), group).toBe(true);
   });
 
   it('lets a modifier that changes a command through on every key of it', () => {
     for (const c of COMMANDS) {
       for (const k of c.chords) {
-        if (c.held?.shift) expect(k.shift, `${c.id} with Shift`).toBe('any');
-        if (c.held?.alt) expect(k.alt, `${c.id} with Alt`).toBe('any');
+        if (c.tenfold) expect(k.shift, `${c.id} with Shift`).toBe('any');
+        if (c.reversed) expect(k.alt, `${c.id} with Alt`).toBe('any');
       }
     }
   });
 
   it('says the same of Shift and Alt for every command of a row, as the row says it once', () => {
     for (const group of GROUPS) {
-      const held = COMMANDS.filter((c) => c.group === group).map((c) => JSON.stringify(c.held ?? {}));
-      expect(new Set(held).size, group).toBe(1);
+      const held = COMMANDS.filter((c) => c.group === group).map((c) => `${c.tenfold} ${c.reversed}`);
+      expect(new Set(held).size, group).toBeLessThanOrEqual(1);
     }
   });
 
@@ -105,7 +105,7 @@ describe('matching a key press', () => {
     expect(runs('Shift+Z')).toBe('rotateZ');
     expect(runs('Alt+Shift+X')).toBe('rotateX');
     expect(runs('Ctrl+Shift+X')).toBe('cut');
-    expect(command('rotateX').held).toEqual({ alt: 'reverses' });
+    expect(command('rotateX').reversed).toBe('Rotate 90° in reverse');
   });
 
   it('nudges with the arrows, raises with Ctrl and aligns with Alt', () => {
@@ -170,7 +170,7 @@ describe('writing a shortcut', () => {
   it('puts the modifiers before the key, Ctrl first', () => {
     expect(shortcut('undo', false)).toBe('Ctrl+Z');
     expect(shortcut('ungroup', false)).toBe('Ctrl+Shift+G');
-    expect(shortcut('centerAll', false)).toBe('Alt+Shift+C');
+    expect(shortcut('centerAll', false)).toBe('Shift+Alt+C');
     expect(shortcut('unghostAll', false)).toBe('Shift+G');
     expect(shortcut('hole', false)).toBe('H');
   });
@@ -197,7 +197,7 @@ describe('writing a shortcut', () => {
     expect(shortcut('undo', true)).toBe('⌘Z');
     expect(shortcut('ungroup', true)).toBe('⌘Shift+G');
     expect(shortcut('raise', true)).toBe('⌘↑');
-    expect(shortcut('centerAll', true)).toBe('Alt+Shift+C');
+    expect(shortcut('centerAll', true)).toBe('Shift+Alt+C');
     expect(tip('undo', undefined, true)).toBe('Undo (⌘Z)');
   });
 
@@ -219,18 +219,14 @@ describe('the Shortcuts list', () => {
   it('writes the four arrows as one word, and what Shift or Alt changes after the keys', () => {
     expect(groupKeys('Move', false)).toBe('arrow keys · Shift ×10');
     expect(groupKeys('Raise or lower', false)).toBe('Ctrl+↑ / Ctrl+↓ · Shift ×10');
-    expect(groupKeys('Rotate 90°', false)).toBe('Shift+X / Shift+Y / Shift+Z · Alt reverses');
+    expect(groupKeys('Rotate 90°', false)).toBe('Shift+X / Shift+Y / Shift+Z');
+    expect(groupKeys('Rotate 90° in reverse', false)).toBe('Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z');
   });
 
   it('lists the mouse and then the keys on a desktop', () => {
     expect(shortcutRows(true, false, false)).toEqual([
-      ['Orbit', 'Right drag'],
-      ['Pan', 'Middle drag · Shift+right drag'],
-      ['Zoom', 'Wheel'],
       ['Move', 'Drag · arrow keys · Shift ×10'],
       ['Raise or lower', 'Arrow handle · Ctrl+↑ / Ctrl+↓ · Shift ×10'],
-      ['Resize height', 'Drag top or bottom grip'],
-      ['Type a size', 'Click a grip'],
       ['Undo / redo', 'Ctrl+Z / Ctrl+Y'],
       ['Copy / cut / paste', 'Ctrl+C / Ctrl+X / Ctrl+V'],
       ['Select all', 'Ctrl+A'],
@@ -239,8 +235,10 @@ describe('the Shortcuts list', () => {
       ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'],
       ['Solid / hole', 'S / H'],
       ['Mirror', 'X / Y / Z'],
-      ['Rotate 90°', 'Shift+X / Shift+Y / Shift+Z · Alt reverses'],
-      ['Ghost / un-ghost all', 'G / Shift+G'],
+      ['Rotate 90°', 'Shift+X / Shift+Y / Shift+Z'],
+      ['Rotate 90° in reverse', 'Shift+Alt+X / Shift+Alt+Y / Shift+Alt+Z'],
+      ['Ghost selected object', 'G'],
+      ['Un-ghost all objects', 'Shift+G'],
       ['Align', 'L'],
       ['Measure', 'M'],
       ['Object axes', 'O'],
@@ -253,24 +251,20 @@ describe('the Shortcuts list', () => {
 
   it('shows only what fingers do on a tablet with no keyboard', () => {
     expect(shortcutRows(false, true, false)).toEqual([
-      ['Orbit', 'One finger'],
-      ['Pan / zoom', 'Two fingers'],
       ['Select more', 'Hold an object'],
       ['Box select', 'Hold the plate, then drag'],
       ['Clear selection', 'Tap the plate'],
       ['Undo / redo', 'Two-finger tap / three-finger tap'],
       ['Move', 'Drag'],
       ['Raise or lower', 'Arrow handle'],
-      ['Resize height', 'Drag top or bottom grip'],
-      ['Type a size', 'Click a grip'],
     ]);
   });
 
   it('adds the keys to the touch rows once a keyboard is docked', () => {
     const rows = shortcutRows(true, true, false);
-    expect(rows.slice(0, 7)).toEqual([...shortcutRows(false, true, false).slice(0, 5), ['Undo / redo', 'Two-finger tap / three-finger tap · Ctrl+Z / Ctrl+Y'], ['Move', 'Drag · arrow keys · Shift ×10']]);
+    expect(rows.slice(0, 5)).toEqual([...shortcutRows(false, true, false).slice(0, 3), ['Undo / redo', 'Two-finger tap / three-finger tap · Ctrl+Z / Ctrl+Y'], ['Move', 'Drag · arrow keys · Shift ×10']]);
     // The rest is the keys alone, as with a mouse; undo and redo are already said beside the taps.
-    expect(rows.slice(10)).toEqual(shortcutRows(true, false, false).slice(7).filter(([what]) => what !== 'Undo / redo'));
+    expect(rows.slice(6)).toEqual(shortcutRows(true, false, false).slice(2).filter(([what]) => what !== 'Undo / redo'));
     expect(rows.map(([what]) => what)).not.toContain('Zoom');
   });
 

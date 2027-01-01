@@ -1024,7 +1024,13 @@ test.describe('a rover on tracks', { tag: '@mouse' }, () => {
       .toBeLessThan(1e-6);
     held.forEach((t, i) => {
       t.wheels.forEach((w, k) => expect(w * RADII[k]).toBeCloseTo(-t.travel, 6));
-      expect(t.first.some((v, k) => Math.abs(v - rest[i].first[k]) > 0.01)).toBe(true);
+      // The lugs are all alike and begin again every pitch: the first is as far from where it stood as the belt is
+      // within one, which is nowhere else when it happens to stop a whole number of pitches on.
+      const within = (travel: number): number => ((travel % t.pitch) + t.pitch) % t.pitch;
+      const run = Math.abs(within(t.travel) - within(rest[i].travel));
+      const moved = Math.hypot(...t.first.map((v, k) => v - rest[i].first[k]));
+      if (run > 0.05) expect(moved).toBeGreaterThan(0.01);
+      else expect(moved).toBeLessThan(0.2);
       expect(t).toMatchObject({ still: true, shown: true, lugs: 112 });
     });
     // Back at the start pose, no belt has run and no wheel is turned.

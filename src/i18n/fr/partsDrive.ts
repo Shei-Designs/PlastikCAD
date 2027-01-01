@@ -300,6 +300,7 @@ export const partsDrive: Catalog = {
   // A gear's mate (parts/mates.ts)
   Ring: 'Couronne',
   'Worm wheel': 'Roue à vis sans fin',
+  Wheel: 'Roue',
   'The gear is tilted; the mate is placed as if it stood upright.': 'L’engrenage est incliné\u00a0; le conjugué est placé comme s’il ne l’était pas.',
   Sprocket: 'Pignon à chaîne',
   'The chain is too short for these sprockets; the shortest that fits has {n} links.': 'La chaîne est trop courte pour ces pignons\u00a0; la plus courte qui convient compte {n} maillons.',

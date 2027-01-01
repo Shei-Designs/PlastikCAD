@@ -18,7 +18,9 @@ export const GROUPS = [
   mark('Solid / hole'),
   mark('Mirror'),
   mark('Rotate 90°'),
-  mark('Ghost / un-ghost all'),
+  mark('Rotate 90° in reverse'),
+  mark('Ghost selected object'),
+  mark('Un-ghost all objects'),
   mark('Align'),
   mark('Measure'),
   mark('Object axes'),
@@ -29,9 +31,6 @@ export const GROUPS = [
 ] as const;
 
 export type Group = (typeof GROUPS)[number];
-
-/** What holding Shift or Alt changes; the Shortcuts list says it with the key's name (see HELD). */
-type Held = '×10' | 'reverses';
 
 interface Spec {
   id: string;
@@ -45,8 +44,10 @@ interface Spec {
   keys: readonly string[];
   /** The row of the Shortcuts list it is shown in; a command without one is left out of the list. */
   group?: Group;
-  /** What holding Shift or Alt with it changes, as the Shortcuts list words it. */
-  held?: { shift?: Held; alt?: Held };
+  /** Holding Shift makes its step ten times as long, which its row says. */
+  tenfold?: true;
+  /** The row that shows its keys with Alt held as well, which makes it go the other way. */
+  reversed?: Group;
   /** Runs while the focus is in a text box too. */
   typing?: true;
   /** Leaves the key to the browser as well: Escape must still close a dialog or a menu. */
@@ -78,23 +79,23 @@ const SPECS = [
   { id: 'ungroup', name: tr('Ungroup'), keys: ['Mod+Alt?+Shift+G'], group: 'Group / ungroup' },
 
   // Alt with an arrow is a browser's way back, so a nudge is the one plain key that Alt does not let through.
-  { id: 'nudgeLeft', name: tr('Move left'), keys: ['Shift?+ArrowLeft'], group: 'Move', held: { shift: '×10' } },
-  { id: 'nudgeRight', name: tr('Move right'), keys: ['Shift?+ArrowRight'], group: 'Move', held: { shift: '×10' } },
-  { id: 'nudgeBack', name: tr('Move back'), keys: ['Shift?+ArrowUp'], group: 'Move', held: { shift: '×10' } },
-  { id: 'nudgeForward', name: tr('Move forward'), keys: ['Shift?+ArrowDown'], group: 'Move', held: { shift: '×10' } },
-  { id: 'raise', name: tr('Raise'), keys: ['Mod+Alt?+Shift?+ArrowUp'], group: 'Raise or lower', held: { shift: '×10' } },
-  { id: 'lower', name: tr('Lower'), keys: ['Mod+Alt?+Shift?+ArrowDown'], group: 'Raise or lower', held: { shift: '×10' } },
+  { id: 'nudgeLeft', name: tr('Move left'), keys: ['Shift?+ArrowLeft'], group: 'Move', tenfold: true },
+  { id: 'nudgeRight', name: tr('Move right'), keys: ['Shift?+ArrowRight'], group: 'Move', tenfold: true },
+  { id: 'nudgeBack', name: tr('Move back'), keys: ['Shift?+ArrowUp'], group: 'Move', tenfold: true },
+  { id: 'nudgeForward', name: tr('Move forward'), keys: ['Shift?+ArrowDown'], group: 'Move', tenfold: true },
+  { id: 'raise', name: tr('Raise'), keys: ['Mod+Alt?+Shift?+ArrowUp'], group: 'Raise or lower', tenfold: true },
+  { id: 'lower', name: tr('Lower'), keys: ['Mod+Alt?+Shift?+ArrowDown'], group: 'Raise or lower', tenfold: true },
 
   { id: 'solid', name: tr('Solid'), keys: ['Alt?+Shift?+S'], group: 'Solid / hole' },
   { id: 'hole', name: tr('Hole'), keys: ['Alt?+Shift?+H'], group: 'Solid / hole' },
   { id: 'mirrorX', name: tr('Flip X'), keys: ['Alt?+X'], group: 'Mirror' },
   { id: 'mirrorY', name: tr('Flip Y'), keys: ['Alt?+Y'], group: 'Mirror' },
   { id: 'mirrorZ', name: tr('Flip Z'), keys: ['Alt?+Z'], group: 'Mirror' },
-  { id: 'rotateX', name: tr('Rotate 90° about X'), keys: ['Alt?+Shift+X'], group: 'Rotate 90°', held: { alt: 'reverses' } },
-  { id: 'rotateY', name: tr('Rotate 90° about Y'), keys: ['Alt?+Shift+Y'], group: 'Rotate 90°', held: { alt: 'reverses' } },
-  { id: 'rotateZ', name: tr('Rotate 90° about Z'), keys: ['Alt?+Shift+Z'], group: 'Rotate 90°', held: { alt: 'reverses' } },
-  { id: 'ghost', name: trx('verb', 'Ghost'), keys: ['Alt?+G'], group: 'Ghost / un-ghost all' },
-  { id: 'unghostAll', name: tr('Un-ghost all'), keys: ['Alt?+Shift+G'], group: 'Ghost / un-ghost all' },
+  { id: 'rotateX', name: tr('Rotate 90° about X'), keys: ['Alt?+Shift+X'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
+  { id: 'rotateY', name: tr('Rotate 90° about Y'), keys: ['Alt?+Shift+Y'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
+  { id: 'rotateZ', name: tr('Rotate 90° about Z'), keys: ['Alt?+Shift+Z'], group: 'Rotate 90°', reversed: 'Rotate 90° in reverse' },
+  { id: 'ghost', name: trx('verb', 'Ghost'), keys: ['Alt?+G'], group: 'Ghost selected object' },
+  { id: 'unghostAll', name: tr('Un-ghost all'), keys: ['Alt?+Shift+G'], group: 'Un-ghost all objects' },
 
   { id: 'align', name: tr('Align'), keys: ['Alt?+Shift?+L'], group: 'Align' },
   { id: 'measure', name: tr('Measure'), keys: ['Alt?+Shift?+M'], group: 'Measure' },
@@ -193,14 +194,8 @@ const KEY_NAMES: Record<string, string> = {
   Backspace: trx('key', 'Backspace'),
 };
 
-/** What holding a key changes, said whole with the key's name: a language words the two together. */
-const HELD: Record<Held, (key: string) => string> = {
-  '×10': (key) => tr('{key} ×10', { key }),
-  reverses: (key) => tr('{key} reverses', { key }),
-};
-
 /** The modifiers a chord needs, as they are written before its key. */
-const prefix = (k: Chord, mac: boolean): string => `${k.mod === true ? modifier(mac) : ''}${k.alt === true ? `${ALT}+` : ''}${k.shift === true ? `${SHIFT}+` : ''}`;
+const prefix = (k: Chord, mac: boolean): string => `${k.mod === true ? modifier(mac) : ''}${k.shift === true ? `${SHIFT}+` : ''}${k.alt === true ? `${ALT}+` : ''}`;
 
 /** A chord as the app writes it: "Ctrl+Shift+G", or "⌘Shift+G" on a Mac. */
 export const written = (k: Chord, mac: boolean = MAC): string => `${prefix(k, mac)}${KEY_NAMES[k.key] ?? (k.key.length === 1 ? k.key.toUpperCase() : k.key)}`;
@@ -213,10 +208,10 @@ export const tip = (id: CommandId, text?: string, mac: boolean = MAC): string =>
 
 const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 
-/** The keys of one row of the Shortcuts list: "Ctrl+Z / Ctrl+Y", "Shift+X / Shift+Y / Shift+Z · Alt reverses". */
+/** The keys of one row of the Shortcuts list: "Ctrl+Z / Ctrl+Y", "arrow keys · Shift ×10". */
 export function groupKeys(group: Group, mac: boolean = MAC): string {
   const members = COMMANDS.filter((c) => c.group === group);
-  const shown = members.map((c) => c.chords[0]);
+  const shown = [...members.map((c) => c.chords[0]), ...COMMANDS.filter((c) => c.reversed === group).map((c) => ({ ...c.chords[0], alt: true }))];
   // The four plain arrows read better as one word than as four keys.
   const arrows = shown.filter((k) => ARROWS.includes(k.key));
   const together = arrows.length === ARROWS.length && arrows.every((k) => !prefix(k, mac));
@@ -225,12 +220,7 @@ export function groupKeys(group: Group, mac: boolean = MAC): string {
     if (!together || !ARROWS.includes(k.key)) keys.push(written(k, mac));
     else if (k === arrows[0]) keys.push(tr('arrow keys'));
   }
-  const notes = new Set<string>();
-  for (const c of members) {
-    if (c.held?.alt) notes.add(HELD[c.held.alt](ALT));
-    if (c.held?.shift) notes.add(HELD[c.held.shift](SHIFT));
-  }
-  return [keys.join(' / '), ...notes].join(' · ');
+  return [keys.join(' / '), ...(members.some((c) => c.tenfold) ? [tr('{key} ×10', { key: SHIFT })] : [])].join(' · ');
 }
 
 // --- the Shortcuts list -----------------------------------------------------------
@@ -239,15 +229,7 @@ export function groupKeys(group: Group, mac: boolean = MAC): string {
 export type Row = [what: string, how: string];
 
 // What a mouse or a finger does is no key binding, so these rows are written here by hand.
-const MOUSE: Row[] = [
-  [mark('Orbit'), tr('Right drag')],
-  [mark('Pan'), tr('Middle drag · Shift+right drag')],
-  [mark('Zoom'), tr('Wheel')],
-];
-
 const FINGERS: Row[] = [
-  [mark('Orbit'), tr('One finger')],
-  [mark('Pan / zoom'), tr('Two fingers')],
   [mark('Select more'), tr('Hold an object')],
   [mark('Box select'), tr('Hold the plate, then drag')],
   [mark('Clear selection'), tr('Tap the plate')],
@@ -258,8 +240,6 @@ const FINGERS: Row[] = [
 const HANDLES: Row[] = [
   [mark('Move'), tr('Drag')],
   [mark('Raise or lower'), tr('Arrow handle')],
-  [mark('Resize height'), tr('Drag top or bottom grip')],
-  [mark('Type a size'), tr('Click a grip')],
 ];
 
 /**
@@ -267,7 +247,7 @@ const HANDLES: Row[] = [
  * the keys only while there is a keyboard to press them on.
  */
 export function shortcutRows(keyboard: boolean, coarse: boolean, mac: boolean = MAC): Row[] {
-  const pointer = [...(coarse ? FINGERS : MOUSE), ...HANDLES];
+  const pointer = [...(coarse ? FINGERS : []), ...HANDLES];
   if (!keyboard) return pointer;
   const group = (what: string): Group | undefined => GROUPS.find((g) => g === what);
   const shared = pointer.map(([what, how]): Row => {

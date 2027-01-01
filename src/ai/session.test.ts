@@ -86,7 +86,7 @@ it('with objects selected, sends and changes those alone', async () => {
   const [secret, mine, hidden] = scene;
   const { chat, heard } = scripted([gives('change', { ids: [mine.id], size: [9, 9, 9] }), gives('remove', { ids: [secret.id] }), gives('find', { name: 'e' }), box('Hidden'), says('ok')]);
   const done = await converse({ ...base, scene, selection: [mine.id], chat });
-  expect(heard[0]).toContain('The objects selected (2 more in the design are not shown)');
+  expect(heard[0]).toContain('The objects selected (2 more in the design are not shown, and no command finds them)');
   expect(JSON.stringify(heard)).not.toMatch(/Secret|"Hidden"[^]*"Hidden 2"/);
   expect(JSON.stringify(heard[0])).not.toContain(hidden.id);
   expect(done.commands.map((c) => c.ok)).toEqual([true, false, true, true]);
