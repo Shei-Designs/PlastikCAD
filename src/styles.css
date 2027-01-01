@@ -813,8 +813,7 @@ ul {
 }
 
 /* A thin rule between the groups. */
-.toolbar .tool-group + .tool-group,
-.toolbar > .tools + .tool-group {
+.toolbar > .tools > .tool-group + .tool-group {
   margin-left: 4px;
   padding-left: 5px;
   border-left: 1px solid var(--border);
@@ -1052,6 +1051,13 @@ ul {
   overflow-y: auto;
 }
 
+/* The button that opens it, where it opens. */
+.ai-open {
+  position: absolute;
+  top: calc(var(--bar, 36px) + 20px);
+  right: 12px;
+}
+
 .ai-head {
   display: flex;
   align-items: center;
@@ -1060,6 +1066,10 @@ ul {
 
 .ai-head .array-title {
   flex: 1;
+}
+
+.ai-head .chip {
+  white-space: nowrap;
 }
 
 .ai-panel p {
@@ -1153,7 +1163,7 @@ ul {
 
 @keyframes lit {
   50% {
-    outline-color: transparent;
+    outline-color: color-mix(in srgb, var(--signal) 35%, transparent);
   }
 }
 

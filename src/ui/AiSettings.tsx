@@ -36,7 +36,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
     const key = typed.trim();
     if (!key) return;
     if (/[^\x21-\x7e]/.test(key)) return setNote({ text: tr('This is not a key: it has spaces or accents in it.'), wrong: true });
-    void change(async () => ({ text: (await setKey(ai.service, key)) ? tr('Key kept in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
+    void change(async () => ({ text: (await setKey(ai.service, key)) ? tr('Key saved in the system keychain.') : tr('No keychain here: the key lasts until the app closes.') }));
   };
 
   return (
@@ -78,7 +78,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
         <label className="ask-field">
           <span>{tr('API key for {service}', { service })}</span>
           <span className="ask-name">
-            <input className="text-input" type="password" value={typed} placeholder={there ? tr('A key is kept. Type another to replace it.') : ''} autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
+            <input className="text-input" type="password" value={typed} placeholder={there ? tr('A key is saved') : ''} autoComplete="off" spellCheck={false} onChange={(e) => setTyped(e.target.value)} />
             <button type="submit" className="chip" disabled={!typed.trim()}>
               {tr('Save')}
             </button>

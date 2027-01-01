@@ -33,7 +33,6 @@ import {
   setPrefs,
   startArray,
   assistantHolds,
-  closeAssistant,
   openAssistant,
   stopWork,
   toggleAligning,
@@ -219,18 +218,15 @@ function Actions() {
   );
 }
 
-/** The button of the assistant's panel, in the app that has one; it works on designs, so not in Robot mode. */
-function Assistant() {
-  const open = useEditor((s) => s.ai !== null);
-  const robot = useEditor((s) => s.robot);
-  if (!hasAssistant() || robot) return null;
+/** Opens the assistant's panel, from where the panel will be; not in Robot mode, which it knows nothing of, nor under another panel. */
+function AssistantButton() {
+  const away = useEditor((s) => s.robot || s.ai !== null || s.arraying || s.mating !== null);
+  if (away || !hasAssistant()) return null;
   return (
-    <div className="tool-group">
-      <button type="button" className={open ? 'chip on' : 'chip'} title={tr('Makes or changes things from a request in words.')} aria-pressed={open} onClick={open ? closeAssistant : openAssistant}>
-        <AssistantIcon />
-        {tr('Assistant')}
-      </button>
-    </div>
+    <button type="button" className="chip ai-open" title={tr('Makes or changes things from a request in words.')} onClick={openAssistant}>
+      <AssistantIcon />
+      {tr('Assistant')}
+    </button>
   );
 }
 
@@ -626,7 +622,6 @@ const Toolbar = memo(function Toolbar() {
         </div>
         <Actions />
         </div>
-        <Assistant />
       </div>
     </div>
   );
@@ -891,7 +886,7 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, rounds: offered, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying || held, fixed: viewing() });
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, rounds: offered, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying || held, fixed: viewing() || held });
   }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, offered, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying, held]);
 
   const carrying = Boolean(placing);
@@ -961,7 +956,7 @@ export function Viewport() {
 
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}
-      {helped && <AiPanel />}
+      {helped ? <AiPanel /> : !viewing() && <AssistantButton />}
       {loopMotors && <LoopMotorsPanel />}
       <DrivePads />
 

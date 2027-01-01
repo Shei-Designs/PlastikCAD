@@ -1,0 +1,204 @@
+// The assistant's panel, with a stand-in for the services: it answers each request with the next of the answers a test
+// wrote down, in the format of the first service, and keeps what it was sent. Nothing leaves the page.
+import type { Locator, Page } from '@playwright/test';
+import { expect, openApp, store, test } from './helpers';
+
+interface Given {
+  status: number;
+  wait: null;
+  text: string;
+}
+interface StandIn {
+  answers: (Given | 'never')[];
+  sent: { service: string; model: string; body: string }[];
+  canceled: number[];
+  keys: Record<string, string>;
+}
+type Win = { __standIn: StandIn; __plastikcadAssistant: unknown };
+
+const panel = (page: Page): Locator => page.getByRole('dialog', { name: 'Assistant', exact: true });
+const opener = (page: Page): Locator => page.locator('.viewport').getByRole('button', { name: 'Assistant' });
+const request = (page: Page): Locator => panel(page).getByLabel('Request');
+
+/** Puts the stand-in in the page before the app loads, with a key for the first service or none. */
+const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }): Promise<unknown> =>
+  page.addInitScript((keys) => {
+    const s: StandIn = { answers: [], sent: [], canceled: [], keys };
+    const waiting = new Map<number, (a: Given) => void>();
+    const w = window as unknown as Win;
+    w.__standIn = s;
+    w.__plastikcadAssistant = {
+      setKey: (service: string, key: string) => Promise.resolve(Boolean((s.keys[service] = key))),
+      removeKey: (service: string) => Promise.resolve(void delete s.keys[service]),
+      hasKey: (service: string) => Promise.resolve(service in s.keys),
+      request: (id: number, service: string, model: string, body: string) => {
+        s.sent.push({ service, model, body });
+        const answer = s.answers.shift() ?? { status: 500, wait: null, text: 'No answer was written down for this.' };
+        return answer === 'never' ? new Promise((resolve) => waiting.set(id, resolve)) : Promise.resolve(answer);
+      },
+      cancel: (id: number) => {
+        s.canceled.push(id);
+        waiting.get(id)?.({ status: 0, wait: null, text: 'Canceled' });
+        return Promise.resolve();
+      },
+    };
+  }, keys);
+
+const message = (content: unknown[], stop: string): Given => ({ status: 200, wait: null, text: JSON.stringify({ content, stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } }) });
+const says = (text: string): Given => message([{ type: 'text', text }], 'end_turn');
+const gives = (name: string, input: unknown): Given => message([{ type: 'tool_use', id: 'c', name, input }], 'tool_use');
+const box = (name: string): Given => gives('add_shape', { shape: 'box', size: [30, 20, 10], name });
+const answers = (page: Page, list: (Given | 'never')[]): Promise<void> => page.evaluate((list) => void (window as unknown as Win).__standIn.answers.push(...list), list);
+const standing = (page: Page): Promise<StandIn> => page.evaluate(() => (window as unknown as Win).__standIn);
+const names = (page: Page): Promise<string[]> => store(page, (m) => m.getState().doc.scene.map((n) => n.name));
+
+async function ask(page: Page, text: string): Promise<void> {
+  await opener(page).click();
+  await request(page).fill(text);
+  await request(page).press('Enter');
+}
+
+test.describe('the assistant', () => {
+  test('is not there without a native side to send its requests @mouse', async ({ page }) => {
+    await openApp(page);
+    await expect(opener(page)).toHaveCount(0);
+  });
+
+  test.describe('with a stand-in', () => {
+    test.beforeEach(async ({ page }) => {
+      await standIn(page);
+      await openApp(page);
+    });
+
+    test('shows what it made beside the design, and Accept puts it there in one step @mouse', async ({ page, errors }) => {
+      await store(page, (m) => m.addShape('cylinder'));
+      const [was] = await names(page);
+      await answers(page, [box('Plate'), gives('add_text', { text: 'Hi', width: 20, thickness: 2 }), says('Done.'), says('A plate and a word.')]);
+      await ask(page, 'A plate with a word');
+      await expect(panel(page)).toContainText('A plate and a word.');
+      // Nothing is in the design yet, and nothing of it can be changed.
+      expect(await names(page)).toEqual([was]);
+      expect(await store(page, (m) => m.getState().ai?.preview?.length)).toBe(3);
+      await expect(page.locator('.sidebar')).toHaveAttribute('inert', '');
+      await page.keyboard.press('Delete');
+      expect(await names(page)).toEqual([was]);
+      await panel(page).getByRole('button', { name: 'Accept' }).click();
+      expect(await names(page)).toEqual([was, 'Plate', expect.any(String)]);
+      expect(await store(page, (m) => m.getState().selection.length)).toBe(2);
+      await store(page, (m) => m.undo());
+      expect(await names(page)).toEqual([was]);
+      const { sent } = await standing(page);
+      expect(sent[0]).toMatchObject({ service: 'anthropic', model: 'claude-sonnet-5-6' });
+      expect(sent[0].body).toContain('Write to the user in English');
+      expect(sent[3].body).toContain('image/png');
+      expect(errors).toEqual([]);
+    });
+
+    test('Discard leaves the design as it was @mouse', async ({ page }) => {
+      await store(page, (m) => m.addShape('cylinder'));
+      const before = await store(page, (m) => JSON.stringify(m.getState().doc.scene));
+      const undo = await store(page, (m) => m.getState().canUndo);
+      await answers(page, [gives('change', { ids: [await store(page, (m) => m.getState().doc.scene[0].id)], size: [5, 5, 5] }), says('Done.'), says('Smaller.')]);
+      await ask(page, 'Smaller');
+      await panel(page).getByRole('button', { name: 'Discard' }).click();
+      expect(await store(page, (m) => JSON.stringify(m.getState().doc.scene))).toBe(before);
+      expect(await store(page, (m) => m.getState().canUndo)).toBe(undo);
+      // What was asked is still there, to say it better.
+      await expect(request(page)).toHaveValue('Smaller');
+    });
+
+    test('puts a question, with its options and room for another answer @mouse', async ({ page }) => {
+      const question = gives('ask_user', { question: 'Which phone is it for?', options: ['Pixel 9', 'Another one'] });
+      await answers(page, [question, question, says('Good to know.')]);
+      await ask(page, 'A phone holder');
+      await expect(panel(page)).toContainText('Which phone is it for?');
+      await panel(page).getByRole('button', { name: 'Pixel 9' }).click();
+      await expect(panel(page).getByRole('button', { name: 'Another one' })).toBeVisible();
+      await panel(page).getByRole('textbox', { name: 'Answer' }).fill('75 mm wide');
+      await panel(page).getByRole('button', { name: 'Answer' }).click();
+      await expect(panel(page)).toContainText('Good to know.');
+      const { sent } = await standing(page);
+      expect(sent[1].body).toContain('Pixel 9');
+      expect(sent[2].body).toContain('75 mm wide');
+    });
+
+    test('Cancel calls the request off @mouse', async ({ page }) => {
+      await answers(page, [box('Half done'), 'never']);
+      await ask(page, 'A box');
+      await expect.poll(async () => (await standing(page)).sent.length).toBe(2);
+      await panel(page).getByRole('button', { name: 'Cancel' }).click();
+      await expect(request(page)).toHaveValue('A box');
+      expect((await standing(page)).canceled).toHaveLength(1);
+      expect(await names(page)).toEqual([]);
+      await expect(panel(page).getByRole('alert')).toHaveCount(0);
+    });
+
+    test('drops the request when the design changes under it @mouse', async ({ page }) => {
+      await answers(page, [box('Plate'), says('Done.'), says('A plate.')]);
+      await ask(page, 'A plate');
+      await expect(panel(page).getByRole('button', { name: 'Accept' })).toBeVisible();
+      await store(page, (m) => m.addShape('box'));
+      await expect(panel(page).getByRole('alert')).toContainText('The design changed meanwhile');
+      expect(await names(page)).toHaveLength(1);
+      expect(await store(page, (m) => m.assistantHolds())).toBe(false);
+    });
+
+    test('says in plain words what went wrong @mouse', async ({ page }) => {
+      await answers(page, [
+        { status: 401, wait: null, text: '{"error":{"message":"invalid x-api-key"}}' },
+        { status: 400, wait: null, text: '{"error":{"message":"Your credit balance is too low"}}' },
+        { status: 0, wait: null, text: 'connection refused' },
+        message([{ type: 'text', text: 'I was go' }], 'max_tokens'),
+      ]);
+      await opener(page).click();
+      for (const word of ['refused the key', 'no credit left', 'No answer from Anthropic', 'cut off']) {
+        await request(page).fill('A box');
+        await request(page).press('Enter');
+        await expect(panel(page).getByRole('alert')).toContainText(word);
+      }
+    });
+
+    test('lights up the control it points at, until it is pressed @mouse', async ({ page }) => {
+      await answers(page, [gives('show_control', { control: 'units' }), says('Choose inches there.')]);
+      await ask(page, 'How do I work in inches?');
+      await expect(panel(page)).toContainText('Choose inches there.');
+      const lit = page.locator('[data-lit]');
+      await expect(lit).toHaveCount(1);
+      await lit.getByRole('button', { name: 'File' }).click();
+      await expect(lit).toHaveCount(0);
+      await expect(page.getByRole('menu').getByText('Units…')).toBeVisible();
+    });
+
+    test('goes away in Robot mode @mouse', async ({ page }) => {
+      await opener(page).click();
+      await expect(panel(page)).toBeVisible();
+      await page.getByRole('button', { name: 'Robot mode' }).click();
+      await expect(panel(page)).toHaveCount(0);
+      await expect(opener(page)).toHaveCount(0);
+    });
+
+    test('is not in the viewer for phones @phone', async ({ page }) => {
+      await expect(page.getByRole('button', { name: 'Assistant' })).toHaveCount(0);
+    });
+  });
+
+  test('asks for a key first, and never shows it again @mouse', async ({ page }) => {
+    await standIn(page, {});
+    await openApp(page);
+    await opener(page).click();
+    await expect(request(page)).toHaveCount(0);
+    await panel(page).getByRole('button', { name: 'Add a key…' }).click();
+    const settings = page.getByRole('dialog', { name: 'Assistant settings' });
+    await settings.getByLabel('Provider').selectOption('Mistral');
+    await expect(settings).toContainText('to Mistral.');
+    const key = settings.getByLabel('API key for Mistral');
+    await key.fill(' secret-1 ');
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await expect(settings).toContainText('Key saved in the system keychain.');
+    await expect(key).toHaveValue('');
+    expect((await standing(page)).keys).toEqual({ mistral: 'secret-1' });
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await expect(request(page)).toBeVisible();
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain('secret-1');
+  });
+});

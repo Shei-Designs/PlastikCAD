@@ -411,9 +411,7 @@ export function Sidebar() {
         </nav>
       )}
       <ImportRow />
-      <div data-control="export">
-        <ExportPanel />
-      </div>
+      <ExportPanel />
     </aside>
   );
 }
