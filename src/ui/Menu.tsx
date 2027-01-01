@@ -2,6 +2,8 @@
 
 interface MenuItemProps {
   label: string;
+  /** What it does, where the label does not say it all. */
+  title?: string;
   /** The shortcut, shown beside the label. */
   keys?: string;
   /** Marked as something that cannot be taken back. */
@@ -11,10 +13,11 @@ interface MenuItemProps {
 }
 
 /** One row of a menu: it closes the menu, then does its thing. */
-export function MenuItem({ label, keys, danger, run, close }: MenuItemProps) {
+export function MenuItem({ label, title, keys, danger, run, close }: MenuItemProps) {
   return (
     <button
       type="button"
+      title={title}
       className={danger ? 'menu-item danger' : 'menu-item'}
       onClick={() => {
         close();

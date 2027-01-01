@@ -1465,3 +1465,6 @@ made dependable, AI features, and the release on the Play Store.
 GPL-3.0-or-later. See [LICENSE](LICENSE).
 
 Copyright © 2026 Andrew O'Shei, Shei Designs.
+
+Google Drive is a trademark of Google LLC. Its logo is shown by the buttons that
+work with Google Drive, and is not under the license above.

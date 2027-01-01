@@ -66,6 +66,11 @@ test.describe('the trash and the versions of a project', { tag: '@mouse' }, () =
       await dialog(page).getByRole('tab', { name: /^Trash/ }).click();
       await expect(dialog(page).getByRole('button', { name: 'Empty Trash…' })).toBeVisible();
       expect(await places()).toEqual(before);
+      // The cards scroll between the line under the tabs and the one over the search.
+      const [head, grid, foot] = await Promise.all(['.projects-head', '.projects-grid', '.projects-foot'].map((part) => box(dialog(page).locator(part))));
+      expect(grid.y).toBeCloseTo(head.y + head.height, 0);
+      expect(grid.y + grid.height).toBeLessThanOrEqual(foot.y + 1);
+      expect((await box(dialog(page).getByRole('searchbox'))).y).toBeGreaterThan(foot.y);
       // The count is inside its tab.
       const [tab, badge] = [(await places())[2], await box(dialog(page).locator('.tab-count'))];
       expect(badge.x + badge.width).toBeLessThan(tab.x + tab.width);

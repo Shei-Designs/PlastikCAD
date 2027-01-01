@@ -3413,14 +3413,15 @@ kbd {
   margin-left: auto;
 }
 
-.projects-head h2,
-.projects-tools h2 {
+.projects-head h2 {
   margin: 0;
+  padding: 4px 0 10px;
   font-size: 16px;
 }
 
-.projects-head h2 {
-  padding: 4px 0 10px;
+.projects-head > .chip {
+  flex: none;
+  margin-bottom: 8px;
 }
 
 /* Of one width each, wide enough for the longest count, so that nothing moves as projects come and go. */
@@ -3456,15 +3457,18 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  padding: 12px 16px 0;
 }
 
+/* As wide as the folder under it; the buttons keep to the right. */
 .projects-search {
   flex: 1 1 160px;
+  max-width: calc(50% - 12px);
+  margin-right: auto;
   width: auto;
+  height: 30px;
   min-width: 120px;
-  max-width: 260px;
 }
 
 .projects-tools .primary {
@@ -3570,9 +3574,9 @@ kbd {
 .projects-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   margin-top: auto;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 12.5px;
@@ -3713,11 +3717,33 @@ kbd {
   color: var(--error-text);
 }
 
-.projects-foot-row {
+/* Where the projects are kept: the folder on the left and Google Drive on the right, or one under the other. */
+.projects-places {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+}
+
+.projects-place {
+  display: flex;
+  flex: 1 1 340px;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   min-height: 28px;
+}
+
+.projects-place > svg,
+.projects-place > .chip,
+.drive-logo {
+  flex: none;
+}
+
+.drive-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .projects-foot .clip {

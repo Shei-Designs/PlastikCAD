@@ -31,7 +31,8 @@ import {
 } from '../state/store';
 import { cancelLink, syncNow, useSyncStatus } from '../sync/sync';
 import { RenameInput } from './Fields';
-import { CloseIcon, Logo, MoreIcon } from './icons';
+import { CloseIcon, FolderIcon, Logo, MoreIcon } from './icons';
+import driveLogo from './logos/google-drive.png';
 import { tip } from './keymap';
 import { MenuItem } from './Menu';
 import { when } from './when';
@@ -135,36 +136,48 @@ function Versions({ item }: { item: ProjectInfo }) {
   );
 }
 
-/** The Google Drive line of the footer: link, or the account and when it last synced. */
-function DriveRow() {
+/** Google's own picture of the service, which its rules let an app show by what it does with it, unaltered. */
+const DriveLogo = () => <img className="drive-logo" src={driveLogo} alt="Google Drive" width={18} height={18} />;
+
+/** Google Drive in the footer: the button that links it, or the account and when it last synced. */
+function Drive() {
   const sync = useSyncStatus();
   if (!sync.configured) return <span className="clip">{tr('Google Drive sync is not set up in this build.')}</span>;
   if (!isApp()) return <span className="clip">{tr('Google Drive sync works in the desktop and Android apps.')}</span>;
   if (!sync.linked) {
     return (
       <>
-        <span className="clip">{sync.error ? tr('Google Drive: not linked · {error}', { error: sync.error }) : tr('Google Drive: not linked')}</span>
-        <button type="button" className="chip" title={sync.busy ? tr('Gives up the sign-in.') : tr('Keeps your projects in step across devices through your Google Drive.')} onClick={() => (sync.busy ? cancelLink() : void linkGoogleDrive())}>
+        {sync.error && (
+          <span className="clip sync-error" title={sync.error}>
+            {sync.error}
+          </span>
+        )}
+        <button type="button" className="chip drive-link" title={sync.busy ? tr('Gives up the sign-in.') : tr('Keeps your projects in step across devices through your Google Drive.')} onClick={() => (sync.busy ? cancelLink() : void linkGoogleDrive())}>
+          <DriveLogo />
           {sync.busy ? tr('Cancel sign-in') : tr('Link Google Drive…')}
         </button>
       </>
     );
   }
   const state = sync.busy ? tr('Syncing…') : sync.offline ? tr('Offline') : sync.error ? sync.error : sync.lastSync ? tr('Synced {when}', { when: when(sync.lastSync).toLowerCase() }) : tr('Not synced yet');
+  const line = sync.email == null ? state : `${sync.email} · ${state}`;
   return (
     <>
-      <span className={sync.error && !sync.busy ? 'clip sync-error' : 'clip'}>
-        {sync.email == null ? tr('Google Drive: linked · {state}', { state }) : tr('Google Drive: {account} · {state}', { account: sync.email, state })}
+      <DriveLogo />
+      <span className={sync.error && !sync.busy ? 'clip sync-error' : 'clip'} title={line}>
+        {line}
       </span>
       <button type="button" className="chip" disabled={sync.busy} title={tr('Syncs with Google Drive now.')} onClick={() => void syncNow()}>
         {tr('Sync now')}
       </button>
-      <button type="button" className="chip" disabled={sync.busy} title={tr('Moves imported meshes and pictures that no design uses any more to the Drive\'s trash.')} onClick={() => void cleanUpGoogleDrive()}>
-        {tr('Clean up…')}
-      </button>
-      <button type="button" className="chip" disabled={sync.busy} title={tr('Stops syncing with Google Drive.')} onClick={() => void unlinkGoogleDrive()}>
-        {tr('Unlink')}
-      </button>
+      <Popover className="icon-button" title={tr('Google Drive actions')} button={<MoreIcon />} align="right" side="up" fixed disabled={sync.busy}>
+        {(close) => (
+          <div className="menu" role="menu">
+            <MenuItem label={tr('Clean up…')} title={tr('Moves imported meshes and pictures that no design uses any more to the Drive\'s trash.')} run={() => void cleanUpGoogleDrive()} close={close} />
+            <MenuItem label={tr('Unlink')} title={tr('Stops syncing with Google Drive.')} run={() => void unlinkGoogleDrive()} close={close} />
+          </div>
+        )}
+      </Popover>
     </>
   );
 }
@@ -242,7 +255,14 @@ export function Projects() {
     >
       <div className="projects-body">
         <header className="projects-head">
-          {keepsTrash() ? (
+          {view.kind === 'versions' ? (
+            <>
+              <button type="button" className="chip" title={tr('Goes back to the projects.')} onClick={() => setView({ kind: 'projects' })}>
+                {tr('Back')}
+              </button>
+              <h2 className="clip">{tr('Versions of {name}', { name: view.item.name })}</h2>
+            </>
+          ) : keepsTrash() ? (
             <div className="page-tabs projects-tabs" role="tablist">
               <button type="button" role="tab" aria-selected={!inTrash} className={inTrash ? '' : 'on'} onClick={() => setView({ kind: 'projects' })}>
                 {tr('Projects')}
@@ -259,33 +279,6 @@ export function Projects() {
             <CloseIcon />
           </button>
         </header>
-        <div className="projects-tools">
-          {view.kind === 'versions' ? (
-            <>
-              <button type="button" className="chip" title={tr('Goes back to the projects.')} onClick={() => setView({ kind: 'projects' })}>
-                {tr('Back')}
-              </button>
-              <h2 className="clip">{tr('Versions of {name}', { name: view.item.name })}</h2>
-            </>
-          ) : (
-            <input data-start className="text-input projects-search" type="search" placeholder={tr('Search')} aria-label={inTrash ? tr('Search the trash') : tr('Search projects')} value={query} onChange={(e) => setQuery(e.target.value)} />
-          )}
-          {view.kind === 'projects' && (
-            <>
-              <button type="button" className="primary" title={tip('newProject')} onClick={() => void newProject()}>
-                {tr('New project')}
-              </button>
-              <button type="button" className="chip" title={tr('Brings a design file from anywhere in as a project.')} onClick={() => void openProjectFile()}>
-                {tr('Open project file…')}
-              </button>
-            </>
-          )}
-          {inTrash && trash.length > 0 && (
-            <button type="button" className="chip danger" title={tr('Permanently deletes everything in the trash.')} onClick={() => void emptyTrash().then(refresh)}>
-              {tr('Empty Trash…')}
-            </button>
-          )}
-        </div>
         {notes.length > 0 && view.kind === 'projects' && (
           <div className="sync-notes" role="status">
             <ul>
@@ -324,25 +317,47 @@ export function Projects() {
           </ul>
         )}
         <footer className="projects-foot">
-          {storage?.location && (
-            <div className="projects-foot-row">
-              <span className="clip" title={storage.location}>
-                {tr('Saved in {location}', { location: storage.location })}
-              </span>
-              {!storage.fixed && (
-                <button type="button" className="chip" onClick={() => void chooseProjectsFolder()}>
-                  {tr('Change folder…')}
+          {view.kind !== 'versions' && (
+            <div className="projects-tools">
+              <input data-start className="text-input projects-search" type="search" placeholder={tr('Search')} aria-label={inTrash ? tr('Search the trash') : tr('Search projects')} value={query} onChange={(e) => setQuery(e.target.value)} />
+              {inTrash ? (
+                <button type="button" className="chip danger" title={tr('Permanently deletes everything in the trash.')} disabled={!trash.length} onClick={() => void emptyTrash().then(refresh)}>
+                  {tr('Empty Trash…')}
                 </button>
-              )}
-              {!storage.fixed && storage.defaultDir && storage.location !== storage.defaultDir && (
-                <button type="button" className="chip" onClick={() => void chooseProjectsFolder(storage.defaultDir)}>
-                  {tr('Use default')}
-                </button>
+              ) : (
+                <>
+                  <button type="button" className="chip" title={tr('Brings a design file from anywhere in as a project.')} onClick={() => void openProjectFile()}>
+                    {tr('Open project file…')}
+                  </button>
+                  <button type="button" className="primary" title={tip('newProject')} onClick={() => void newProject()}>
+                    {tr('New project')}
+                  </button>
+                </>
               )}
             </div>
           )}
-          <div className="projects-foot-row">
-            <DriveRow />
+          <div className="projects-places">
+            {storage?.location && (
+              <div className="projects-place">
+                <FolderIcon />
+                <span className="clip" title={tr('Saved in {location}', { location: storage.location })}>
+                  {storage.location}
+                </span>
+                {!storage.fixed && (
+                  <button type="button" className="chip" title={tr('Sets the folder projects are saved in.')} onClick={() => void chooseProjectsFolder()}>
+                    {tr('Change folder…')}
+                  </button>
+                )}
+                {!storage.fixed && storage.defaultDir && storage.location !== storage.defaultDir && (
+                  <button type="button" className="chip" onClick={() => void chooseProjectsFolder(storage.defaultDir)}>
+                    {tr('Use default')}
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="projects-place">
+              <Drive />
+            </div>
           </div>
         </footer>
       </div>
