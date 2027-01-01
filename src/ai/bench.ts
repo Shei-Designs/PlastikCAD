@@ -1,19 +1,19 @@
-// The commands a language model is given to work on a design, and a design to try them on outside the app. Everything
-// is worked out by the app's own geometry code, so that what a model did can be measured.
-import { geomKey, textAssetKey } from '../../src/model/geomKey';
-import { apply, boundsCenter, boundsSize, boxBounds, builtSize, flipSigns, rotation, tidyVec, unionBounds } from '../../src/model/math';
-import type { Bounds } from '../../src/model/math';
-import { alignAt, arrayNodes, cloneNode, dissolve, holeGroup, layerMembers, makeGroup, makeShape, mirrorNodes, newId, rotateNodes, solidsOf, ungroup, uniqueName } from '../../src/model/ops';
-import type { AlignMode } from '../../src/model/ops';
-import { TEXT_FONTS } from '../../src/model/types';
-import type { PartNode, Scene, SceneNode, ShapeKind, TextNode, Vec3 } from '../../src/model/types';
-import { build, edgeLines, measure, partBox, setAssets } from '../../src/geometry/kernel';
-import { PALETTE, SHAPES, clampParams } from '../../src/geometry/shapes';
-import { QUALITY } from '../../src/parts/types';
-import { GENERATORS } from '../../src/parts/generators';
-import { sanitizeParams } from '../../src/parts/generators/types';
-import type { ParamDef } from '../../src/parts/generators/types';
-import { DEFAULT_FONT, loadFont, outlineOf } from '../../src/text/fonts';
+// The commands a language model is given, run on a design. Everything is worked out by the app's own geometry code, in
+// the geometry worker: nothing else may import this file. The trial in tools/ai runs the very same code.
+import { geomKey, textAssetKey } from '../model/geomKey';
+import { apply, boundsCenter, boundsSize, boxBounds, builtSize, flipSigns, rotation, tidyVec, unionBounds } from '../model/math';
+import type { Bounds } from '../model/math';
+import { alignAt, arrayNodes, cloneNode, dissolve, holeGroup, layerMembers, makeGroup, makeShape, mirrorNodes, newId, rotateNodes, solidsOf, ungroup, uniqueName } from '../model/ops';
+import type { AlignMode } from '../model/ops';
+import { TEXT_FONTS } from '../model/types';
+import type { PartNode, Scene, SceneNode, ShapeKind, TextNode, Vec3 } from '../model/types';
+import { build, edgeLines, measure, partBox, setAssets } from '../geometry/kernel';
+import { PALETTE, SHAPES, clampParams } from '../geometry/shapes';
+import { QUALITY } from '../parts/types';
+import { GENERATORS } from '../parts/generators';
+import { sanitizeParams } from '../parts/generators/types';
+import type { ParamDef } from '../parts/generators/types';
+import { DEFAULT_FONT, loadFont, outlineOf } from '../text/fonts';
 import { CONTROLS } from './controls';
 
 type Args = Record<string, unknown>;
@@ -159,7 +159,7 @@ export class Bench {
     let out = change(scene);
     for (const layer of [...layers].reverse()) {
       // What the change made beside a member belongs to the group as well.
-      const members = out.filter((n) => layer.children.includes(n.id) || (layer === layers.at(-1) && !before.has(n.id)));
+      const members = out.filter((n) => layer.children.includes(n.id) || (layer === layers[layers.length - 1] && !before.has(n.id)));
       if (!members.length) continue;
       const taken = layerMembers(layer, members);
       const bounds = measure(taken.members, layer.overlap);
@@ -224,6 +224,17 @@ export class Bench {
     if (!box) throw new Wrong('the part comes out empty with these settings');
     const natural = boundsSize(box);
     return { ...next, natural, size: natural.map((s, i) => (s * node.size[i]) / node.natural[i]) as Vec3 };
+  }
+
+  /** Hands the kernel the outlines of every piece of lettering in the design, which it may have let go of since. */
+  async letters(nodes: Scene = this.scene): Promise<void> {
+    for (const n of nodes) {
+      if (n.type === 'group') await this.letters(n.children);
+      if (n.type !== 'text') continue;
+      await loadFont(n.font);
+      const outline = outlineOf(n);
+      if (outline) setAssets({ [textAssetKey(n)]: { kind: 'outline', shapes: outline.shapes } as never });
+    }
   }
 
   private async lettering(text: string, font: string): Promise<{ natural: Vec3 }> {

@@ -2,7 +2,7 @@
 // it was made: where there is material, how large things are, what was left alone.
 import type { Bounds } from '../../src/model/math';
 import type { SceneNode, Vec3 } from '../../src/model/types';
-import type { Bench } from './bench';
+import type { Bench } from '../../src/ai/bench';
 
 export interface Outcome {
   bench: Bench;

@@ -1,11 +1,11 @@
 // Each service's format, against a stand-in that answers with a command and then with words.
-import { afterEach, expect, it, vi } from 'vitest';
-import { KEYS, MODELS, chatWith } from './providers';
-import type { Model } from './providers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MODELS, SERVICES, chatWith, reasonOf } from './providers';
+import type { Answer, Service } from './providers';
 
 type Json = Record<string, any>;
 const args = { ids: ['a'] };
-const ANSWERS: Record<Model['service'], Json[]> = {
+const ANSWERS: Record<Service, Json[]> = {
   anthropic: [
     { stop_reason: 'tool_use', content: [{ type: 'thinking', thinking: '', signature: 'sealed' }, { type: 'tool_use', id: 'c1', name: 'look', input: args }], usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 5 } },
     { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }], usage: { input_tokens: 10, output_tokens: 5 } },
@@ -28,16 +28,14 @@ const ANSWERS: Record<Model['service'], Json[]> = {
   ],
 };
 
-afterEach(() => vi.unstubAllGlobals());
-
-for (const service of Object.keys(KEYS) as Model['service'][]) {
+for (const { id: service } of SERVICES) {
   it(service, async () => {
     const sent: string[] = [];
-    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
-      sent.push(String(init.body));
-      return Response.json(ANSWERS[service][sent.length - 1]);
+    const chat = chatWith(MODELS.find((m) => m.service === service)!, async (to, _, body) => {
+      expect(to).toBe(service);
+      sent.push(body);
+      return { status: 200, wait: null, text: JSON.stringify(ANSWERS[service][sent.length - 1]) };
     });
-    const chat = chatWith(MODELS.find((m) => m.service === service)!, 'key');
     const first = await chat.ask('Look.');
     expect(first.calls).toEqual([{ id: 'c1', name: 'look', args }]);
     expect(first.usage).toEqual({ input: 10, cached: 90, written: 0, output: 5 });
@@ -49,3 +47,39 @@ for (const service of Object.keys(KEYS) as Model['service'][]) {
     expect(sent[1]).toContain('a cube');
   });
 }
+
+describe('a request that is not taken', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each<[number, string, string]>([
+    [0, '', 'network'],
+    [401, '{"error":{"type":"authentication_error"}}', 'key'],
+    [400, 'API key not valid. Please pass a valid API key.', 'key'],
+    [400, 'Your credit balance is too low to access the API.', 'credit'],
+    [429, '{"error":{"code":"insufficient_quota"}}', 'credit'],
+    [402, 'Insufficient Balance', 'credit'],
+    [429, 'Rate limit reached', 'busy'],
+    [404, 'model not found', 'model'],
+    [529, 'Overloaded', 'down'],
+    [400, 'messages: too long', 'other'],
+  ])('%i %s is for want of: %s', (status, text, reason) => {
+    expect(reasonOf({ status, text })).toBe(reason);
+  });
+
+  it('goes again when the service is busy, after as long as it asks for, and not when the key is refused', async () => {
+    vi.useFakeTimers();
+    const answers: Answer[] = [{ status: 429, wait: 7, text: '' }, { status: 200, wait: null, text: JSON.stringify(ANSWERS.anthropic[1]) }];
+    let asked = 0;
+    const chat = chatWith(MODELS[0], async () => answers[asked++]);
+    const said = chat.ask('Look.');
+    await vi.advanceTimersByTimeAsync(6900);
+    expect(asked).toBe(1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await said).text).toBe('Done.');
+
+    asked = 0;
+    const refused = chatWith(MODELS[0], async () => ({ status: 401, wait: null, text: String(asked++) }));
+    await expect(refused.ask('Look.')).rejects.toMatchObject({ reason: 'key' });
+    expect(asked).toBe(1);
+  });
+});

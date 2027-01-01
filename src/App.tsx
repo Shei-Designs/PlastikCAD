@@ -4,10 +4,13 @@ import { tr } from './i18n';
 import * as platform from './platform';
 import {
   alignSelectedOn,
+  assistantHolds,
   cancelArray,
   cancelLoopMotors,
   cancelMate,
   cancelPlacing,
+  closeAssistant,
+  stopAssistant,
   clearMeasure,
   copySelected,
   deleteJoint,
@@ -122,7 +125,10 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
   cancel: () => {
     if (viewerRef.current?.cancelGesture()) return;
     const s = getState();
-    if (s.loopMotors) cancelLoopMotors();
+    // What the assistant made is not thrown away by a key: that is Discard's to do.
+    if (s.ai?.phase === 'preview') return;
+    if (assistantHolds(s)) stopAssistant();
+    else if (s.loopMotors) cancelLoopMotors();
     else if (s.arraying) cancelArray();
     else if (s.mating) cancelMate();
     else if (s.measuring?.picks.length) clearMeasure();
@@ -135,6 +141,7 @@ const ACTIONS: Record<CommandId, (e: KeyboardEvent) => void> = {
     else if (s.joint) selectJoint(null);
     else if (s.sensor) selectSensor(null);
     else if (s.checks && !s.selection.length && !s.joints.length) showChecks(false);
+    else if (s.ai && !s.selection.length) closeAssistant();
     else select([]);
   },
 
@@ -197,6 +204,8 @@ function onKeyDown(e: KeyboardEvent): void {
   if (!command.keepsDefault) e.preventDefault();
   // While the Array panel has the selection laid out, only backing out and looking are open.
   if (getState().arraying && command.id !== 'cancel' && command.id !== 'fit') return;
+  // So it is while the assistant has hold of the design, which can be saved besides: what it made is not in it yet.
+  if (assistantHolds() && !['cancel', 'fit', 'save'].includes(command.id)) return;
   // A command given from inside a text box takes what was being typed there with it.
   if (command.typing) commitTyping();
   ACTIONS[command.id](e);
@@ -283,7 +292,7 @@ export default function App() {
 
   // The panels of the mating gear and of the array open over the plate where, on a narrow window, the inspector
   // lies: it is put away for them, or they would open behind it and nothing would seem to have happened.
-  const besidePlate = useEditor((s) => s.mating !== null || s.arraying);
+  const besidePlate = useEditor((s) => s.mating !== null || s.arraying || s.ai !== null);
   useEffect(() => {
     if (besidePlate && narrowWindow() && getState().prefs.rightPanel) setPrefs({ rightPanel: false });
   }, [besidePlate]);

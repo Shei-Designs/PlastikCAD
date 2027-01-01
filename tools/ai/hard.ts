@@ -2,10 +2,10 @@
 // and objects that are easily made wrong in a way one only sees by looking.
 import { rotation } from '../../src/model/math';
 import type { SceneNode } from '../../src/model/types';
-import type { Bench } from './bench';
+import type { Bench } from '../../src/ai/bench';
 import { near, noLooseHoles, plate, size, solids, through } from './cases';
 import type { Case, Check, Outcome } from './cases';
-import { report } from './review';
+import { report } from '../../src/ai/review';
 
 const parts = (b: Bench): Extract<SceneNode, { type: 'part' }>[] => {
   const all = (nodes: SceneNode[]): SceneNode[] => nodes.flatMap((n) => [n, ...(n.type === 'group' ? all(n.children) : [])]);

@@ -2843,6 +2843,8 @@ name = "plastikcad"
 version = "0.5.0"
 dependencies = [
  "keyring",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",

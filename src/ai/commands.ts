@@ -1,8 +1,8 @@
 // The commands as they are described to a model, and what it is told about the app. Plain JSON Schema of the kind all
 // four services take: no unions, no references.
-import { TEXT_FONTS } from '../../src/model/types';
-import { GENERATORS } from '../../src/parts/generators';
-import { PALETTE, SHAPES } from '../../src/geometry/shapes';
+import { TEXT_FONTS } from '../model/types';
+import { GENERATORS } from '../parts/generators';
+import { PALETTE, SHAPES } from '../geometry/shapes';
 import { CONTROLS } from './controls';
 
 export interface Command {

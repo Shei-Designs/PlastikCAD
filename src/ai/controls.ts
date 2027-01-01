@@ -1,5 +1,5 @@
-// What a model can point at in the app when it is asked how something is done. In the app each id will belong to a
-// real control, which lights up; here it only says which one was meant.
+// What a model can point at in the app when it is asked how something is done. Each id belongs to a real control, which
+// lights up (see ui/lightUp.ts).
 export const CONTROLS: { id: string; where: string; does: string }[] = [
   { id: 'library', where: 'left panel', does: 'Tiles of shapes, text and parametric parts: click one, then click on the plate to put it down.' },
   { id: 'objects', where: 'left panel', does: 'The list of objects in the design.' },
@@ -17,9 +17,9 @@ export const CONTROLS: { id: string; where: string; does: string }[] = [
   { id: 'dimensions', where: 'box in the corner of the plate', does: 'Size, position and rotation of the selected object, to type in.' },
   { id: 'texture', where: 'inspector, right, with an object selected', does: 'Wraps or tiles a picture over an object.' },
   { id: 'mate', where: 'inspector, right, with a gear, pulley or sprocket selected', does: 'Adds a mating gear, or the other pulley, meshed and at the right distance.' },
-  { id: 'export', where: 'inspector, right, at the bottom', does: 'Saves the design for a slicer or another program: STL, 3MF, STEP, GLB and more.' },
+  { id: 'export', where: 'left panel, at the bottom', does: 'Saves the design for a slicer or another program: STL, 3MF, STEP, GLB and more.' },
   { id: 'units', where: 'File menu', does: 'Millimeters or inches.' },
   { id: 'language', where: 'File menu', does: 'English or French.' },
-  { id: 'projects', where: 'File menu', does: 'Opens another project, or an earlier version of this one. Projects are saved by themselves.' },
-  { id: 'robot-mode', where: 'top bar', does: 'Robot mode: joints, motors and sensors on the objects of the design, a test drive, and exports for ROS 2, MuJoCo and Isaac Sim.' },
+  { id: 'projects', where: 'top of the left panel', does: 'Opens another project, or an earlier version of this one. Projects are saved by themselves.' },
+  { id: 'robot-mode', where: 'top of the left panel', does: 'Robot mode: joints, motors and sensors on the objects of the design, a test drive, and exports for ROS 2, MuJoCo and Isaac Sim.' },
 ];

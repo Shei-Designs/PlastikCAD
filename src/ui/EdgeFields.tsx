@@ -126,7 +126,7 @@ export function EdgeFields({ node }: { node: SceneNode }) {
       })}
       {edging && edging.set === null && <div className="edge-set on">{settings(null, edging, 0)}</div>}
       {!edging && (
-        <button type="button" className="import-button" disabled={locked || open} title={open ? tr('Needs a watertight mesh') : tr('Fillets or chamfers the edges you pick')} onClick={() => startEdging(node.id)}>
+        <button type="button" className="import-button" data-control="edges" disabled={locked || open} title={open ? tr('Needs a watertight mesh') : tr('Fillets or chamfers the edges you pick')} onClick={() => startEdging(node.id)}>
           <EdgeIcon />
           {tr('Fillet / Chamfer…')}
         </button>

@@ -32,6 +32,9 @@ import {
   setAlignAnchor,
   setPrefs,
   startArray,
+  assistantHolds,
+  closeAssistant,
+  openAssistant,
   stopWork,
   toggleAligning,
   toggleMeasuring,
@@ -69,6 +72,7 @@ import { fromUnit, lengthFigure, snapLabel, snapSteps, unitName } from '../units
 import { GIZMO_SIZE, Viewer } from '../viewer/Viewer';
 import type { HandlePrompt, Marker, ViewItem, ViewPreset } from '../viewer/Viewer';
 import {
+  AssistantIcon,
   AlignIcon,
   RulerIcon,
   ObjectAxesIcon,
@@ -95,6 +99,8 @@ import {
   UnghostIcon,
   UngroupIcon,
 } from './icons';
+import { hasAssistant } from '../platform';
+import { AiPanel } from './AiPanel';
 import { ArrayPanel } from './ArrayPanel';
 import { ChecksPanel } from './ChecksPanel';
 import { DrivePads } from './DrivePads';
@@ -143,13 +149,13 @@ function Actions() {
   return (
     <>
       <div className="tool-group">
-        <button type="button" className="chip icon" title={tip('group')} aria-label={trx('verb', 'Group')} disabled={count < 2} onClick={() => void groupSelected()}>
+        <button type="button" className="chip icon" title={tip('group')} data-control="group" aria-label={trx('verb', 'Group')} disabled={count < 2} onClick={() => void groupSelected()}>
           <GroupIcon />
         </button>
-        <button type="button" className="chip icon" title={tr('Intersect: keeps only where the objects overlap')} aria-label={tr('Intersect')} disabled={count < 2} onClick={() => void groupSelected(true)}>
+        <button type="button" className="chip icon" title={tr('Intersect: keeps only where the objects overlap')} data-control="intersect" aria-label={tr('Intersect')} disabled={count < 2} onClick={() => void groupSelected(true)}>
           <IntersectIcon />
         </button>
-        <button type="button" className="chip icon" title={tip('ungroup')} aria-label={tr('Ungroup')} disabled={!hasGroup} onClick={ungroupSelected}>
+        <button type="button" className="chip icon" title={tip('ungroup')} data-control="ungroup" aria-label={tr('Ungroup')} disabled={!hasGroup} onClick={ungroupSelected}>
           <UngroupIcon />
         </button>
       </div>
@@ -158,6 +164,7 @@ function Actions() {
           type="button"
           className={aligning ? 'chip icon on' : 'chip icon'}
           title={tip('align')}
+          data-control="align"
           aria-label={tr('Align')}
           aria-pressed={aligning}
           disabled={count < 2 && !aligning && !marker}
@@ -165,13 +172,13 @@ function Actions() {
         >
           <AlignIcon />
         </button>
-        <button type="button" className={measuring ? 'chip icon on' : 'chip icon'} title={tip('measure')} aria-label={tr('Measure')} aria-pressed={measuring} onClick={toggleMeasuring}>
+        <button type="button" className={measuring ? 'chip icon on' : 'chip icon'} title={tip('measure')} data-control="measure" aria-label={tr('Measure')} aria-pressed={measuring} onClick={toggleMeasuring}>
           <RulerIcon />
         </button>
         <button type="button" className={objectAxes ? 'chip icon on' : 'chip icon'} title={tip('objectAxes')} aria-label={tr('Object axes')} aria-pressed={objectAxes} onClick={toggleObjectAxes}>
           <ObjectAxesIcon />
         </button>
-        <Popover className="chip icon" title={tr('Mirror ({keys})', { keys: groupKeys('Mirror') })} button={<MirrorIcon />} disabled={none} align="right">
+        <Popover className="chip icon" title={tr('Mirror ({keys})', { keys: groupKeys('Mirror') })} button={<MirrorIcon />} disabled={none} align="right" control="mirror">
           {() => (
             <div className="align-panel">
               <p>{tr('Mirrors the selection across the chosen axis.')}</p>
@@ -201,7 +208,7 @@ function Actions() {
         <button type="button" className="chip icon" title={tip('duplicate', tr('Duplicate in place'))} aria-label={tr('Duplicate')} disabled={none} onClick={duplicateSelected}>
           <DuplicateIcon />
         </button>
-        <button type="button" className={arraying ? 'chip icon on' : 'chip icon'} title={tr('Array')} aria-label={tr('Array')} aria-pressed={arraying} data-array-button disabled={none} onClick={startArray}>
+        <button type="button" className={arraying ? 'chip icon on' : 'chip icon'} title={tr('Array')} aria-label={tr('Array')} aria-pressed={arraying} data-array-button data-control="array" disabled={none} onClick={startArray}>
           <ArrayIcon />
         </button>
         <button type="button" className="chip icon" title={tip('delete')} aria-label={tr('Delete')} disabled={none} onClick={deleteSelected}>
@@ -209,6 +216,21 @@ function Actions() {
         </button>
       </div>
     </>
+  );
+}
+
+/** The button of the assistant's panel, in the app that has one; it works on designs, so not in Robot mode. */
+function Assistant() {
+  const open = useEditor((s) => s.ai !== null);
+  const robot = useEditor((s) => s.robot);
+  if (!hasAssistant() || robot) return null;
+  return (
+    <div className="tool-group">
+      <button type="button" className={open ? 'chip on' : 'chip'} title={tr('Makes or changes things from a request in words.')} aria-pressed={open} onClick={open ? closeAssistant : openAssistant}>
+        <AssistantIcon />
+        {tr('Assistant')}
+      </button>
+    </div>
   );
 }
 
@@ -565,6 +587,7 @@ const Toolbar = memo(function Toolbar() {
   const grid = useEditor((s) => s.prefs.grid);
   const snap = useEditor((s) => s.prefs.snap);
   const units = useEditor((s) => s.prefs.units);
+  const held = useEditor(assistantHolds);
   // On a narrow stage the bar wraps onto a second row; what sits under it is told how tall it is.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -580,6 +603,7 @@ const Toolbar = memo(function Toolbar() {
   return (
     <div className="view-toolbar">
       <div className="toolbar" role="toolbar" aria-label={tr('Tools')} ref={bar}>
+        <div className="tools" inert={held}>
         <History />
         <div className="tool-group">
           <button type="button" className={edges ? 'chip on' : 'chip'} aria-pressed={edges} onClick={() => setPrefs({ edges: !edges })}>
@@ -601,6 +625,8 @@ const Toolbar = memo(function Toolbar() {
           </label>
         </div>
         <Actions />
+        </div>
+        <Assistant />
       </div>
     </div>
   );
@@ -778,11 +804,16 @@ export function Viewport() {
   const aboutOrigin = useEditor((s) => s.aboutOrigin);
   const objectAxes = useEditor((s) => s.objectAxes);
   const arraying = useEditor((s) => s.arraying);
+  // The assistant holds the design still while it works, and shows what it made in the design's place.
+  const held = useEditor(assistantHolds);
+  const offer = useEditor((s) => s.ai?.preview ?? null);
+  const touched = useEditor((s) => s.ai?.changed);
+  const helped = useEditor((s) => s.ai !== null);
   // Another selection, or an edit from elsewhere, and the typing boxes no longer belong to anything.
   useEffect(() => {
     viewer.current?.dismissPrompt();
   }, [selection, editing]);
-  const scene = doc.scene;
+  const scene = offer ?? doc.scene;
   const assets = doc.assets;
   const revision = useSyncExternalStore(geometry.subscribe, geometry.getRevision);
 
@@ -860,8 +891,8 @@ export function Viewport() {
   }, []);
 
   useEffect(() => {
-    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, rounds: offered, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying, fixed: viewing() });
-  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, offered, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying]);
+    viewer.current?.setOptions({ theme: prefs.theme, edges: prefs.edges, grid: prefs.grid, units: prefs.units, snap: prefs.snap, align: aligning, highlight, snaps, rounds: offered, marker, markers, collisions, belts, contacts, preview, measure, edging: edges ?? holes, objectAxes, aboutOrigin, frozen: arraying || held, fixed: viewing() });
+  }, [prefs.theme, prefs.edges, prefs.grid, prefs.units, prefs.snap, aligning, highlight, snaps, offered, marker, markers, collisions, belts, contacts, preview, measure, edges, holes, objectAxes, aboutOrigin, arraying, held]);
 
   const carrying = Boolean(placing);
   useEffect(() => {
@@ -875,7 +906,7 @@ export function Viewport() {
   // While its holes are filled, or a joint is put on it, an object is looked at by itself, the rest faint around it.
   const mended = repairing?.node ?? offered?.node;
   const items = useMemo<ViewItem[]>(() => {
-    const picked = new Set(selection);
+    const picked = new Set(offer ? touched : selection);
     const ready = (node: ViewItem['node']) => {
       const entry = geometry.get(node);
       return entry?.state === 'ready' ? entry.result : null;
@@ -888,7 +919,7 @@ export function Viewport() {
     if (placing) list.push({ node: placing, result: ready(placing), selected: false, ghost: true });
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is not read here: it changes when geometry arrives, which `ready` then finds
-  }, [scene, selection, placing, revision, pose, simFrames, belted, mended]);
+  }, [scene, selection, offer, touched, placing, revision, pose, simFrames, belted, mended]);
 
   useEffect(() => {
     viewer.current?.setItems(items, assets);
@@ -930,13 +961,18 @@ export function Viewport() {
 
       {mating && <MatePanel key={mating.id} />}
       {arraying && <ArrayPanel />}
+      {helped && <AiPanel />}
       {loopMotors && <LoopMotorsPanel />}
       <DrivePads />
 
       <div className="corner">
         <Failures />
         {robot && checks && <ChecksPanel />}
-        {!viewing() && <TransformBox />}
+        {!viewing() && (
+          <div className="tools" inert={held} data-control="dimensions">
+            <TransformBox />
+          </div>
+        )}
       </div>
 
       <Busy />

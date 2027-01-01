@@ -2,6 +2,7 @@
 // in a plain browser, as it does during development (`pnpm dev`). Tauri's
 // window, webview and dialog modules are imported on demand, so the browser
 // never loads them.
+import type { Answer, Service } from './ai/providers';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { APP_NAME } from './appInfo';
 import { asError } from './errors';
@@ -34,6 +35,32 @@ export const hasKeychain = onDesktop;
 export const secretRead = (): Promise<string | null> => command<string | null>('secret_read');
 export const secretWrite = (secret: string): Promise<void> => command('secret_write', { secret });
 export const secretRemove = (): Promise<void> => command('secret_remove');
+
+/**
+ * The assistant's way out (src-tauri/src/ai.rs). Requests go to one of a fixed list of services, from the native side,
+ * which alone holds the keys: one can be handed over, taken away and asked about, and is never given back.
+ */
+interface Assistant {
+  /** Keeps a service's key. False when there is no keychain to keep it in: it lasts until the app closes. */
+  setKey: (service: Service, key: string) => Promise<boolean>;
+  removeKey: (service: Service) => Promise<void>;
+  hasKey: (service: Service) => Promise<boolean>;
+  request: (id: number, service: Service, model: string, body: string) => Promise<Answer>;
+  /** Calls a request off; it is then answered with nothing. */
+  cancel: (id: number) => Promise<void>;
+}
+/** A stand-in the browser tests put in the page, which has no native side; no other build looks for one. */
+const standIn = (): Assistant | undefined => (import.meta.env.VITE_E2E ? (window as { __plastikcadAssistant?: Assistant }).__plastikcadAssistant : undefined);
+const native: Assistant = {
+  setKey: (service, key) => command('ai_set_key', { service, key }),
+  removeKey: (service) => command('ai_remove_key', { service }),
+  hasKey: (service) => command('ai_has_key', { service }),
+  request: (id, service, model, body) => command('ai_request', { id, service, model, body }),
+  cancel: (id) => command('ai_cancel', { id }),
+};
+export const assistant = (): Assistant => standIn() ?? native;
+/** Whether the app can ask a language model at all: the desktop app only. */
+export const hasAssistant = (): boolean => onDesktop() || standIn() !== undefined;
 
 /** A newer version of the app, found among the releases. */
 export interface AppUpdate {

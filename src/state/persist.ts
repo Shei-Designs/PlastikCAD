@@ -1,5 +1,7 @@
 // Preferences, kept in localStorage. Projects themselves live in the projects
 // store (see projects.ts), not here.
+import { MODELS, SERVICES } from '../ai/providers';
+import type { Service } from '../ai/providers';
 import { FILE_FORMAT } from '../appInfo';
 import { FORMATS } from '../io/export';
 import type { FormatId } from '../io/export';
@@ -39,6 +41,8 @@ export interface Prefs {
   device: string;
   /** Whether the desktop app asks the releases for a newer version when it starts; the About box asks whenever told to. */
   updateCheck: boolean;
+  /** The assistant: the service asked, and the model picked at each; one not named is the service's first. */
+  ai: { service: Service; models: Partial<Record<Service, string>> };
 }
 
 /** Below this width the side panels lie over the plate instead of beside it (see `.app` in styles.css). */
@@ -77,6 +81,11 @@ export function loadPrefs(): Prefs {
     lastProject: typeof saved.lastProject === 'string' && saved.lastProject ? saved.lastProject : null,
     device,
     updateCheck: saved.updateCheck !== false,
+    ai: {
+      service: SERVICES.find((s) => s.id === saved.ai?.service)?.id ?? 'anthropic',
+      // A model no longer on offer is forgotten.
+      models: Object.fromEntries(MODELS.filter((m) => saved.ai?.models?.[m.service] === m.id).map((m) => [m.service, m.id])),
+    },
   };
   // A device id just made is kept at once, so that it never changes.
   if (device !== saved.device) savePrefs(prefs);

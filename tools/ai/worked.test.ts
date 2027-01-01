@@ -1,11 +1,11 @@
 // Every request answered by hand (see worked.ts), and nobody answering: the first has to pass its measurements, the second not.
 import { writeFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
-import { Bench } from './bench';
+import { Bench } from '../../src/ai/bench';
 import { CASES } from './cases';
 import { HARD } from './hard';
-import { picture, report } from './review';
-import { COMMANDS, INSTRUCTIONS } from './commands';
+import { picture, report } from '../../src/ai/review';
+import { COMMANDS, INSTRUCTIONS } from '../../src/ai/commands';
 import { ready } from './setup';
 import { WORKED } from './worked';
 

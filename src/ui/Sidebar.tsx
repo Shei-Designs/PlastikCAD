@@ -19,6 +19,7 @@ import {
   renameProject,
   saveCopy,
   select,
+  assistantHolds,
   setPrefs,
   startPlacing,
   startPlacingPart,
@@ -82,14 +83,14 @@ function FileBar() {
     <div className="file-bar">
       <span className={dirty || saving ? 'dirty-dot on' : 'dirty-dot'} title={status} role="status" aria-label={status} />
       <CommitInput className="doc-name" label={tr('Project name')} title={tr('Project name')} value={name} onCommit={renameProject} />
-      <button type="button" className="icon-button" title={tip('projects')} aria-label={news ? tr('Projects: sync has something to say') : tr('Projects')} onClick={openProjects}>
+      <button type="button" className="icon-button" title={tip('projects')} data-control="projects" aria-label={news ? tr('Projects: sync has something to say') : tr('Projects')} onClick={openProjects}>
         <ProjectsIcon />
         {news && <span className={trouble ? 'news-dot trouble' : 'news-dot'} />}
       </button>
-      <button type="button" className={robot ? 'icon-button on' : 'icon-button'} title={tr('Robot mode')} aria-label={tr('Robot mode')} aria-pressed={robot} onClick={toggleRobotMode}>
+      <button type="button" className={robot ? 'icon-button on' : 'icon-button'} title={tr('Robot mode')} data-control="robot-mode" aria-label={tr('Robot mode')} aria-pressed={robot} onClick={toggleRobotMode}>
         <RobotIcon />
       </button>
-      <Popover className="icon-button" title={tr('File')} button={<MenuIcon />} align="right">
+      <Popover className="icon-button" title={tr('File')} button={<MenuIcon />} align="right" control="units language">
         {(close) => (
           <div className="menu" role="menu">
             <MenuItem label={tr('New project')} keys={shortcut('newProject')} run={() => void newProject()} close={close} />
@@ -234,7 +235,7 @@ function Shapes() {
 function ImportRow() {
   return (
     <div className="import-row">
-      <button type="button" className="import-button" title={tip('import', tr('Import a model, drawing or picture'))} onClick={() => void importModel()}>
+      <button type="button" className="import-button" data-control="import" title={tip('import', tr('Import a model, drawing or picture'))} onClick={() => void importModel()}>
         <ImportIcon />
         {tr('Import model or picture…')}
       </button>
@@ -364,6 +365,7 @@ export function Sidebar() {
   const theme = useEditor((s) => s.prefs.theme);
   const tab = useEditor((s) => s.prefs.sidebar);
   const robot = useEditor((s) => s.robot);
+  const held = useEditor(assistantHolds);
   if (robot) {
     return (
       <aside className="sidebar">
@@ -379,15 +381,15 @@ export function Sidebar() {
     );
   }
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" inert={held}>
       <Brand theme={theme} />
       <FileBar />
       <div className="tabs">
         <div className="page-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'library'} className={tab === 'library' ? 'on' : ''} onClick={() => showTab('library')}>
+          <button type="button" role="tab" aria-selected={tab === 'library'} data-control="library" className={tab === 'library' ? 'on' : ''} onClick={() => showTab('library')}>
             {tr('Library')}
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'objects'} className={tab === 'objects' ? 'on' : ''} onClick={() => showTab('objects')}>
+          <button type="button" role="tab" aria-selected={tab === 'objects'} data-control="objects" className={tab === 'objects' ? 'on' : ''} onClick={() => showTab('objects')}>
             {tr('Objects')}
           </button>
           <button type="button" role="tab" aria-selected={tab === 'structure'} className={tab === 'structure' ? 'on' : ''} onClick={() => showTab('structure')}>
@@ -409,7 +411,9 @@ export function Sidebar() {
         </nav>
       )}
       <ImportRow />
-      <ExportPanel />
+      <div data-control="export">
+        <ExportPanel />
+      </div>
     </aside>
   );
 }

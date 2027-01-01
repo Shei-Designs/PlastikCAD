@@ -1,9 +1,9 @@
 // What a model is shown of its own work: facts measured on the design, and pictures of it. Both are worked out by the
 // app, so a model hears what is there and not what it meant to make.
-import { deflateSync } from 'node:zlib';
-import { boundsSize, rotation } from '../../src/model/math';
-import type { Scene, SceneNode, Vec3 } from '../../src/model/types';
-import { exportNodes, measure } from '../../src/geometry/kernel';
+import { zlibSync } from 'fflate';
+import { boundsSize, rotation } from '../model/math';
+import type { Scene, SceneNode, Vec3 } from '../model/types';
+import { exportNodes, measure } from '../geometry/kernel';
 import type { Bench } from './bench';
 
 const r1 = (v: number): number => Math.round(v * 10) / 10 || 0;
@@ -105,29 +105,37 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
   return c;
 });
-function png(width: number, height: number, rgb: Uint8Array): Buffer {
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const body = Buffer.concat([Buffer.from(type), data]);
+function png(width: number, height: number, rgb: Uint8Array): Uint8Array {
+  const chunk = (type: string, data: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(data.length + 12);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length);
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
     let c = 0xffffffff;
-    for (const byte of body) c = crcTable[(c ^ byte) & 255] ^ (c >>> 8);
-    const [head, tail] = [Buffer.alloc(4), Buffer.alloc(4)];
-    head.writeUInt32BE(data.length);
-    tail.writeUInt32BE((c ^ 0xffffffff) >>> 0);
-    return Buffer.concat([head, body, tail]);
+    for (const byte of out.subarray(4, 8 + data.length)) c = crcTable[(c ^ byte) & 255] ^ (c >>> 8);
+    view.setUint32(8 + data.length, (c ^ 0xffffffff) >>> 0);
+    return out;
   };
-  const size = Buffer.alloc(13);
-  size.writeUInt32BE(width, 0);
-  size.writeUInt32BE(height, 4);
+  const size = new Uint8Array(13);
+  const view = new DataView(size.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
   size.set([8, 2, 0, 0, 0], 8);
-  const rows = Buffer.alloc(height * (width * 3 + 1));
+  const rows = new Uint8Array(height * (width * 3 + 1));
   for (let y = 0; y < height; y++) rows.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', size), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+  const parts = [Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), chunk('IHDR', size), chunk('IDAT', zlibSync(rows)), chunk('IEND', new Uint8Array(0))];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
 }
 
-export const VIEWS = 'The picture shows it, first row: from the front right above, from the front, from the right. Second row: from above, and cut open through its middle, seen from the front and from the right; what the cut goes through is red.';
-
-/** Six views in one picture, see VIEWS. */
-export function picture(b: Bench, side = 320): Buffer | null {
+/** Six views in one picture, see `VIEWS` in session.ts. */
+export function picture(b: Bench, side = 320): Uint8Array | null {
   const solids = b.scene.filter((n) => !n.hole);
   if (!solids.length) return null;
   const box = b.extent();

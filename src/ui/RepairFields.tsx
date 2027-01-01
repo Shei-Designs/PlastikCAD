@@ -15,7 +15,7 @@ export function RepairFields({ node }: { node: SceneNode }) {
     <fieldset className="group">
       <legend>{tr('Mesh')}</legend>
       <p className="field-note">{tr('Not a closed mesh, so it cannot be cut, filleted or weighed as a solid.')}</p>
-      <button type="button" className="import-button" disabled={busy} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects([node.id])}>
+      <button type="button" className="import-button" data-control="repair" disabled={busy} title={tr('Closes the gaps and holes in the mesh, in every copy of it')} onClick={() => void repairObjects([node.id])}>
         <RepairIcon />
         {tr('Repair mesh')}
       </button>

@@ -81,6 +81,19 @@ export const ArrayIcon = () => (
     <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
   </Icon>
 );
+/** Two sparks: the assistant. */
+export const AssistantIcon = () => (
+  <Icon>
+    <path d="M10 4.5 11.8 10l5.7 2-5.7 2L10 19.5l-1.8-5.5-5.7-2 5.7-2zM18.5 3.5v5M16 6h5" />
+  </Icon>
+);
+export const SlidersIcon = () => (
+  <Icon>
+    <path d="M4 7.5h9M17.5 7.5H20M4 16.5h2.5M11 16.5h9" />
+    <circle cx="15.2" cy="7.5" r="2.2" />
+    <circle cx="8.7" cy="16.5" r="2.2" />
+  </Icon>
+);
 export const TrashIcon = () => (
   <Icon>
     <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" />

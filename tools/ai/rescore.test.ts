@@ -1,7 +1,7 @@
 // Measures the answers of earlier runs again, after a check was changed: AI_RESCORE=<run folders, comma-separated>. Costs nothing.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
-import { Bench } from './bench';
+import { Bench } from '../../src/ai/bench';
 import { CASES } from './cases';
 import { HARD } from './hard';
 import { ready } from './setup';
