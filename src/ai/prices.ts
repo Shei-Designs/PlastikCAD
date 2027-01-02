@@ -23,6 +23,7 @@ const PRICES: Record<string, Usage> = {
 
 /** Dollars for the tokens of a request. */
 export const cost = (m: Model, u: Usage): number => {
+  if (m.service === 'ollama') return 0;
   const price = PRICES[m.id];
   return (u.input * price.input + u.cached * price.cached + u.written * price.written + u.output * price.output) / 1e6;
 };

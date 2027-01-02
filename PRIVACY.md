@@ -8,7 +8,7 @@ only when you ask for them:
 | --- | --- | --- |
 | Looking for a newer version | When the desktop app starts; **File → About** turns it off | GitHub |
 | Google Drive | Once you link one | Google, under your own account |
-| The assistant | Each time you ask it something | The AI provider you picked, under your own account |
+| The assistant | Each time you ask it something | The AI provider you picked, under your own account; nowhere with a model of Ollama |
 | Pages opened in your browser | When you press the button for one | That page |
 
 ## The assistant
@@ -52,6 +52,13 @@ assistant's settings deletes all of them.
 **Where it goes.** From your computer straight to the provider, over TLS. The
 addresses are fixed in the app
 ([`src-tauri/src/ai.rs`](src-tauri/src/ai.rs)), and no redirect is followed.
+
+**Models on your own computer.** With a model of Ollama nothing of this leaves the
+computer: the app talks to Ollama at the computer's own address only
+([`src-tauri/src/ollama.rs`](src-tauri/src/ollama.rs)). Models that Ollama runs
+on its own servers are not listed, and are refused. When Ollama is off the app
+does not go over to another provider by itself. If you pick one within the chat,
+the words of the chat go to it.
 
 **What it can do.** Only the commands in
 [`src/ai/commands.ts`](src/ai/commands.ts), on the open design. It cannot read

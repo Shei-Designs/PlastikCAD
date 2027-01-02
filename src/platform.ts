@@ -40,15 +40,27 @@ export const secretRemove = (): Promise<void> => command('secret_remove');
  * The assistant's way out (src-tauri/src/ai.rs). Requests go to one of a fixed list of services, from the native side,
  * which alone holds the keys: one can be handed over, taken away and asked about, and is never given back.
  */
+export interface LocalModel {
+  name: string;
+  /** Whether it takes pictures. */
+  sees: boolean;
+  /** The most context it was made for, in tokens; 0 where it does not say. */
+  context: number;
+}
 interface Assistant {
   /** Keeps a service's key. False when there is no keychain to keep it in: it lasts until the app closes. */
   setKey: (service: Service, key: string) => Promise<boolean>;
   removeKey: (service: Service) => Promise<void>;
   hasKey: (service: Service) => Promise<boolean>;
   request: (id: number, service: Service, model: string, body: string) => Promise<Answer>;
-  /** Opens one of the service's own pages in the browser: where its keys are made, or what it does with what it is sent. */
   /** Opens what a service says about the data it is sent. */
   openPolicy: (service: Service) => Promise<void>;
+  /** The models Ollama has on this computer that take commands. Fails when Ollama is not there. */
+  localModels: () => Promise<LocalModel[]>;
+  /** Loads one of them, and says how much context Ollama gave it by itself, in tokens. */
+  localContext: (model: string) => Promise<number>;
+  /** Opens the page Ollama is downloaded from. */
+  openOllama: () => Promise<void>;
   /** Calls a request off; it is then answered with nothing. */
   cancel: (id: number) => Promise<void>;
 }
@@ -58,8 +70,11 @@ const native: Assistant = {
   setKey: (service, key) => command('ai_set_key', { service, key }),
   removeKey: (service) => command('ai_remove_key', { service }),
   hasKey: (service) => command('ai_has_key', { service }),
-  request: (id, service, model, body) => command('ai_request', { id, service, model, body }),
+  request: (id, service, model, body) => (service === 'ollama' ? command('ollama_request', { id, model, body }) : command('ai_request', { id, service, model, body })),
   openPolicy: (service) => command('ai_open_policy', { service }),
+  localModels: () => command('ollama_models', {}),
+  localContext: (model) => command('ollama_context', { model }),
+  openOllama: () => command('ollama_open_page', {}),
   cancel: (id) => command('ai_cancel', { id }),
 };
 export const assistant = (): Assistant => standIn() ?? native;

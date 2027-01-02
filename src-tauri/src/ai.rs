@@ -5,6 +5,7 @@
 // Where a request goes is settled here too. A service is one of a fixed list with one address each, so a script that is
 // not the app's own could at worst spend the key where it is meant to be spent.
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -91,6 +92,25 @@ struct Running {
     called_off: HashSet<u32>,
 }
 
+impl Assistant {
+    /// Runs a request that `ai_cancel` can call off by its id; it is then answered with nothing.
+    pub async fn run(&self, id: u32, request: impl Future<Output = Answer> + Send + 'static) -> Answer {
+        let task = {
+            let mut running = self.running.lock().unwrap();
+            if running.called_off.remove(&id) {
+                return Answer::none("Canceled");
+            }
+            let task = tauri::async_runtime::spawn(request);
+            let handle = task.inner().abort_handle();
+            running.stops.insert(id, Box::new(move || handle.abort()));
+            task
+        };
+        let answer = task.await.unwrap_or_else(|_| Answer::none("Canceled"));
+        self.running.lock().unwrap().stops.remove(&id);
+        answer
+    }
+}
+
 /// What a service answered. `status` is 0 when nothing came, and `text` is then why.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Answer {
@@ -101,7 +121,11 @@ pub struct Answer {
 }
 
 impl Answer {
-    fn none(why: impl Into<String>) -> Self {
+    pub fn new(status: u16, text: String) -> Self {
+        Answer { status, wait: None, text }
+    }
+
+    pub fn none(why: impl Into<String>) -> Self {
         Answer { status: 0, wait: None, text: why.into() }
     }
 }
@@ -126,12 +150,17 @@ fn without_key(text: String, key: &str) -> String {
     }
 }
 
-/// Sends one request. An error never names the headers, where the key is.
-async fn send(address: &str, service: Service, key: &str, body: String, timeout: Duration) -> Answer {
+/// Sees to it that the cryptography behind TLS is in place, without which no client starts.
+pub fn with_crypto() {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // Fails only when something else put one in place meanwhile, which does as well.
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
+}
+
+/// Sends one request. An error never names the headers, where the key is.
+async fn send(address: &str, service: Service, key: &str, body: String, timeout: Duration) -> Answer {
+    with_crypto();
     // No redirect is followed: it would take the key along to wherever it points.
     // Nothing but TLS carries a key; the stand-ins of the tests have none.
     let client = match reqwest::Client::builder().https_only(!cfg!(test)).redirect(reqwest::redirect::Policy::none()).connect_timeout(CONNECT_TIMEOUT).timeout(timeout).build() {
@@ -206,19 +235,7 @@ pub async fn ai_request(assistant: State<'_, Assistant>, id: u32, service: Servi
     let Some(key) = key_of(&assistant, service).await else {
         return Ok(Answer { status: 401, wait: None, text: "There is no key for this service".into() });
     };
-    let task = {
-        let mut running = assistant.running.lock().unwrap();
-        if running.called_off.remove(&id) {
-            return Ok(Answer::none("Canceled"));
-        }
-        let task = tauri::async_runtime::spawn(async move { send(&service.address(&model), service, &key, body, TIMEOUT).await });
-        let handle = task.inner().abort_handle();
-        running.stops.insert(id, Box::new(move || handle.abort()));
-        task
-    };
-    let answer = task.await.unwrap_or_else(|_| Answer::none("Canceled"));
-    assistant.running.lock().unwrap().stops.remove(&id);
-    Ok(answer)
+    Ok(assistant.run(id, async move { send(&service.address(&model), service, &key, body, TIMEOUT).await }).await)
 }
 
 /// Calls a request off: the connection is dropped, and the request is answered with nothing.

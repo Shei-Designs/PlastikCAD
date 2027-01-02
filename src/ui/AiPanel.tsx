@@ -3,12 +3,12 @@
 // What the model made is shown on the plate, to accept or discard here (see state/store/ai.ts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { MODELS, SERVICES } from '../ai/providers';
+import { SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
 import { plural, tr } from '../i18n';
 import { chatsOf } from '../state/chats';
 import type { ChatLog, Message } from '../state/chats';
-import { acceptAnswer, answerAssistant, askAssistant, askedAbout, chosenModel, discardAnswer, forgetChat, modelOf, openChat, reloads, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
+import { acceptAnswer, answerAssistant, askAssistant, askedAbout, checkKeys, chosenModel, discardAnswer, forgetChat, modelOf, modelsOf, openChat, reloads, serviceName, setAssistant, setDraft, stopAssistant, useEditor } from '../state/store';
 import { AiSettings } from './AiSettings';
 import { dollars } from './dollars';
 import { ChevronIcon, PlusIcon, SendIcon, SlidersIcon, StopIcon, TrashIcon } from './icons';
@@ -81,9 +81,16 @@ function History({ go }: { go: () => void }) {
   );
 }
 
+/** Looks anew which models there are as the list opens: Ollama may have been started, or given another, meanwhile. */
+function LookAgain() {
+  useEffect(() => void checkKeys(), []);
+  return null;
+}
+
 /** Whose model is asked: a list of those there is a key for, by provider. */
 function ModelPicker({ keys, picked }: { keys: Service[]; picked: () => void }) {
   const model = useEditor((s) => chosenModel(s.prefs.ai));
+  useEditor((s) => s.ai?.local);
   return (
     <Popover
       className="ai-model"
@@ -98,10 +105,11 @@ function ModelPicker({ keys, picked }: { keys: Service[]; picked: () => void }) 
     >
       {(close) => (
         <div className="menu ai-models" role="menu">
+          <LookAgain />
           {SERVICES.filter((s) => keys.includes(s.id)).map((s) => (
             <div key={s.id} role="group" aria-label={s.name}>
               <h3>{s.name}</h3>
-              {MODELS.filter((m) => m.service === s.id).map((m) => (
+              {modelsOf(s.id).map((m) => (
                 <button
                   key={m.id}
                   type="button"
@@ -180,7 +188,8 @@ export function AiPanel() {
   const { chat, draft, keys } = ai;
   const fixed = busy || phase === 'asking';
   // A preview made before the last key was taken away can still be settled.
-  const unconnected = keys?.length === 0 && phase === 'idle';
+  const local = prefs.service === 'ollama';
+  const unconnected = keys?.length === 0 && phase === 'idle' && !local;
   const send = (): void => {
     if (phase === 'asking') answerAssistant(draft);
     else void askAssistant(draft);
@@ -296,7 +305,8 @@ export function AiPanel() {
             </div>
           )}
           <div className="ai-compose">
-            {reload && !busy && <p className="field-note warn">{tr("Switching models reloads this chat's context, at extra cost.")}</p>}
+            {reload && !busy && <p className="field-note warn">{local ? tr("Switching models reloads this chat's context.") : tr("Switching models reloads this chat's context, at extra cost.")}</p>}
+            {local && !keys.includes('ollama') && <p className="field-note warn">{ai.local ? tr('No model in Ollama can use tools. Add one, or pick another model.') : tr('Ollama is not running. Start it, or pick another model.')}</p>}
             <div className="ai-box">
               <Context />
               <textarea ref={box} rows={3} value={draft} aria-label={label} placeholder={hint} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} />

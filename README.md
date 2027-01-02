@@ -902,6 +902,19 @@ on with or delete; the settings clear them all.
 It works with your own account at Anthropic, OpenAI, Google, Mistral or
 DeepSeek, who bill you for it: **Add API key**, and paste one. Only providers
 with a key are offered in the chat.
+
+It also works with models on your own computer, run by
+[Ollama](https://ollama.com): no key, no cost, and nothing is sent anywhere.
+While Ollama runs, every model in it that can use tools is in the list, whatever
+its size; those Ollama runs on its own servers are left out. **Context**, in the
+settings, is how much of a chat and design a model takes in: *Automatic* goes by
+what Ollama gives it on your machine, and by 32K at the least. A graphics card
+with 12 GB, or a Mac with 16 GB of memory, is about the least to start with
+(the Mac is an estimate). On a 12 GB card `gemma4:12b` and `bonsai-2:27b` each
+did about 28 of 32 simple requests right, most in about a minute; smaller ones
+did half. In Robot mode those two got 7 and 6 of 12 requests right, at minutes
+each, where the providers' models get nearly all: check the joints they make, or
+pick another model there. `ollama pull gemma4:12b` gets one. Newer models need a recent Ollama.
 What is sent, to whom, and how the key is kept is in
 [PRIVACY.md](PRIVACY.md).
 

@@ -1,6 +1,7 @@
 // The chats with the assistant, kept on this device alone: what was said, and no designs or pictures. They are no part of
 // a project's file, so they go neither to Google Drive nor along with a design that is handed on.
 import { newId } from '../model/ops';
+import type { Service } from '../ai/providers';
 import type { Said } from '../ai/session';
 import { withoutKeys } from '../secrets';
 
@@ -16,8 +17,9 @@ export interface ChatLog {
   /** When something was last said, ms since the epoch. */
   at: number;
   messages: Message[];
-  /** The id of the model picked for it. */
+  /** The id of the model picked for it, and the service it is of. */
   model?: string;
+  service?: Service;
 }
 
 const KEY = 'plastikcad-chats';

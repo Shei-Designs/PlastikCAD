@@ -4,6 +4,7 @@
 //
 // AI_SET=hard takes the harder requests, AI_SET=local small changes on something large, AI_SET=replies requests with replies to what came of them, AI_SET=robots setting up robots in Robot mode. AI_REVIEW=1 shows a model its work before it finishes.
 // AI_MODELS and AI_CASES take comma-separated names, to run some only; AI_LIMIT is the most to spend, in dollars.
+// AI_LOCAL takes the names of Ollama's models instead (see sending.ts): those cost nothing, and need no AI_KEYS.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, it } from 'vitest';
 import { Bench } from '../../src/ai/bench';
@@ -22,10 +23,10 @@ import { REPLIES } from './replies';
 import { ROBOT_CASES, rigOf } from './robots';
 import type { RobotCase } from './robots';
 import { RobotBench } from '../../src/ai/robotBench';
-import { KEYS, TRIED, sendWith } from './sending';
+import { KEYS, TRIED, localModels, sendWith } from './sending';
 import { ready } from './setup';
 
-const { AI_TRIAL, AI_KEYS, AI_OUT, AI_MODELS, AI_CASES, AI_LIMIT, AI_REVIEW, AI_SET } = process.env;
+const { AI_TRIAL, AI_KEYS, AI_OUT, AI_MODELS, AI_CASES, AI_LIMIT, AI_REVIEW, AI_SET, AI_LOCAL } = process.env;
 let spent = 0;
 
 interface Row {
@@ -133,7 +134,7 @@ async function attemptRobot(m: Model, key: string, c: RobotCase): Promise<Row> {
 beforeAll(ready);
 
 it.runIf(AI_TRIAL === '1')('the trial', async () => {
-  const lines = readFileSync(AI_KEYS!, 'utf8').split('\n');
+  const lines = AI_KEYS ? readFileSync(AI_KEYS, 'utf8').split('\n') : [];
   const keys = Object.fromEntries(
     lines
       .map((l) => l.match(/^\s*(?:export\s+)?(\w+)\s*=\s*["']?([^"'\s]+)/))
@@ -141,7 +142,7 @@ it.runIf(AI_TRIAL === '1')('the trial', async () => {
       .map((x) => [x[1], x[2]]),
   );
   const listed = (names: string | undefined, id: string) => !names || names.split(',').includes(id);
-  const models = TRIED.filter((m) => listed(AI_MODELS, m.id) && keys[KEYS[m.service]]);
+  const models = AI_LOCAL ? localModels(AI_LOCAL) : TRIED.filter((m) => listed(AI_MODELS, m.id) && keys[KEYS[m.service]]);
   const robots = AI_SET === 'robots' ? ROBOT_CASES.filter((c) => listed(AI_CASES, c.id)) : [];
   const cases = AI_SET === 'robots' ? [] : ({ hard: HARD, local: LOCAL, replies: REPLIES }[AI_SET ?? ''] ?? CASES).filter((c) => listed(AI_CASES, c.id));
   mkdirSync(AI_OUT!, { recursive: true });
@@ -151,7 +152,7 @@ it.runIf(AI_TRIAL === '1')('the trial', async () => {
       for (const run of [...cases.map((c) => () => attempt(m, keys[KEYS[m.service]], c)), ...robots.map((c) => () => attemptRobot(m, keys[KEYS[m.service]], c))]) {
         if (spent >= Number(AI_LIMIT ?? 5)) break;
         rows.push(await run());
-        writeFileSync(`${AI_OUT}/${m.id}.json`, JSON.stringify(rows, null, 1));
+        writeFileSync(`${AI_OUT}/${m.id.replace(/\W/g, '-')}.json`, JSON.stringify(rows, null, 1));
       }
       const sum = (f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0);
       console.log(`${m.id}: ${rows.filter((r) => r.passed).length} of ${rows.length}, $${sum((r) => r.dollars).toFixed(3)}, ${(sum((r) => r.seconds) / Math.max(1, rows.length)).toFixed(1)} s each`);

@@ -16,6 +16,8 @@
 // profile, nor write a start-up script.
 #[cfg(desktop)]
 mod ai;
+#[cfg(desktop)]
+mod ollama;
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -865,7 +867,15 @@ pub fn run() {
             #[cfg(desktop)]
             ai::ai_cancel,
             #[cfg(desktop)]
-            ai::ai_open_policy
+            ai::ai_open_policy,
+            #[cfg(desktop)]
+            ollama::ollama_models,
+            #[cfg(desktop)]
+            ollama::ollama_context,
+            #[cfg(desktop)]
+            ollama::ollama_request,
+            #[cfg(desktop)]
+            ollama::ollama_open_page
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

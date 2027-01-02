@@ -41,8 +41,8 @@ export interface Prefs {
   device: string;
   /** Whether the desktop app asks the releases for a newer version when it starts; the About box asks whenever told to. */
   updateCheck: boolean;
-  /** The assistant: the service asked, and the model picked at each; one not named is the service's first. */
-  ai: { service: Service; models: Partial<Record<Service, string>> };
+  /** The assistant: the service asked, and the model picked at each; one not named is the service's first. `context` is how many tokens a local model is run with, where the user set it. */
+  ai: { service: Service; models: Partial<Record<Service, string>>; context?: number };
 }
 
 /** Below this width the side panels lie over the plate instead of beside it (see `.app` in styles.css). */
@@ -83,8 +83,9 @@ export function loadPrefs(): Prefs {
     updateCheck: saved.updateCheck !== false,
     ai: {
       service: SERVICES.find((s) => s.id === saved.ai?.service)?.id ?? 'anthropic',
-      // A model no longer on offer is forgotten.
-      models: Object.fromEntries(MODELS.filter((m) => saved.ai?.models?.[m.service] === m.id).map((m) => [m.service, m.id])),
+      // A model no longer on offer is forgotten. Which local ones there are is not known yet.
+      models: { ...Object.fromEntries(MODELS.filter((m) => saved.ai?.models?.[m.service] === m.id).map((m) => [m.service, m.id])), ...(typeof saved.ai?.models?.ollama === 'string' ? { ollama: saved.ai.models.ollama } : {}) },
+      ...(typeof saved.ai?.context === 'number' && saved.ai.context > 0 ? { context: saved.ai.context } : {}),
     },
   };
   // A device id just made is kept at once, so that it never changes.
