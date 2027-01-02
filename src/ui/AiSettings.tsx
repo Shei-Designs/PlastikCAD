@@ -91,6 +91,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           {tr('Assistant settings')}
         </h2>
         <h3>{tr('Providers')}</h3>
+        <p className="ai-about">{tr('API keys are stored encrypted in your system keychain.')}</p>
         <ul className="ai-rows">
           {SERVICES.map(({ id, name }) => (
             <li key={id} aria-label={name}>
@@ -133,23 +134,12 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           ))}
         </ul>
         <h3>{tr('Your data')}</h3>
+        <p className="ai-about">{tr('The assistant feature shares your chat text and project data with the selected provider API for processing.')}</p>
         <ul className="ai-rows">
           <li>
             <div>
-              <strong>{tr('Shared with the provider')}</strong>
-              <p>{tr('Your chat, with a description and pictures of the objects selected, or of the whole design.')}</p>
-            </div>
-          </li>
-          <li>
-            <div>
-              <strong>{tr('API keys')}</strong>
-              <p>{tr('Kept in the system keychain, and sent to their own provider only.')}</p>
-            </div>
-          </li>
-          <li>
-            <div>
               <strong>{tr('AI log')}</strong>
-              <p>{sentLog.size ? tr('Everything sent to providers since the app started.') : tr('Nothing has been sent since the app started.')}</p>
+              <p>{tr('A report of all data sent to provider APIs since the app started.')}</p>
             </div>
             <button type="button" className="chip" disabled={!sentLog.size} title={tr('Saves a report of everything sent, word for word.')} onClick={exportLog}>
               {tr('Export…')}
@@ -158,7 +148,7 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           <li>
             <div>
               <strong>{tr('Chat history')}</strong>
-              <p>{tr('Kept on this computer only.')}</p>
+              <p>{tr('Locally stored chat transcripts from previous sessions.')}</p>
             </div>
             <button type="button" className="chip danger" title={tr('Deletes every chat, about all designs.')} disabled={!idle || !hasChats()} onClick={clear}>
               {tr('Clear')}
