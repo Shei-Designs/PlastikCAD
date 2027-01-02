@@ -4,7 +4,7 @@
 // undo stack before that, and dropping it is letting go of it. While it works or shows a preview the design is held
 // still; should it change all the same (a sync from another device, a file dropped on the window), what it made is
 // dropped, since it was made of something else.
-import { MODELS, Refused, SERVICES, chatWith } from '../../ai/providers';
+import { KEYED, LOCAL_CONTEXT, MODELS, Refused, SERVICES, chatWith } from '../../ai/providers';
 import type { Model, Send, Service } from '../../ai/providers';
 import { cost } from '../../ai/prices';
 import { Conversation } from '../../ai/session';
@@ -54,6 +54,8 @@ export interface AiState {
   shown: string[];
   /** The services there is a key for; null until that is known. */
   keys: Service[] | null;
+  /** The models on this computer, for the assistant to use; null while Ollama is not there. */
+  local: Model[] | null;
 }
 
 /** What a request starts from, and goes back to when it comes to nothing. */
@@ -74,7 +76,7 @@ let run: Run | null = null;
 /** The design what is under way or on show was made of, and the objects it is about. */
 let base: { scene: Scene; epoch: number; selection: string[]; robot: Robot | undefined; picked: { joints: string[]; sensors: string[] } } | null = null;
 /** The conversation behind the chat on show, as its model has it; made anew for another model, another chat, or on the way in or out of Robot mode. */
-let talk: { conversation: Conversation; model: Model; chat: string; robots: boolean } | null = null;
+let talk: { conversation: Conversation; model: Model; chat: string; robots: boolean; context: number | undefined } | null = null;
 /** Past so many tokens, which each request sends again, a conversation goes on from its words alone. */
 const LONG = 60_000;
 
@@ -98,26 +100,65 @@ export const assistantHolds = (s = getState()): boolean => s.ai !== null && s.ai
 
 export const serviceName = (service: Service): string => SERVICES.find((s) => s.id === service)!.name;
 
+/** A local model by its name alone, for while Ollama is not there to ask. The same one each time. */
+const unseen = new Map<string, Model>();
+function byName(id: string): Model {
+  if (!unseen.has(id)) unseen.set(id, { service: 'ollama', id, name: id });
+  return unseen.get(id)!;
+}
+
+/** The models there are at a service. */
+export const modelsOf = (service: Service): Model[] => (service === 'ollama' ? (getState().ai?.local ?? []) : MODELS.filter((m) => m.service === service));
+
 /** The model asked at a service: the one picked, or its first. */
 export function chosenModel(ai = getState().prefs.ai, service: Service = ai.service): Model {
-  return MODELS.find((m) => m.service === service && m.id === ai.models[service]) ?? MODELS.find((m) => m.service === service)!;
+  const all = modelsOf(service);
+  const picked = ai.models[service];
+  const model = all.find((m) => m.id === picked) ?? (service === 'ollama' && picked && !all.length ? undefined : all[0]);
+  return model ?? byName(picked ?? 'Ollama');
 }
 
 let lastCheck = 0;
-/** Looks which services there is a key for. */
+/** Looks which services there is a key for, and which models there are on this computer. */
 export async function checkKeys(): Promise<void> {
   const mine = ++lastCheck;
-  const there = await Promise.all(SERVICES.map(({ id }) => assistant().hasKey(id).catch(() => false)));
-  if (mine !== lastCheck) return;
-  patch({ keys: SERVICES.filter((_, i) => there[i]).map((s) => s.id) });
+  const [there, found] = await Promise.all([
+    Promise.all(KEYED.map(({ id }) => assistant().hasKey(id).catch(() => false))),
+    assistant()
+      .localModels()
+      .catch(() => null),
+  ]);
+  const { ai } = getState();
+  if (mine !== lastCheck || !ai) return;
+  const local = found && found.map(({ name, sees, context }): Model => ({ service: 'ollama', id: name, name, ...(sees ? {} : { blind: true }), ...(context ? { context } : {}) }));
+  // The same list is kept: a chat goes on with the model it has.
+  const same = JSON.stringify(local) === JSON.stringify(ai.local);
+  patch({ keys: [...KEYED.filter((_, i) => there[i]).map((s) => s.id), ...(local?.length ? (['ollama'] as const) : [])], ...(same ? {} : { local }) });
   pickFor();
 }
 
 /** The model a chat is with: the one picked for it, or the one that answered last. */
 export function modelOf(chat: ChatLog): Model | undefined {
+  if (chat.service === 'ollama' && chat.model) return modelsOf('ollama').find((m) => m.id === chat.model) ?? byName(chat.model);
   const name = answeredBy(chat);
   return MODELS.find((m) => m.id === chat.model) ?? MODELS.find((m) => m.name === name);
 }
+
+/** How much context a local model is run with: as the user set it, or as Ollama gives it on this machine where that is enough to work with. */
+const given = new Map<string, number>();
+async function contextOf(model: Model): Promise<number> {
+  const most = model.context ?? Infinity;
+  const set = getState().prefs.ai.context;
+  if (set) return Math.min(set, most);
+  if (!given.has(model.id)) given.set(model.id, await assistant().localContext(model.id).catch(() => 0));
+  return Math.min(Math.max(given.get(model.id)!, LOCAL_CONTEXT), most);
+}
+/** Sets that context, in tokens; null leaves it to the machine. */
+export function setLocalContext(context: number | null): void {
+  const { service, models } = getState().prefs.ai;
+  setPrefs({ ai: { service, models, ...(context ? { context } : {}) } });
+}
+
 const answeredBy = (chat: ChatLog): string | undefined => chat.messages.reduce<string | undefined>((name, m) => m.model ?? name, undefined);
 
 /** Whether the model picked has to be sent the chat on show anew, as another one had it so far. */
@@ -131,8 +172,9 @@ function pickFor(): void {
   const { ai, prefs } = getState();
   if (!ai?.keys?.length) return;
   const own = modelOf(ai.chat);
-  if (own && ai.keys.includes(own.service)) setPrefs({ ai: { service: own.service, models: { ...prefs.ai.models, [own.service]: own.id } } });
-  else if (!ai.keys.includes(prefs.ai.service)) setPrefs({ ai: { ...prefs.ai, service: ai.keys[0] } });
+  // A local model is kept to while Ollama is off: another would send elsewhere what was to stay here.
+  if (own && (own.service === 'ollama' || ai.keys.includes(own.service))) setPrefs({ ai: { ...prefs.ai, service: own.service, models: { ...prefs.ai.models, [own.service]: own.id } } });
+  else if (prefs.ai.service !== 'ollama' && !ai.keys.includes(prefs.ai.service)) setPrefs({ ai: { ...prefs.ai, service: ai.keys[0] } });
 }
 
 /** Keeps the key of a service. False when it lasts only until the app closes, for want of a keychain. */
@@ -154,7 +196,7 @@ const lastChat = (project: string): ChatLog => chatsOf(project)[0] ?? newChat(pr
 export function showAssistant(on: boolean): void {
   const s = getState();
   if (!on || s.ai) return set({ assistant: on });
-  set({ assistant: true, ai: { ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '', keys: null } });
+  set({ assistant: true, ai: { ...STILL, phase: 'idle', chat: lastChat(s.doc.id), draft: '', keys: null, local: null } });
   void checkKeys();
 }
 
@@ -196,6 +238,12 @@ subscribe(() => {
 function inWords(e: unknown, model: Model): string {
   const service = serviceName(model.service);
   const reason = e instanceof Refused ? e.reason : null;
+  if (model.service === 'ollama') {
+    if (reason === 'network') return tr('Ollama does not answer. Start it and try again.');
+    if (reason === 'model') return tr('Ollama no longer has {model}. Pick another model.', { model: model.name });
+    if (/context length/.test(asError(e).message)) return stoppedShort('context', model);
+    return failed(e);
+  }
   switch (reason) {
     case 'key':
       return tr('{service} refused the key. Check it in the settings.', { service });
@@ -210,14 +258,16 @@ function inWords(e: unknown, model: Model): string {
     case 'network':
       return tr('No answer from {service}. Check your connection and try again.', { service });
     default:
-      // The service's own words are all there is to go by.
-      return tr('The request failed: {message}', { message: withoutKeys(/"message"\s*:\s*"([^"]{1,300})/.exec(asError(e).message)?.[1] ?? asError(e).message.slice(0, 300)) });
+      return failed(e);
   }
 }
+/** The service's own words, where they are all there is to go by. */
+const failed = (e: unknown): string => tr('The request failed: {message}', { message: withoutKeys(/"(?:message|error)"\s*:\s*"([^"]{1,300})/.exec(asError(e).message)?.[1] ?? asError(e).message.slice(0, 300)) });
 
 /** Why a model stopped short, from the word each service has for it. */
 function stoppedShort(fault: string, model: Model): string {
   const service = serviceName(model.service);
+  if (fault === 'context') return tr('This no longer fits in the context of {model}. Start a new chat, or give it more context in the settings.', { model: model.name });
   if (/length|max_|MAX_/.test(fault)) return tr('The answer was cut off for being too long. Ask for less at a time.');
   if (/refusal|safety|filter|prohibited|blocklist|recitation/i.test(fault)) return tr('{service} declined this request.', { service });
   return tr('{service} stopped before the end. Try again.', { service });
@@ -231,8 +281,8 @@ export function setDraft(draft: string): void {
 }
 
 /** The conversation to go on with: the one there is, or one that starts from the words of the chat. */
-function conversationWith(model: Model, chat: ChatLog, robots: boolean): Conversation {
-  if (talk && talk.robots === robots && talk.model === model && talk.chat === chat.id && talk.conversation.size < LONG) return talk.conversation;
+function conversationWith(model: Model, chat: ChatLog, robots: boolean, context?: number): Conversation {
+  if (talk && talk.robots === robots && talk.model === model && talk.context === context && talk.chat === chat.id && talk.conversation.size < Math.min(LONG, (context ?? Infinity) / 2)) return talk.conversation;
   // Each of these is about the request under way when it is called.
   const going = (): Run => {
     if (!run) throw new Cancelled();
@@ -267,7 +317,7 @@ function conversationWith(model: Model, chat: ChatLog, robots: boolean): Convers
   const conversation = new Conversation(
     {
       model,
-      chat: chatWith(model, send, robots),
+      chat: chatWith(context ? { ...model, context } : model, send, robots),
       work,
       language: { en: 'English', fr: 'French' }[language],
       onStep: (step) => run && patch({ phase: 'working', step }),
@@ -286,7 +336,7 @@ function conversationWith(model: Model, chat: ChatLog, robots: boolean): Convers
     },
     chat.messages,
   );
-  talk = { conversation, model, chat: chat.id, robots };
+  talk = { conversation, model, chat: chat.id, robots, context };
   return conversation;
 }
 
@@ -317,8 +367,7 @@ export async function askAssistant(typed: string): Promise<void> {
   const model = chosenModel(s.prefs.ai);
   const me: Run = { stop: new AbortController(), inWorker: false, answer: null, words, before: { phase, chat, notes, preview, changed, robot: offered, joints, made }, cost: 0 };
   run = me;
-  const conversation = conversationWith(model, chat, robots);
-  set({ aligning: null, measuring: null, edging: null, repairing: null, ...(robots ? { pose: null } : {}), ai: { ...ai, phase: 'working', step: 'thinking', chat: { ...plus(chat, { by: 'user', text: words }), model: model.id }, draft: '', wrong: '', shown: [] } });
+  set({ aligning: null, measuring: null, edging: null, repairing: null, ...(robots ? { pose: null } : {}), ai: { ...ai, phase: 'working', step: 'thinking', chat: { ...plus(chat, { by: 'user', text: words }), model: model.id, service: model.service }, draft: '', wrong: '', shown: [] } });
 
   const old = new Set(on.scene.map((n) => n.id));
   // A reply is about what the request was about, and what was made since.
@@ -327,6 +376,9 @@ export async function askAssistant(typed: string): Promise<void> {
   try {
     // What waits inside groups is put aside: the model is told of the robot as it stands.
     const standing = robotOf(doc);
+    const context = model.service === 'ollama' ? await contextOf(model) : undefined;
+    if (run !== me) throw new Cancelled();
+    const conversation = conversationWith(model, chat, robots, context);
     const done = await conversation.say({ prompt: words, scene: preview ?? on.scene, selection: about, ...(robots ? { robot: offered ?? standing, picked: on.picked } : {}), ...(last ? { last } : {}) });
     if (run !== me) return;
     if (done.fault && done.fault !== 'turns') return goBack(stoppedShort(done.fault, model));
@@ -340,7 +392,7 @@ export async function askAssistant(typed: string): Promise<void> {
     const { ai: now } = getState();
     if (!now) return;
     const differs = robot && robotDiffers(on.scene, standing, robot);
-    const log = plus(now.chat, { by: 'assistant', text: plain(done.reply) || (same ? tr('Nothing to change.') : tr('Done.')), model: model.name, cost: me.cost });
+    const log = plus(now.chat, { by: 'assistant', text: plain(done.reply) || (same ? tr('Nothing to change.') : tr('Done.')), model: model.name, ...(model.service === 'ollama' ? {} : { cost: me.cost }) });
     keepChat(log);
     if (same) base = null;
     patch({
@@ -373,7 +425,7 @@ function goBack(wrong = ''): void {
   if (!me || !ai) return;
   if (me.before.phase === 'idle') base = null;
   // The model may have been changed meanwhile.
-  patch({ ...STILL, ...me.before, chat: { ...me.before.chat, model: ai.chat.model }, draft: me.words, wrong });
+  patch({ ...STILL, ...me.before, chat: { ...me.before.chat, model: ai.chat.model, service: ai.chat.service }, draft: me.words, wrong });
 }
 
 /** Answers what the model asked. */
@@ -498,10 +550,11 @@ export function clearChats(): void {
 
 /** Picks the model asked, for the chat on show and those begun after it. */
 export function setAssistant({ service, id }: Model): void {
-  setPrefs({ ai: { service, models: { ...getState().prefs.ai.models, [service]: id } } });
+  const { prefs } = getState();
+  setPrefs({ ai: { ...prefs.ai, service, models: { ...prefs.ai.models, [service]: id } } });
   const { ai } = getState();
   if (!ai) return;
-  const chat = { ...ai.chat, model: id };
+  const chat = { ...ai.chat, model: id, service };
   patch({ chat });
   // What is under way is kept once it is answered.
   if (ai.phase === 'idle' || ai.phase === 'preview') keepChat(chat);

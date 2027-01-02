@@ -5,7 +5,7 @@ import type { Command } from './commands';
 import { ROBOT_COMMANDS, ROBOT_INSTRUCTIONS } from './robotCommands';
 import type { Call } from './types';
 
-export type Service = 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek';
+export type Service = 'anthropic' | 'openai' | 'gemini' | 'mistral' | 'deepseek' | 'ollama';
 
 export interface Usage {
   /** Tokens read at the full price, read from the cache, written to the cache, and written by the model. */
@@ -44,6 +44,8 @@ export interface Model {
   name: string;
   /** It takes no pictures: it gets the measured facts alone. */
   blind?: true;
+  /** How many tokens a local model is run with: what goes past that would be dropped without a word. */
+  context?: number;
 }
 /** The models on offer, by service, each tried with tools/ai. The first of a service is the one to start with. */
 export const MODELS: Model[] = [
@@ -65,7 +67,10 @@ export const SERVICES: { id: Service; name: string }[] = [
   { id: 'gemini', name: 'Google' },
   { id: 'mistral', name: 'Mistral' },
   { id: 'deepseek', name: 'DeepSeek' },
+  { id: 'ollama', name: 'Ollama' },
 ];
+/** Those one has an account and a key at; Ollama runs on the user's own computer, with the models put there. */
+export const KEYED = SERVICES.filter((s) => s.id !== 'ollama');
 
 /** What a service answered: the status of the response (0 when none came), how long it asks to be left alone, in seconds, and its text. */
 export interface Answer {
@@ -114,7 +119,8 @@ async function post(send: Send, service: Service, model: string, body: Json): Pr
       }
     }
     const reason = reasonOf(answer);
-    if (tries < TRIES && (reason === 'busy' || reason === 'down')) {
+    // What goes wrong on this computer (too little memory, say) is no better in a moment.
+    if (service !== 'ollama' && tries < TRIES && (reason === 'busy' || reason === 'down')) {
       await new Promise((r) => setTimeout(r, Math.min(60, answer.wait || 5 * 2 ** (tries - 1)) * 1000));
       continue;
     }
@@ -251,7 +257,41 @@ const completions = (service: 'mistral' | 'deepseek') => (kit: Kit, model: strin
   };
   return { ...takenBack(messages), ask: (text, picture) => send([{ role: 'user', content: picture ? [{ type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }, { type: 'text', text }] : text }]), answer: (results) => send(results.map(({ call, result, picture }) => ({ role: 'tool', name: call.name, tool_call_id: call.id, content: picture ? [{ type: 'text', text: JSON.stringify(result) }, { type: 'image_url', image_url: { url: `data:image/png;base64,${picture}` } }] : JSON.stringify(result) }))) };
 };
-const FORMATS: Record<Service, (kit: Kit, model: string, out: Send, blind: boolean) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek') };
+
+/** What a local model is run with where nothing says otherwise. Ollama's own default is 4096, less than the instructions alone. */
+export const LOCAL_CONTEXT = 32768;
+
+/** Ollama's own format, and not the one it shares with others: only this one says how much context a model is run with. */
+function ollama(kit: Kit, model: string, out: Send, blind: boolean, context = LOCAL_CONTEXT): Chat {
+  const messages: Json[] = [{ role: 'system', content: kit.instructions }];
+  const tools = commandsFor(kit, blind).map(({ name, description, parameters }) => ({ type: 'function', function: { name, description, parameters } }));
+  let calls = 0;
+  const send = async (more: Json[]): Promise<Turn> => {
+    messages.push(...more);
+    const r = await post(out, 'ollama', model, { model, messages, tools, stream: false, keep_alive: '15m', options: { num_ctx: context, num_predict: Math.min(MOST_OUT, context / 2) } });
+    const message = r.message as Json;
+    messages.push(message);
+    const input = r.prompt_eval_count ?? 0;
+    const output = r.eval_count ?? 0;
+    return {
+      text: message.content ?? '',
+      calls: ((message.tool_calls ?? []) as Json[]).map((c) => ({ id: c.id ?? `call-${++calls}`, name: c.function.name, args: typeof c.function.arguments === 'string' ? parsed(c.function.arguments) : (c.function.arguments ?? {}) })),
+      usage: { input, cached: 0, written: 0, output },
+      // Out of room it drops what was said first, the instructions' neighbours, and goes on: nothing it then says can be relied on.
+      ...(input + output >= context ? { fault: 'context' } : (r.done_reason ?? 'stop') === 'stop' ? {} : { fault: String(r.done_reason) }),
+    };
+  };
+  return {
+    ...takenBack(messages),
+    ask: (text, picture) => send([{ role: 'user', content: text, ...(picture ? { images: [picture] } : {}) }]),
+    // A result has no room for a picture in every model's template; a message of the user's has.
+    answer: (results) => {
+      const pictures = results.flatMap((r) => r.picture ?? []);
+      return send([...results.map(({ call, result }) => ({ role: 'tool', tool_name: call.name, ...(call.id.startsWith('call-') ? {} : { tool_call_id: call.id }), content: JSON.stringify(result) })), ...(pictures.length ? [{ role: 'user', content: 'The picture asked for.', images: pictures }] : [])]);
+    },
+  };
+}
+const FORMATS: Record<Service, (kit: Kit, model: string, out: Send, blind: boolean, context?: number) => Chat> = { anthropic, openai, gemini, mistral: completions('mistral'), deepseek: completions('deepseek'), ollama };
 
 /** A chat with a model, which is given the commands for designs, or those for robots. */
-export const chatWith = (m: Model, send: Send, robots = false): Chat => FORMATS[m.service](robots ? ROBOTS : DESIGNS, m.id, send, Boolean(m.blind));
+export const chatWith = (m: Model, send: Send, robots = false): Chat => FORMATS[m.service](robots ? ROBOTS : DESIGNS, m.id, send, Boolean(m.blind), m.context);

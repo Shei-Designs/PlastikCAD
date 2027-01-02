@@ -1,7 +1,7 @@
 // Each service's format, against a stand-in that answers with a command and then with words.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MODELS, SERVICES, chatWith, reasonOf } from './providers';
-import type { Answer, Service } from './providers';
+import type { Answer, Model, Service } from './providers';
 
 type Json = Record<string, any>;
 const args = { ids: ['a'] };
@@ -26,12 +26,18 @@ const ANSWERS: Record<Service, Json[]> = {
     { choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: '', reasoning_content: 'sealed', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'look', arguments: JSON.stringify(args) } }] } }], usage: { prompt_tokens: 100, prompt_cache_hit_tokens: 90, completion_tokens: 5 } },
     { choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Done.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } },
   ],
+  ollama: [
+    { done_reason: 'stop', message: { role: 'assistant', content: '', thinking: 'sealed', tool_calls: [{ id: 'c1', function: { name: 'look', arguments: args } }] }, prompt_eval_count: 100, eval_count: 5 },
+    { done_reason: 'stop', message: { role: 'assistant', content: 'Done.' }, prompt_eval_count: 10, eval_count: 5 },
+  ],
 };
+const LOCAL: Model = { service: 'ollama', id: 'gemma4:12b', name: 'gemma4:12b', context: 40_000 };
+const firstOf = (service: Service): Model => (service === 'ollama' ? LOCAL : MODELS.find((m) => m.service === service)!);
 
 for (const { id: service } of SERVICES) {
   it(service, async () => {
     const sent: string[] = [];
-    const chat = chatWith(MODELS.find((m) => m.service === service)!, async (to, _, body) => {
+    const chat = chatWith(firstOf(service), async (to, _, body) => {
       expect(to).toBe(service);
       sent.push(body);
       return { status: 200, wait: null, text: JSON.stringify(ANSWERS[service][Math.min(sent.length, 2) - 1]) };
@@ -39,7 +45,8 @@ for (const { id: service } of SERVICES) {
     const start = chat.mark();
     const first = await chat.ask('Look.');
     expect(first.calls).toEqual([{ id: 'c1', name: 'look', args }]);
-    expect(first.usage).toEqual({ input: 10, cached: 90, written: 0, output: 5 });
+    // Ollama does not say what it had already read.
+    expect(first.usage).toEqual(service === 'ollama' ? { input: 100, cached: 0, written: 0, output: 5 } : { input: 10, cached: 90, written: 0, output: 5 });
     expect(first.fault).toBeUndefined();
     const last = await chat.answer([{ call: first.calls[0], ok: true, result: { seen: 'a cube' }, picture: 'UE5H' }]);
     expect(last).toMatchObject({ text: 'Done.', calls: [] });
@@ -55,6 +62,19 @@ for (const { id: service } of SERVICES) {
     expect(sent[2]).not.toMatch(/sealed|Look\.|a cube/);
   });
 }
+
+it('a local model is run with the context it was given, and stops when that is full', async () => {
+  let sent: Json = {};
+  const chat = chatWith(LOCAL, async (_, __, body) => ((sent = JSON.parse(body)), { status: 200, wait: null, text: JSON.stringify({ done_reason: 'stop', message: { role: 'assistant', content: 'Done.' }, prompt_eval_count: 39_990, eval_count: 10 }) }));
+  expect((await chat.ask('Look.')).fault).toBe('context');
+  expect(sent).toMatchObject({ model: 'gemma4:12b', stream: false, options: { num_ctx: 40_000 } });
+});
+
+it('what goes wrong on this computer is not tried again', async () => {
+  let asked = 0;
+  await expect(chatWith(LOCAL, async () => ({ status: 500, wait: null, text: String(asked++) })).ask('Look.')).rejects.toMatchObject({ reason: 'down' });
+  expect(asked).toBe(1);
+});
 
 it('a model that takes no pictures is not offered a look', async () => {
   let sent = '';

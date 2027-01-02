@@ -1493,6 +1493,15 @@ ul {
   outline: 0;
 }
 
+.ai-context-size {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .ai-link {
   margin-left: 8px;
   padding: 0;

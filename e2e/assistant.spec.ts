@@ -9,12 +9,19 @@ interface Given {
   wait: null;
   text: string;
 }
+interface Local {
+  name: string;
+  sees: boolean;
+  context: number;
+}
 interface StandIn {
   answers: (Given | 'never')[];
   sent: { service: string; model: string; body: string }[];
   canceled: number[];
   opened: string[];
   keys: Record<string, string>;
+  /** The models of Ollama; null while it is not running. */
+  local: Local[] | null;
 }
 type Win = { __standIn: StandIn; __plastikcadAssistant: unknown };
 
@@ -31,9 +38,9 @@ const context = (page: Page): Locator => panel(page).getByRole('list', { name: '
 const request = (page: Page): Locator => panel(page).getByLabel('Request');
 
 /** Puts the stand-in in the page before the app loads, with a key for the first service or none. */
-const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }): Promise<unknown> =>
-  page.addInitScript((keys) => {
-    const s: StandIn = { answers: [], sent: [], canceled: [], opened: [], keys };
+const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }, local: Local[] | null = null): Promise<unknown> =>
+  page.addInitScript(({ keys, local }) => {
+    const s: StandIn = { answers: [], sent: [], canceled: [], opened: [], keys, local };
     const waiting = new Map<number, (a: Given) => void>();
     const w = window as unknown as Win;
     w.__standIn = s;
@@ -46,6 +53,9 @@ const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }):
         const answer = s.answers.shift() ?? { status: 500, wait: null, text: 'No answer was written down for this.' };
         return answer === 'never' ? new Promise((resolve) => waiting.set(id, resolve)) : Promise.resolve(answer);
       },
+      localModels: () => (s.local ? Promise.resolve(s.local) : Promise.reject(new Error('No answer'))),
+      localContext: () => Promise.resolve(4096),
+      openOllama: () => Promise.resolve(void s.opened.push('ollama')),
       openPolicy: (service: string) => Promise.resolve(void s.opened.push(service)),
       cancel: (id: number) => {
         s.canceled.push(id);
@@ -53,7 +63,7 @@ const standIn = (page: Page, keys: Record<string, string> = { anthropic: 'k' }):
         return Promise.resolve();
       },
     };
-  }, keys);
+  }, { keys, local });
 
 const message = (content: unknown[], stop: string): Given => ({ status: 200, wait: null, text: JSON.stringify({ content, stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } }) });
 const says = (text: string): Given => message([{ type: 'text', text }], 'end_turn');
@@ -525,6 +535,51 @@ test.describe('the assistant', () => {
     await settings.getByRole('button', { name: 'Close' }).click();
     await model(page).click();
     await expect(panel(page).getByRole('menu').getByRole('heading')).toHaveText(['Google']);
+  });
+
+  test('works with the models of Ollama, without a key, and stays with them while it is off @mouse', async ({ page }) => {
+    const local = [{ name: 'gemma4:12b', sees: true, context: 262144 }, { name: 'tiny:1b', sees: false, context: 8192 }];
+    await standIn(page, {}, local);
+    await openApp(page);
+    await opener(page).click();
+    await expect(model(page)).toHaveText('gemma4:12b');
+    const done = { status: 200, wait: null, text: JSON.stringify({ done_reason: 'stop', message: { role: 'assistant', content: 'Hello.' }, prompt_eval_count: 100, eval_count: 5 }) };
+    await answers(page, [done, done]);
+    await request(page).fill('Hi');
+    await request(page).press('Enter');
+    await expect(panel(page).getByRole('log')).toContainText('Hello.');
+    // It costs nothing, and none is named.
+    await expect(panel(page).getByRole('log')).not.toContainText('$');
+    const sent = async (): Promise<Record<string, any>> => JSON.parse((await standing(page)).sent.slice(-1)[0].body) as Record<string, any>;
+    // Ollama's own 4096 would not hold the instructions.
+    expect((await sent()).options.num_ctx).toBe(32768);
+    await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Assistant settings' });
+    const row = settings.getByRole('listitem', { name: 'Ollama' });
+    await expect(row).toContainText('2 models that can use tools');
+    await row.getByLabel('Context').selectOption('64K');
+    await settings.getByRole('button', { name: 'Close' }).click();
+    await request(page).fill('Again');
+    await request(page).press('Enter');
+    await expect(panel(page).getByRole('log').getByText('Hello.')).toHaveCount(2);
+    expect((await sent()).options.num_ctx).toBe(65536);
+
+    // With Ollama off and a key for another service, nothing goes there unasked.
+    await page.evaluate(() => {
+      const s = (window as unknown as Win).__standIn;
+      s.local = null;
+      s.keys.anthropic = 'k';
+    });
+    await model(page).click();
+    await expect(models(page).first()).toHaveText('Claude Sonnet 5.6');
+    await page.keyboard.press('Escape');
+    await expect(model(page)).toHaveText('gemma4:12b');
+    await expect(panel(page)).toContainText('Ollama is not running.');
+    await request(page).fill('More');
+    await expect(panel(page).getByRole('button', { name: 'Ask' })).toBeDisabled();
+    await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
+    await row.getByRole('link', { name: 'Get Ollama' }).click();
+    expect((await standing(page)).opened).toEqual(['ollama']);
   });
 
   test('asks for a key first, and never shows it again @mouse', async ({ page }) => {

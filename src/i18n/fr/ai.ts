@@ -107,4 +107,17 @@ export const ai: Catalog = {
   '{app} AI log': 'Journal de l’IA de {app}',
   'Everything sent to AI providers since the app started, word for word. API keys are left out.': 'Tout ce qui a été envoyé aux fournisseurs d’IA depuis le démarrage de l’application, mot pour mot. Les clés d’API n’y sont pas.',
   'Saved {time}': 'Enregistré le {time}',
+
+  'Ollama does not answer. Start it and try again.': 'Ollama ne répond pas. Démarrez-le et réessayez.',
+  'Ollama no longer has {model}. Pick another model.': 'Ollama n’a plus {model}. Choisissez un autre modèle.',
+  'This no longer fits in the context of {model}. Start a new chat, or give it more context in the settings.': 'Cela ne tient plus dans le contexte de {model}. Commencez une nouvelle discussion, ou donnez-lui plus de contexte dans les réglages.',
+  'No model in Ollama can use tools. Add one, or pick another model.': 'Aucun modèle d’Ollama ne peut utiliser d’outils. Ajoutez-en un, ou choisissez un autre modèle.',
+  'Ollama is not running. Start it, or pick another model.': 'Ollama n’est pas démarré. Démarrez-le, ou choisissez un autre modèle.',
+  'Local models': 'Modèles locaux',
+  'Not running on this computer.': 'Pas démarré sur cet ordinateur.',
+  'Opens the download page of Ollama.': 'Ouvre la page de téléchargement d’Ollama.',
+  'Get Ollama': 'Obtenir Ollama',
+  'Sets how much of a chat and design a local model takes in. More needs more memory.': 'Règle la part d’une discussion et d’une conception qu’un modèle local prend en compte. Plus il y en a, plus il faut de mémoire.',
+  "Switching models reloads this chat's context.": 'Changer de modèle recharge le contexte de la discussion.',
+  '{n} models that can use tools. They run on this computer.': { one: '{n} modèle qui peut utiliser des outils. Il tourne sur cet ordinateur.', other: '{n} modèles qui peuvent utiliser des outils. Ils tournent sur cet ordinateur.' },
 };
