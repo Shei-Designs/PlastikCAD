@@ -1,5 +1,5 @@
-// The assistant's settings: the services it can be connected to, each with what it says it does with what it is sent, and
-// what was sent and said so far. A key is typed here and handed on; it is never shown again, only whether there is one.
+// The assistant's settings: the services it can be connected to, each with a link to what it says it does
+// with what it is sent, and what the app shares and keeps. A key is typed here and handed on; it is never shown again, only whether there is one.
 import { useEffect, useState } from 'react';
 import { SERVICES } from '../ai/providers';
 import type { Service } from '../ai/providers';
@@ -11,15 +11,6 @@ import { clearChats, removeKey, sentLog, setKey, spentSoFar, useEditor } from '.
 import { assistant, confirm, saveAs } from '../platform';
 import { dollars } from './dollars';
 import { Modal } from './Modal';
-
-/** What each service says it does with what it is sent, read in its own terms on 2027-01-01 (see PRIVACY.md). Terms change: the link beside it opens them. */
-const TERMS: Record<Service, string> = {
-  anthropic: tr('No training on your data by default. Deleted within 30 days.'),
-  openai: tr('No training on your data by default. Kept for up to 30 days.'),
-  gemini: tr('Free tier: may train on your data and have people read it, outside the EEA, Switzerland and the UK. Paid tier: no training.'),
-  mistral: tr('May train on your data, depending on your plan and account settings.'),
-  deepseek: tr('May train on your data. Stored in China.'),
-};
 
 interface Note {
   /** The service it is about, or what is below them. */
@@ -95,7 +86,10 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Modal open={open} onClose={onClose} className="ask ai-settings" label={tr('Assistant settings')}>
       <div className="ask-body">
-        <h2>{tr('Assistant settings')}</h2>
+        {/* The focus starts here: on the first link it would look like that one was picked. */}
+        <h2 data-start tabIndex={-1}>
+          {tr('Assistant settings')}
+        </h2>
         <h3>{tr('Providers')}</h3>
         <ul className="ai-rows">
           {SERVICES.map(({ id, name }) => (
@@ -105,7 +99,6 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
                 <button type="button" role="link" className="ai-link" title={tr('Opens the data policy of {service}.', { service: name })} onClick={() => void attempt(id, async () => (await assistant().openPolicy(id), null))}>
                   {tr('Data policy')}
                 </button>
-                <p>{TERMS[id]}</p>
               </div>
               {keys?.includes(id) ? (
                 <button type="button" className="chip danger" title={tr('Deletes the key of {service} from this computer.', { service: name })} onClick={() => remove(id)}>
@@ -140,8 +133,19 @@ export function AiSettings({ open, onClose }: { open: boolean; onClose: () => vo
           ))}
         </ul>
         <h3>{tr('Your data')}</h3>
-        <p>{tr('Each request goes straight to the provider, with a description and pictures of the objects selected, or of the whole design. Keys are kept in the system keychain.')}</p>
         <ul className="ai-rows">
+          <li>
+            <div>
+              <strong>{tr('Shared with the provider')}</strong>
+              <p>{tr('Your chat, with a description and pictures of the objects selected, or of the whole design.')}</p>
+            </div>
+          </li>
+          <li>
+            <div>
+              <strong>{tr('API keys')}</strong>
+              <p>{tr('Kept in the system keychain, and sent to their own provider only.')}</p>
+            </div>
+          </li>
           <li>
             <div>
               <strong>{tr('AI log')}</strong>

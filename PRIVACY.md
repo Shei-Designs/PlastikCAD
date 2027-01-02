@@ -65,8 +65,8 @@ when they were last read, on 2027-01-01, for use with an API key:
 | --- | --- | --- | --- |
 | Anthropic | No, by default | Deleted within 30 days; longer if flagged as misuse | [Training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), [storage](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
 | OpenAI | No, by default | Up to 30 days | [Your data](https://developers.openai.com/api/docs/guides/your-data) |
-| Google, paid tier | No | "A limited period" | [Terms](https://ai.google.dev/gemini-api/terms) |
-| Google, free tier | Yes, and people may read it; not in the EEA, Switzerland and the UK, where the paid terms apply | Not stated there | [Terms](https://ai.google.dev/gemini-api/terms) |
+| Google, paid tier (billing set up) | No | "A limited period" | [Terms](https://ai.google.dev/gemini-api/terms) |
+| Google, free tier (a key without billing) | Yes, and people may read it; not in the EEA, Switzerland and the UK, where the paid terms apply | Not stated there | [Terms](https://ai.google.dev/gemini-api/terms) |
 | Mistral | Depends on your plan and account settings | Not found in its commercial terms | [Terms](https://legal.mistral.ai/terms/commercial-terms-of-service) |
 | DeepSeek | Its policy allows it | As long as you have an account; stored in China | [Policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
 
