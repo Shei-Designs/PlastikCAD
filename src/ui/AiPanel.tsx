@@ -196,7 +196,7 @@ export function AiPanel() {
       ? [tr('Answer'), ai.options.length ? tr('Or another answer') : tr('Your answer'), tr('Answer')]
       : phase === 'preview'
         ? [tr('Reply'), tr('What to change about it'), tr('Reply')]
-        : [tr('Request'), robots ? tr('What to set up on the robot, or how to do something') : tr('What to make or change, or how to do something'), tr('Ask')];
+        : [tr('Request'), tr('Chat with the assistant'), tr('Ask')];
   return (
     <section className="ai-panel" aria-label={tr('Assistant')}>
       <div className="ai-bar">
@@ -243,7 +243,6 @@ export function AiPanel() {
       ) : (
         <>
           <div className="ai-log" ref={log}>
-            {!chat.messages.length && <p className="ai-none">{robots ? tr('Sets up joints, motors, sensors and weights from a request in words.') : tr('Makes or changes things from a request in words.')}</p>}
             <ol role="log" aria-label={tr('Chat')}>
               {chat.messages.map((message, i) => (
                 <Bubble key={i} message={message} />

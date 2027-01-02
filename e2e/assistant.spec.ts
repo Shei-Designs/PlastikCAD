@@ -475,6 +475,8 @@ test.describe('the assistant', () => {
       await opener(page).click();
       await panel(page).getByRole('button', { name: 'Assistant settings' }).click();
       const settings = page.getByRole('dialog', { name: 'Assistant settings' });
+      // No link or button looks picked as it opens.
+      await expect(settings.getByRole('heading', { name: 'Assistant settings' })).toBeFocused();
       const save = settings.getByRole('button', { name: 'Export…' });
       await expect(save).toBeDisabled();
       await settings.getByRole('button', { name: 'Close' }).click();
