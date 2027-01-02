@@ -1426,9 +1426,13 @@ ul {
 
 .ai-settings h3 {
   margin: 4px 0 -4px;
-  color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+}
+
+.ai-settings .ai-about {
+  margin-top: -4px;
+  font-size: 12px;
 }
 
 .ai-rows {
