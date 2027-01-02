@@ -25,13 +25,6 @@ pub enum Service {
     DeepSeek,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Page {
-    Keys,
-    Privacy,
-}
-
 impl Service {
     /// The entry of the system's keychain its key is kept in, apart from the Google sign-in's.
     fn entry(self) -> &'static str {
@@ -54,19 +47,14 @@ impl Service {
         }
     }
 
-    /// The service's own pages: where a key is made, and what it says it does with what it is sent.
-    fn page(self, page: Page) -> &'static str {
-        match (self, page) {
-            (Service::Anthropic, Page::Keys) => "https://platform.claude.com/settings/keys",
-            (Service::Anthropic, Page::Privacy) => "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
-            (Service::OpenAi, Page::Keys) => "https://platform.openai.com/api-keys",
-            (Service::OpenAi, Page::Privacy) => "https://developers.openai.com/api/docs/guides/your-data",
-            (Service::Gemini, Page::Keys) => "https://aistudio.google.com/api-keys",
-            (Service::Gemini, Page::Privacy) => "https://ai.google.dev/gemini-api/terms",
-            (Service::Mistral, Page::Keys) => "https://console.mistral.ai/api-keys",
-            (Service::Mistral, Page::Privacy) => "https://legal.mistral.ai/terms/commercial-terms-of-service",
-            (Service::DeepSeek, Page::Keys) => "https://platform.deepseek.com/api_keys",
-            (Service::DeepSeek, Page::Privacy) => "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
+    /// Where the service says what it does with what it is sent.
+    fn policy(self) -> &'static str {
+        match self {
+            Service::Anthropic => "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
+            Service::OpenAi => "https://developers.openai.com/api/docs/guides/your-data",
+            Service::Gemini => "https://ai.google.dev/gemini-api/terms",
+            Service::Mistral => "https://legal.mistral.ai/terms/commercial-terms-of-service",
+            Service::DeepSeek => "https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html",
         }
     }
 
@@ -245,10 +233,10 @@ pub fn ai_cancel(assistant: State<'_, Assistant>, id: u32) {
     }
 }
 
-/// Opens one of a service's own pages in the browser.
+/// Opens a service's data policy in the browser.
 #[tauri::command]
-pub fn ai_open_page(app: AppHandle, service: Service, page: Page) -> Result<(), String> {
-    app.opener().open_url(service.page(page), None::<&str>).map_err(|err| format!("Could not open the browser: {err}"))
+pub fn ai_open_policy(app: AppHandle, service: Service) -> Result<(), String> {
+    app.opener().open_url(service.policy(), None::<&str>).map_err(|err| format!("Could not open the browser: {err}"))
 }
 
 #[cfg(test)]
@@ -337,7 +325,7 @@ mod tests {
         let entries: HashSet<_> = all.iter().map(|s| s.entry()).collect();
         assert_eq!(entries.len(), all.len());
         assert!(!entries.contains(crate::SIGN_IN_ENTRY));
-        assert!(all.iter().all(|s| [s.address("m-1.0").as_str(), s.page(Page::Keys), s.page(Page::Privacy)].iter().all(|a| a.starts_with("https://"))));
+        assert!(all.iter().all(|s| [s.address("m-1.0").as_str(), s.policy()].iter().all(|a| a.starts_with("https://"))));
         let named: Vec<Service> = serde_json::from_str(r#"["anthropic","openai","gemini","mistral","deepseek"]"#).unwrap();
         assert_eq!(named, all);
         assert!(serde_json::from_str::<Service>("\"https://example.com\"").is_err());

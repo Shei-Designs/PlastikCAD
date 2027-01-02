@@ -1264,37 +1264,71 @@ ul {
   gap: 4px;
 }
 
-.ai-foot .chip.select {
-  flex: 0 1 auto;
-  gap: 2px;
+/* The model, as plain words until it is pointed at: a border here would be one more box within the box. */
+.ai-foot .popover {
   min-width: 0;
-  padding: 0 2px;
-  border-color: transparent;
+}
+
+.ai-model {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
   background: none;
+  color: var(--muted);
   font-size: 12px;
 }
 
-/* As wide as what is picked, where the webview can: the longest name of the list would leave no room for the other. */
-.ai-foot .chip.select select {
-  field-sizing: content;
-  min-width: 0;
-  margin-right: -14px;
-  padding-right: 14px;
-  font-size: 12px;
-  text-overflow: ellipsis;
+.ai-model:hover,
+.ai-model.on {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
 }
 
-.ai-foot .chip.select svg {
+.ai-model svg {
   flex: none;
   width: 12px;
   height: 12px;
 }
 
-.ai-foot .icon-button {
+.ai-models {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+
+.ai-models > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-models > div + div {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.ai-models h3 {
+  margin: 0;
+  padding: 4px 8px 2px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ai-models .menu-item.on {
+  background: var(--control);
+  font-weight: 600;
+}
+
+.ai-foot > .icon-button {
   flex: none;
 }
 
-.ai-foot > .chip.select + .icon-button {
+.ai-foot > .popover + .icon-button {
   margin-left: auto;
 }
 
@@ -1321,11 +1355,6 @@ ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.ai-history > .chip {
-  flex: none;
-  align-self: center;
 }
 
 .ai-card {
@@ -1390,37 +1419,89 @@ ul {
   color: var(--ok-text);
 }
 
-.ai-settings .field {
+.ai-settings {
+  width: min(540px, calc(100vw - 32px));
+  margin-top: max(16px, 6vh);
+}
+
+.ai-settings h3 {
+  margin: 4px 0 -4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-rows {
   margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  list-style: none;
 }
 
-.ai-settings .ask-name .chip {
-  height: 36px;
-}
-
-.ai-links {
+.ai-rows li {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
 }
-.ai-sent {
-  width: min(760px, calc(100vw - 32px));
+
+.ai-rows li + li {
+  border-top: 1px solid var(--border);
 }
-.ai-sent img {
+
+.ai-rows li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ai-rows strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-rows p {
+  font-size: 12px;
+}
+
+.ai-rows .chip {
+  flex: none;
+}
+
+/* What is typed or said about a service, on a line of its own under it. */
+.ai-rows .ask-name,
+.ai-rows li > p {
+  flex: 1 0 100%;
+}
+
+.ai-rows .ask-name .text-input {
+  flex: 1;
+  height: 32px;
+  min-width: 0;
+}
+
+.ai-rows .ask-name .chip {
+  height: 32px;
+}
+
+.ai-link {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ai-settings .ask-buttons p {
+  flex: 1;
   align-self: center;
-  max-width: 100%;
-  max-height: 260px;
-  border-radius: var(--radius-sm, 6px);
 }
-.ai-sent pre {
-  max-height: 45vh;
-  margin: 0;
-  overflow: auto;
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
+
 .ai-working {
   display: flex;
   align-items: center;

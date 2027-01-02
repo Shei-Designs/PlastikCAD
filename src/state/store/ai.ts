@@ -14,6 +14,7 @@ import { asError } from '../../errors';
 import { language, tr } from '../../i18n';
 import type { Scene } from '../../model/types';
 import { assistant } from '../../platform';
+import { SentLog } from '../../ai/log';
 import { holdsKey, withoutKeys } from '../../secrets';
 import { linkNodes, pruned, robotOf, wholeRobot } from '../../robot/model';
 import type { Robot } from '../../robot/types';
@@ -80,14 +81,8 @@ const LONG = 60_000;
 const KEY_IN_WORDS = tr('That holds an API key, so it was not sent. Keys go in the settings only.');
 let lastId = 0;
 
-/** The last thing sent to a service, word for word, for the user to look at. Kept in memory alone. */
-export interface Sent {
-  service: Service;
-  model: string;
-  body: string;
-}
-let sent: Sent | null = null;
-export const lastSent = (): Sent | null => sent;
+/** All that was sent to the services since the app started, for the user to save. */
+export const sentLog = new SentLog();
 
 /** What the assistant has cost since the app started, in dollars. */
 let spent = 0;
@@ -245,12 +240,13 @@ function conversationWith(model: Model, chat: ChatLog, robots: boolean): Convers
   };
   const send: Send = async (service, id, body) => {
     const me = going();
-    sent = { service, model: id, body };
+    const came = sentLog.add(service, id, body);
     const number = ++lastId;
     const off = (): void => void assistant().cancel(number);
     me.stop.signal.addEventListener('abort', off);
     try {
       const answer = await assistant().request(number, service, id, body);
+      came(answer);
       if (run !== me) throw new Cancelled();
       return answer;
     } finally {
@@ -493,22 +489,20 @@ export function forgetChat(id: string): void {
   if (getState().ai?.chat.id === id) openChat();
 }
 
-/** Deletes every chat about this design. */
+/** Deletes every chat, about this design and all others. */
 export function clearChats(): void {
-  const { ai, doc } = getState();
-  if (ai?.phase !== 'idle') return;
-  deleteChats(doc.id);
+  if (getState().ai?.phase !== 'idle') return;
+  deleteChats();
   openChat();
 }
 
-/** Picks the service asked, or the model at one, for the chat on show and those begun after it. */
-export function setAssistant(next: { service?: Service; model?: Model }): void {
-  const { ai } = getState().prefs;
-  setPrefs({ ai: { service: next.model?.service ?? next.service ?? ai.service, models: next.model ? { ...ai.models, [next.model.service]: next.model.id } : ai.models } });
-  const now = getState().ai;
-  if (!now) return;
-  const chat = { ...now.chat, model: chosenModel().id };
+/** Picks the model asked, for the chat on show and those begun after it. */
+export function setAssistant({ service, id }: Model): void {
+  setPrefs({ ai: { service, models: { ...getState().prefs.ai.models, [service]: id } } });
+  const { ai } = getState();
+  if (!ai) return;
+  const chat = { ...ai.chat, model: id };
   patch({ chat });
   // What is under way is kept once it is answered.
-  if (now.phase === 'idle' || now.phase === 'preview') keepChat(chat);
+  if (ai.phase === 'idle' || ai.phase === 'preview') keepChat(chat);
 }

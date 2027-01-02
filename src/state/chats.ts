@@ -69,5 +69,7 @@ export function keepChat(chat: ChatLog): void {
 
 export const deleteChat = (id: string): void => write(all().filter((c) => c.id !== id));
 
-/** Deletes every chat about a design. */
-export const deleteChats = (project: string): void => write(all().filter((c) => c.project !== project));
+/** Deletes every chat, about all designs. */
+export const deleteChats = (): void => write([]);
+
+export const hasChats = (): boolean => all().length > 0;
